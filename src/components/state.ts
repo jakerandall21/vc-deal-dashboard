@@ -34,6 +34,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "ex",
     "compare",
     "chart",
+    "desk",
+    "peers",
   ]) {
     if (sp.getAll(key).length > 1) errors.push("Duplicate filter: " + key);
   }
@@ -76,6 +78,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       meta.bands.map((x) => x.id),
     ),
   };
+  if (sp.get("v") === "explore" && sp.get("chart") === "monitor" && !sp.get("from")) f.from = f.to;
   const compare = index("compare", meta.months);
   if (compare !== null) {
     if (compare + f.to - f.from >= f.from) errors.push("Choose a comparison that ends before the selection.");
@@ -99,13 +102,30 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     errors.push("This segment requires software deals with $100M+ coverage.");
   const v = sp.get("v") ?? "";
   const view: View = Object.hasOwn(pages, v) ? (v as View) : "overview";
+  let peers: string[] = [];
+  if (sp.get("peers"))
+    try {
+      const ids: unknown = JSON.parse(sp.get("peers")!);
+      if (
+        !Array.isArray(ids) ||
+        ids.length > 5 ||
+        ids.some((id) => typeof id !== "string" || !id.match(/^(company|deal)\//))
+      )
+        throw Error();
+      peers = [...new Set<string>(ids)];
+    } catch {
+      errors.push("Invalid company comparison.");
+    }
   const n = Number(sp.get("n")),
     pg = Number(sp.get("page"));
   return {
     f,
     view,
     lens: ex as Lens,
-    chart: ["migration", "momentum"].find((k) => k === sp.get("chart")) ?? "concentration",
+    peers,
+    desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
+    chart:
+      ["migration", "momentum", "attribution", "monitor"].find((k) => k === sp.get("chart")) ?? "concentration",
     companies: sp.get("unit") === "companies",
     relative: sp.get("relative") === "1",
     theme,
@@ -142,6 +162,7 @@ export function useUrlState(meta: Meta | undefined) {
         "seg",
         "n",
         "sort",
+        "desk",
         "ex",
         "compare",
       ].some((k) => k in patch);
@@ -153,6 +174,7 @@ export function useUrlState(meta: Meta | undefined) {
       }
       if (("from" in patch || "to" in patch) && !("compare" in patch)) p.delete("compare");
       if ("deal" in patch) p.delete("round");
+      if ("v" in patch && patch.v === "deals" && !("desk" in patch)) p.delete("desk");
       if ("l" in patch || "b" in patch || ("v" in patch && patch.v !== "deals")) p.delete("seg");
       for (const [key, value] of Object.entries(patch)) {
         if (value == null || value === "") p.delete(key);

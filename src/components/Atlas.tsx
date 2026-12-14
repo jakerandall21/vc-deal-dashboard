@@ -9,11 +9,13 @@ export type Props = {
   set: Setter;
   l: Ledger;
   previous: Ledger | null;
+  reviews: number;
   review: (key: string, id: string) => void;
   blocked: boolean;
 };
 export const colors = ["#005846", "#ff8264", "#a4d5bd", "#f3d694", "#62b2a5", "#ffc2a2", "#d0dfb0", "#d8dcd5"];
 const paths = {
+  bookmark: "M6 3H18V21L12 17L6 21Z",
   right: "M9 6l6 6-6 6",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   left: "M19 12H5l6-6m-6 6 6 6",

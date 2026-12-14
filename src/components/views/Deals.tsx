@@ -1,3 +1,4 @@
+import { Investors, CompanyDesk, useInvestorSelection } from "./People";
 import { useEffect, useRef, useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
@@ -162,6 +163,7 @@ export function Deals(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
   const [search, setSearch] = useState("");
+  const investors = useInvestorSelection();
   const lastDeal = useRef<string | null>(null);
   useEffect(() => {
     if (st.deal) lastDeal.current = st.deal;
@@ -193,7 +195,13 @@ export function Deals(props: Props) {
   const selected = all.find((d) => d.id === st.deal);
   if (st.deal && ready)
     return selected ? (
-      <Company key={selected.id} props={props} deal={selected} list={matches} all={all} />
+      <Company
+        key={selected.id}
+        props={props}
+        deal={selected}
+        list={st.desk === "rounds" ? matches : all}
+        all={all}
+      />
     ) : (
       <>
         <p role="alert">This deal is outside the selected scope.</p>
@@ -215,7 +223,7 @@ export function Deals(props: Props) {
           )}
         </div>
       )}
-      <div className="dintro">
+      <div className="dintro" data-chart="Recorded Round Coverage">
         <div>
           <h1>{segment?.name ?? leaf?.name ?? "Deals"}</h1>
           {ready ? (
@@ -253,6 +261,33 @@ export function Deals(props: Props) {
         )}
       </div>
       {ready && (
+        <div className="tabs deal-tabs">
+          {Object.entries({
+            rounds: "Rounds",
+            investors: "Investors",
+            compare: "Compare",
+            watch: "Watchlist",
+          }).map(([id, title]) => (
+            <button
+              key={id}
+              aria-pressed={st.desk === id}
+              onClick={() => set({ desk: id === "rounds" ? null : id })}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
+      {ready &&
+        st.desk !== "rounds" &&
+        (props.blocked ? (
+          <p>Review reconciliation in Methods.</p>
+        ) : st.desk === "investors" ? (
+          <Investors p={props} all={all} selection={investors} />
+        ) : (
+          <CompanyDesk key={st.desk} p={props} all={all} />
+        ))}
+      {ready && st.desk === "rounds" && (
         <>
           <div className="dtools">
             <label>

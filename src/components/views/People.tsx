@@ -1,0 +1,409 @@
+import { useMemo, useState } from "react";
+import { buckets, companies, companyKey, investorIndex, participants, parties } from "@/lib/research";
+import { rowScope, totalRows } from "@/lib/ledger";
+import { fmtCap, fmtN, fmtDate } from "@/lib/format";
+import type { Deal } from "@/lib/types";
+import { Icon, Picker, share, type Props } from "../Atlas";
+import { Watch, useLibrary } from "../Library";
+import s from "./Research.module.css";
+
+type Inputs = { p: Props; all: Deal[] };
+function Distribution({ title, rows }: { title: string; rows: ReturnType<typeof buckets> }) {
+  return (
+    <section>
+      <h3>{title}</h3>
+      {rows.length ? (
+        rows.map((r) => (
+          <div key={r.name} className={s.line}>
+            <span>{r.name}</span>
+            <b>{fmtN(r.n)}</b>
+          </div>
+        ))
+      ) : (
+        <small>No recorded names.</small>
+      )}
+    </section>
+  );
+}
+export function useInvestorSelection() {
+  const [q, search] = useState(""),
+    [selected, select] = useState(""),
+    [limit, more] = useState(15);
+  const [by, rank] = useState("leads"),
+    [fresh, toggle] = useState(false);
+  const [scope, cut] = useState("industry");
+  return { q, search, selected, select, limit, more, by, rank, fresh, toggle, scope, cut };
+}
+export function Investors({ p, all, selection }: Inputs & { selection: ReturnType<typeof useInvestorSelection> }) {
+  const {
+    data: { meta },
+    previous,
+    st,
+  } = p;
+  const { q, search, selected, select, limit, more, by, rank, fresh, toggle, scope, cut } = selection;
+  const index = useMemo(() => investorIndex(all), [all]);
+  const old = useMemo(
+    () => (previous ? investorIndex(rowScope(previous.rows, st.theme, st.segment)) : null),
+    [previous, st],
+  );
+  const leads = by === "leads";
+  const records = (entry: ReturnType<typeof investorIndex> extends Map<string, infer T> ? T : never) =>
+    leads ? entry.leads : entry.rounds;
+  const prior = (name: string) => (old?.has(name) ? records(old.get(name)!).length : 0);
+  const list = [...index.values()]
+    .filter(
+      (x) =>
+        records(x).length &&
+        x.name.toLowerCase().includes(q.trim().toLowerCase()) &&
+        (!fresh || !old || !prior(x.name)),
+    )
+    .sort((a, b) => records(b).length - records(a).length || a.name.localeCompare(b.name));
+  const current = list.find((x) => x.name === selected) ?? list[0];
+  const rows = current ? records(current) : [];
+  const partners = investorIndex(rows);
+  partners.delete(current?.name);
+  const coverage = totalRows(all.filter((d) => (leads ? parties(d.leads).length : participants(d).length)));
+  const max = list[0] ? records(list[0]).length : 1;
+  return (
+    <section className={s.section}>
+      <div className={s.flex}>
+        <h2>Investor Activity</h2>
+        <div className={s.tools}>
+          {old && (
+            <button className={s.watch} aria-pressed={fresh} onClick={() => toggle(!fresh)}>
+              New vs Prior
+            </button>
+          )}
+          <Picker
+            label="Investor Role"
+            choices={{ leads: "Lead Investors", rounds: "All Participants" }}
+            value={by}
+            onChange={rank}
+          />
+        </div>
+      </div>
+      <p>
+        {fmtN(coverage.n)} of {fmtN(all.length)} rounds have {leads ? "named leads" : "named investors"} ·{" "}
+        {share(coverage.n, all.length)} coverage. Investors may overlap. Each round counts once per name.
+      </p>
+      <div className={s.investors}>
+        <div>
+          <input
+            type="search"
+            aria-label="Find Investor"
+            placeholder="Find Investor"
+            value={q}
+            onChange={(e) => {
+              search(e.target.value);
+              more(15);
+            }}
+          />
+          <div className={s.ranking} data-chart="Investor Ranking">
+            <div className={s.line}>
+              <small>Investor</small>
+              <small>Prior</small>
+              <small>Rounds</small>
+            </div>
+            {list.slice(0, limit).map((x) => (
+              <button className={s.line} key={x.name} onClick={() => select(x.name)} aria-pressed={current === x}>
+                <span>
+                  {x.name}
+                  <i className={s.weight} style={{ width: (100 * records(x).length) / max + "%" }} />
+                </span>
+                <small>{old ? fmtN(prior(x.name)) : "—"}</small>
+                <b>{fmtN(records(x).length)}</b>
+              </button>
+            ))}
+          </div>
+          {!list.length && <p>No matching investors.</p>}
+          {limit < list.length && (
+            <button className="txt" onClick={() => more(limit + 15)}>
+              Show More
+            </button>
+          )}
+        </div>
+        {current && (
+          <div>
+            <div data-chart="Investor Profile">
+              <h2>{current.name}</h2>
+              <div className={s.context}>
+                <div>
+                  <small>Rounds</small>
+                  <strong>{fmtN(rows.length)}</strong>
+                </div>
+                <div>
+                  <small>As Lead</small>
+                  <strong>{fmtN(current.leads.length)}</strong>
+                </div>
+                <div>
+                  <small>Round Value</small>
+                  <strong>{fmtCap(totalRows(rows).cap)}</strong>
+                </div>
+              </div>
+              <small>
+                {leads ? "Lead rounds" : "All named rounds"} · Full round values. Investor check sizes are
+                unavailable.
+              </small>
+              <div className={s.tools}>
+                <Picker
+                  label="Investor Breakdown"
+                  choices={{ industry: "Industry", geo: "Geography", partners: "Co-Investors" }}
+                  value={scope}
+                  onChange={cut}
+                />
+              </div>
+              <Distribution
+                title={
+                  scope === "partners"
+                    ? "Shared Rounds"
+                    : scope === "industry"
+                      ? "Rounds by Industry"
+                      : "Rounds by Geography"
+                }
+                rows={
+                  scope === "partners"
+                    ? [...partners.values()]
+                        .map((x) => ({ name: x.name, ...totalRows(x.rounds) }))
+                        .sort((a, b) => b.n - a.n)
+                    : buckets(rows, (d) =>
+                        scope === "geo"
+                          ? meta.geos[d.geo].name
+                          : (meta.branches.find((b) => b.id === meta.leaves[d.leaf].branch)?.name ??
+                            "Unclassified"),
+                      )
+                }
+              />
+            </div>
+            <h3>Transaction History</h3>
+            {rows
+              .slice()
+              .sort((a, b) => b.date.localeCompare(a.date))
+              .map((d) => (
+                <button key={d.id} data-deal={d.id} className={s.line} onClick={() => p.set({ deal: d.id })}>
+                  <span>{d.company}</span>
+                  <small>{fmtDate(d.date)}</small>
+                  <b>{fmtCap(d.size)}</b>
+                  <Icon name="right" />
+                </button>
+              ))}
+          </div>
+        )}
+      </div>
+      <p>
+        New vs Prior means no named appearance in the comparison period for the selected role. Names come from the
+        recorded investor fields. Spelling variants remain separate.
+      </p>
+    </section>
+  );
+}
+
+export function CompanyDesk({ p, all }: Inputs) {
+  const { st, set, data } = p;
+  const watch = st.desk === "watch";
+  const { watched, update, error } = useLibrary(p);
+  const [q, search] = useState("");
+  const choices = useMemo(() => companies(all), [all]),
+    byID = new Map(choices.map((x) => [x.id, x]));
+  const ids = watch ? watched : st.peers;
+  const selected = ids.flatMap((id) => byID.get(id) ?? []);
+  const unavailable = ids.filter((id) => !byID.has(id));
+  const results = choices.filter(
+    (c) => !ids.includes(c.id) && c.latest.company.toLowerCase().includes(q.toLowerCase().trim()),
+  );
+  const change = (keys: string[]) =>
+    watch ? update({ watched: keys }) : set({ peers: keys.length ? JSON.stringify(keys) : null }, true);
+  const history = useMemo(() => companies(data.history ?? data.deals ?? []), [data]);
+  const full = new Map(history.map((c) => [c.id, c]));
+  const group = watch ? [] : selected.map((c) => full.get(c.id)!);
+  const max = Math.max(1, ...group.flatMap((c) => c.rounds.map((d) => d.size)));
+  const overlap = [...new Set(group.flatMap((c) => c.investors))]
+    .map((name) => ({ name, owners: group.filter((c) => c.investors.includes(name)) }))
+    .filter((x) => x.owners.length >= 2)
+    .sort((a, b) => b.owners.length - a.owners.length);
+  const [limit, more] = useState(8);
+  return (
+    <section className={s.section}>
+      <div className={s.flex}>
+        <h2>{watch ? "Watchlist" : "Company Comparison"}</h2>
+        {watch && selected.length >= 2 && (
+          <button
+            className="txt"
+            onClick={() => set({ desk: "compare", peers: JSON.stringify(selected.slice(0, 5).map((x) => x.id)) })}
+          >
+            Compare {Math.min(selected.length, 5)} <Icon name="arrow" />
+          </button>
+        )}
+        {!watch && !!ids.length && (
+          <button className="txt" onClick={() => change([])}>
+            Clear Comparison
+          </button>
+        )}
+      </div>
+      <p>
+        {watch ? "Follow companies in this browser." : "Select two to five companies."} Only companies with
+        recorded $100M+ rounds in this selection appear.
+      </p>
+      {error && <p role="alert">{error}</p>}
+      {unavailable.length > 0 && (
+        <p>
+          {unavailable.length} outside this selection.{" "}
+          <button className="txt" onClick={() => change(selected.map((x) => x.id))}>
+            Remove Unavailable
+          </button>
+        </p>
+      )}
+      {selected.length > 0 && (
+        <div className={s.picks}>
+          {selected.map((c) => (
+            <button
+              className={s.watch}
+              key={c.id}
+              aria-label={"Remove " + c.latest.company}
+              onClick={() => change(ids.filter((k) => k !== c.id))}
+            >
+              {c.latest.company} ×
+            </button>
+          ))}
+        </div>
+      )}
+      {(watch || ids.length < 5) && (
+        <input
+          type="search"
+          aria-label="Find Company"
+          value={q}
+          onChange={(e) => {
+            search(e.target.value);
+            more(8);
+          }}
+          placeholder={watch ? "Add to Watchlist" : "Add Company"}
+        />
+      )}
+      {(watch || ids.length < 5) && (q || selected.length < (watch ? 1 : 2)) && (
+        <div className={s.results}>
+          {results.slice(0, limit).map((c) => (
+            <button
+              key={c.id}
+              className={s.line}
+              onClick={() => {
+                change([...ids, c.id]);
+                search("");
+              }}
+            >
+              <span>+ {c.latest.company}</span>
+              <small>{fmtDate(c.latest.date)}</small>
+              <b>{fmtCap(c.total.cap)}</b>
+            </button>
+          ))}
+          {results.length > limit && (
+            <button className="txt" onClick={() => more(limit + 12)}>
+              Show More
+            </button>
+          )}
+          {!results.length && <p>No matching companies.</p>}
+        </div>
+      )}
+      {selected.length > 0 && (
+        <div data-chart={watch ? "Watchlist" : "Company Comparison"}>
+          <h3>Selected Rounds</h3>
+          <p>
+            {fmtCap(totalRows(selected.flatMap((c) => c.rounds)).cap)} ·{" "}
+            {share(totalRows(selected.flatMap((c) => c.rounds)).cap, p.l.cur.total.cap)} of selected capital
+          </p>
+          {selected.map((c) => (
+            <button
+              className={s.line}
+              key={c.id}
+              data-deal={c.latest.id}
+              onClick={() => set({ deal: c.latest.id })}
+            >
+              <span>{c.latest.company}</span>
+              <small>
+                {c.rounds.length} {c.rounds.length === 1 ? "round" : "rounds"}
+              </small>
+              <b>{fmtCap(c.total.cap)}</b>
+              <Icon name="right" />
+            </button>
+          ))}
+          {!watch && group.length >= 2 && (
+            <>
+              <h3>Recorded Funding History</h3>
+              <p>
+                All $100M+ records since {data.meta.months[0]}, before filters and exclusions. Bars use one scale.
+                Dates run from newest to oldest.
+              </p>
+              <div
+                className={s.profiles}
+                style={{ gridTemplateColumns: "repeat(" + group.length + ",minmax(0,1fr))" }}
+              >
+                {group.map((c) => (
+                  <article key={c.id}>
+                    <h3>{c.latest.company}</h3>
+                    <strong>{fmtCap(c.total.cap)}</strong>
+                    <small>
+                      {c.rounds.length} recorded ·{" "}
+                      {c.latest.companyId ? c.latest.country : "No company ID · Single round"}
+                    </small>
+                    {c.rounds.map((d, i) => {
+                      const prior = c.rounds[i + 1];
+                      return (
+                        <div key={d.id} className={s.round}>
+                          <small>{fmtDate(d.date)}</small>
+                          <b>{d.series || d.type}</b>
+                          <i style={{ width: (100 * d.size) / max + "%" }} />
+                          <b>
+                            {fmtCap(d.size)}
+                            {d.est ? " est." : ""}
+                          </b>
+                          <small>Stage · {d.stage === null ? d.type : data.meta.stages[d.stage].name}</small>
+                          <small>Post-Money · {d.post === null ? "—" : fmtCap(d.post)}</small>
+                          {prior && (
+                            <small>
+                              {Math.round((Date.parse(d.date) - Date.parse(prior.date)) / 86400000)} days since
+                              prior record
+                            </small>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </article>
+                ))}
+              </div>
+              <h3>Shared Investors</h3>
+              {overlap.map((x) => (
+                <div className={s.line} key={x.name}>
+                  <b>{x.name}</b>
+                  <small>{x.owners.map((c) => c.latest.company).join(" · ")}</small>
+                </div>
+              ))}
+              {!overlap.length && <p>No shared investor names in these records.</p>}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ProfileTools({ p, deal }: { p: Props; deal: Deal }) {
+  const key = companyKey(deal),
+    ids = p.st.peers;
+  const full = ids.length === 5 && !ids.includes(key);
+  return (
+    <div className={s.tools}>
+      <Watch p={p} deal={deal} />
+      <button
+        className="txt"
+        onClick={() =>
+          p.set({
+            deal: null,
+            origin: null,
+            desk: "compare",
+            peers: JSON.stringify(ids.includes(key) || full ? ids : [key, ...ids]),
+          })
+        }
+      >
+        {full ? "Manage Comparison (5/5)" : "Compare"} <Icon name="arrow" />
+      </button>
+    </div>
+  );
+}

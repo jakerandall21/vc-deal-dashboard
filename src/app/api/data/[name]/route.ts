@@ -7,7 +7,7 @@ import { createDecipheriv } from "node:crypto";
 // sensitive env var DATA_KEY. Local development: plain ./data/{name} (gitignored).
 // The whole deployment sits behind Vercel Authentication, so only signed-in members of
 // the Vercel team reach this handler.
-const ALLOWED = new Set(["meta.json", "cubes.json", "deals.json"]);
+const ALLOWED = new Set(["meta.json", "cubes.json", "deals.json", "versions.json"]);
 
 export async function GET(req: Request, ctx: { params: Promise<{ name: string }> }) {
   const { name } = await ctx.params;

@@ -145,8 +145,8 @@ export function Funding({ data, st, set, l, previous }: Props) {
                 {p.preliminary && <rect {...shape} fill="url(#hatching)" />}
                 {compare && old[i] && (
                   <g transform={`translate(${x(i)}, ${y(old[i].v[f.measure])})`} aria-hidden>
-                    <path d={`M${-bw / 2},0h${bw}`} stroke="var(--paper)" strokeWidth="5" />
-                    <path d={`M${-bw / 2},0h${bw}`} stroke="var(--ink)" strokeWidth="2" />
+                    <path d={`M${-bw / 2},0h${bw}`} stroke="#fafbf6" strokeWidth="5" />
+                    <path d={`M${-bw / 2},0h${bw}`} stroke="#102c24" strokeWidth="2" />
                   </g>
                 )}
                 {i % step === 0 && (
@@ -157,6 +157,7 @@ export function Funding({ data, st, set, l, previous }: Props) {
                 )}
                 <rect
                   className="hit"
+                  fill="transparent"
                   aria-pressed={pin === i}
                   x={x(i) - dx / 2}
                   y={12}

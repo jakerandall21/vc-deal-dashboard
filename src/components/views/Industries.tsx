@@ -1,3 +1,4 @@
+import { IndustryReport } from "./Research";
 import { useState } from "react";
 import { software } from "@/lib/classification";
 import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
@@ -18,10 +19,10 @@ function Spark({ values }: { values: number[] }) {
       <path
         d={values.map((v, i) => (i ? "L" : "M") + x(i) + " " + y(v)).join(" ")}
         fill="none"
-        stroke="var(--evergreen)"
+        stroke="#005846"
         strokeWidth="1.6"
       />
-      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.5} fill="var(--evergreen)" />
+      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.5} fill="#005846" />
     </svg>
   );
 }
@@ -67,62 +68,64 @@ export function Industries(props: Props) {
     return (
       <>
         {software(meta, f.leaf) && <Review {...props} />}
-        <div className="stack" aria-hidden>
-          {list
-            .filter((r) => r.total[m] > 0)
-            .map((r) => (
-              <div
-                key={r.id}
-                {...highlight(r.id)}
-                className={r.residual ? "hatch" : ""}
-                style={{ backgroundColor: r.color, flex: r.total[m] }}
-                title={r.name + " · " + share(r.total[m], z[m])}
-                onClick={() => choose(r)}
-              >
-                {r.total[m] / z[m] > 0.135 && (
-                  <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
-                )}
-              </div>
-            ))}
-        </div>
-        <div className={"ranks " + (m === "n" ? "count" : "cap")}>
-          <div className="irank captions">
-            <span>
-              {leaf ? (software(meta, leaf.id) ? "Segment" : "Coverage") : branch ? "Sub-Industry" : "Industry"}
-            </span>
-            <span className="tr">
-              {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} Trend
-            </span>
-            <span>Capital</span>
-            <span>Deals</span>
-            <span>Share</span>
-            <span>Change</span>
-            <span />
+        <div data-chart="Industry Breakdown">
+          <div className="stack" aria-hidden>
+            {list
+              .filter((r) => r.total[m] > 0)
+              .map((r) => (
+                <div
+                  key={r.id}
+                  {...highlight(r.id)}
+                  className={r.residual ? "hatch" : ""}
+                  style={{ backgroundColor: r.color, flex: r.total[m] }}
+                  title={r.name + " · " + share(r.total[m], z[m])}
+                  onClick={() => choose(r)}
+                >
+                  {r.total[m] / z[m] > 0.135 && (
+                    <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
+                  )}
+                </div>
+              ))}
           </div>
-          {list
-            .filter((r) => !leaf || r.total.n || r.residual || old?.some((x) => x.id === r.id && x.total.n))
-            .map((r) => (
-              <button
-                key={r.id}
-                {...highlight(r.id)}
-                className={"irank " + (r.residual ? "resid" : "")}
-                onClick={() => choose(r)}
-              >
-                <span>
-                  <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
-                  {r.name}
-                  {r.residual && <small>Aggregate Only</small>}
-                </span>
-                <span className="tr">
-                  <Spark values={r.trend.map((x) => x[m])} />
-                </span>
-                <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
-                <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
-                <span>{share(r.total[m], z[m])}</span>
-                <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
-                <Icon name={r.residual ? "info" : "right"} />
-              </button>
-            ))}
+          <div className={"ranks " + (m === "n" ? "count" : "cap")}>
+            <div className="irank captions">
+              <span>
+                {leaf ? (software(meta, leaf.id) ? "Segment" : "Coverage") : branch ? "Sub-Industry" : "Industry"}
+              </span>
+              <span className="tr">
+                {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} Trend
+              </span>
+              <span>Capital</span>
+              <span>Deals</span>
+              <span>Share</span>
+              <span>Change</span>
+              <span />
+            </div>
+            {list
+              .filter((r) => !leaf || r.total.n || r.residual || old?.some((x) => x.id === r.id && x.total.n))
+              .map((r) => (
+                <button
+                  key={r.id}
+                  {...highlight(r.id)}
+                  className={"irank " + (r.residual ? "resid" : "")}
+                  onClick={() => choose(r)}
+                >
+                  <span>
+                    <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
+                    {r.name}
+                    {r.residual && <small>Aggregate Only</small>}
+                  </span>
+                  <span className="tr">
+                    <Spark values={r.trend.map((x) => x[m])} />
+                  </span>
+                  <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
+                  <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
+                  <span>{share(r.total[m], z[m])}</span>
+                  <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
+                  <Icon name={r.residual ? "info" : "right"} />
+                </button>
+              ))}
+          </div>
         </div>
         <div className="explain">
           <span>
@@ -207,6 +210,7 @@ export function Industries(props: Props) {
             (m === "cap" ? "capital" : "deals")}
       </div>
       {body()}
+      {branch && <IndustryReport {...props} />}
       {branch && <DealPreview {...props} />}
     </>
   );

@@ -211,6 +211,22 @@ export function Methods({
               ),
           )}
         </details>
+        <h3>Research Coverage</h3>
+        <p>
+          Attribution sums signed changes in mutually exclusive categories. A residual remains separate when
+          individual records do not cover the full selection. Monthly Changes compares activity dates. Snapshot
+          Revisions compares the worldwide source files before exclusions or filters.
+        </p>
+        <p>
+          Investor rankings count distinct recorded rounds per reported name, including co-leads. Names are split
+          at list separators. Spelling differences and punctuation can affect name matching. Round value is the
+          total across associated financings. Investor commitments are unavailable.
+        </p>
+        <p>
+          Company histories use PitchBook company IDs and include recorded rounds of $100M or more before
+          exclusions. Without an ID a record stands alone. Historical percentiles compare equal-length earlier
+          rolling windows, giving ties half weight.
+        </p>
         <h3>Industry Tree</h3>
         <p>
           Each deal is placed in one leaf by its PitchBook primary industry code, so leaves add up to branches and

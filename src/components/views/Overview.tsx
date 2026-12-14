@@ -1,3 +1,4 @@
+import { History } from "./Research";
 import type { ReactNode } from "react";
 import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
 import { rangeText } from "./util";
@@ -14,7 +15,7 @@ import {
 import { themes } from "@/lib/classification";
 import { Funding } from "../charts/Funding";
 import { mixKeys } from "../state";
-import { RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
+import { RowStatus, Picker, Change, Icon, ratio, share, colors, type Props } from "../Atlas";
 import { useHighlight } from "../useHighlight";
 import { DealPreview } from "./Deals";
 
@@ -197,7 +198,10 @@ function Allocation(props: Props) {
     );
   }
   return (
-    <section className="section">
+    <section
+      className="section"
+      data-chart={controls[mixKeys.indexOf(mix)] + (m === "cap" ? " · Capital Allocation" : " · Deal Mix")}
+    >
       <div className="row">
         <h2>{m === "cap" ? "Capital Allocation" : "Deal Mix"}</h2>
         <div className="tabs">
@@ -224,7 +228,7 @@ export function Overview(props: Props) {
   const portion = big(l);
   return (
     <>
-      <section className="hero">
+      <section className="hero" data-chart={m === "cap" ? "Capital by Period" : "Deals by Period"}>
         <div className="fact">
           <h1>
             <Picker
@@ -277,7 +281,21 @@ export function Overview(props: Props) {
         </div>
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
+      <div className="research-links">
+        <button className="txt" onClick={() => set({ v: "explore", chart: "attribution" })}>
+          View Attribution <Icon name="arrow" />
+        </button>
+        <button
+          className="txt"
+          onClick={() =>
+            set({ v: "explore", chart: "monitor", from: data.meta.dataEnd, to: data.meta.dataEnd, compare: null })
+          }
+        >
+          Latest Monthly Changes <Icon name="arrow" />
+        </button>
+      </div>
       <Allocation {...props} />
+      <History {...props} />
       <DealPreview {...props} />
     </>
   );

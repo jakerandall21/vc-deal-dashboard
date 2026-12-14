@@ -1,3 +1,4 @@
+import { Attribution, Monitor } from "./Changes";
 import { useState, useEffect, useRef } from "react";
 import { type Props, Picker, share, Icon, Change, RowStatus, download } from "../Atlas";
 import { prior, sum, equal, minus } from "@/lib/ledger";
@@ -8,7 +9,13 @@ import { software } from "@/lib/classification";
 import { rangeText, filterText } from "./util";
 import styles from "./Explore.module.css";
 
-const charts = { concentration: "Concentration", migration: "Share Change", momentum: "Growth" };
+const charts = {
+  concentration: "Concentration",
+  migration: "Share Change",
+  momentum: "Growth",
+  attribution: "Attribution",
+  monitor: "Monthly Changes",
+};
 const pct = (v: number | null, unit = "%") =>
   v === null ? "—" : (v > 0 ? "+" : "") + (100 * v).toFixed(1) + unit;
 function Windows({ st, set, data }: Props) {
@@ -123,7 +130,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
   const rows = [...new Set([...marks, points.length, a.rank])].sort((a, b) => a - b);
   return (
     <>
-      <div className={styles.hero}>
+      <div className={styles.hero} data-chart="Concentration">
         <div>
           <h2>{rankLabel}</h2>
           <div className={styles.big}>{share(cut.cap, total)}</div>
@@ -191,13 +198,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
                   vectorEffect="non-scaling-stroke"
                 />
               )}
-              <path
-                d={path}
-                fill="none"
-                stroke="var(--evergreen)"
-                strokeWidth="3"
-                vectorEffect="non-scaling-stroke"
-              />
+              <path d={path} fill="none" stroke="#005846" strokeWidth="3" vectorEffect="non-scaling-stroke" />
             </svg>
             <i className={styles.pin} style={{ left: x(a.rank) + "%", top: y(cut.cap, total) + "%" }} />
             {ticks.map((t) => (
@@ -360,7 +361,7 @@ function Migration({ p, items, open }: ChartProps) {
           />
         </div>
       </div>
-      <div className={styles.moves}>
+      <div className={styles.moves} data-chart={m === "cap" ? "Capital Share Change" : "Deal Share Change"}>
         <div className={styles.move}>
           <span>Category</span>
           <span>Share · 0% to {share(max, 1)}</span>
@@ -514,7 +515,7 @@ function Momentum({ items, p, open }: ChartProps) {
           <p>Circle area represents capital in the selected period.</p>
         </div>
       </div>
-      <div className={styles.scatter}>
+      <div className={styles.scatter} data-chart="Capital and Deal Count Growth">
         <div>
           <BubblePlot list={list} current={current} pick={pick} mx={mx} my={my} size={size} />
         </div>
@@ -585,10 +586,16 @@ function Compare(p: Props) {
   const props = { items, p, open };
   return (
     <>
-      {st.chart === "migration" ? <Migration {...props} /> : <Momentum {...props} />}
+      {st.chart === "attribution" ? (
+        <Attribution p={p} items={items} />
+      ) : st.chart === "migration" ? (
+        <Migration {...props} />
+      ) : (
+        <Momentum {...props} />
+      )}
       <details className="source" open={st.chart === "momentum"}>
         <summary>
-          Period totals · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
+          Period Totals · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
         </summary>
         <div className="wrap" role="region" tabIndex={0} aria-label="Period Comparison">
           <table>
@@ -649,6 +656,8 @@ export function Explore(p: Props) {
   const { st, set, data, l, previous, blocked } = p;
   function render() {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
+    if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "monitor") return data.deals ? <Monitor {...p} /> : <RowStatus data={data} l={l} />;
     if (st.chart !== "concentration") return <Compare {...p} />;
     const message = unavailable(p);
     if (message) return message;
@@ -665,7 +674,17 @@ export function Explore(p: Props) {
         </div>
         <div className={"tabs " + styles.tabs}>
           {Object.entries(charts).map(([chart, name]) => (
-            <button key={chart} aria-pressed={chart === st.chart} onClick={() => set({ chart })}>
+            <button
+              key={chart}
+              aria-pressed={chart === st.chart}
+              onClick={() =>
+                set(
+                  chart === "monitor"
+                    ? { chart, from: data.meta.months[st.f.to], to: data.meta.months[st.f.to], compare: null }
+                    : { chart },
+                )
+              }
+            >
               {name}
             </button>
           ))}

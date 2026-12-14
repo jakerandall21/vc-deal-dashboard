@@ -2642,3 +2642,50 @@ header .tools dialog {
     font-size: 12px;
   }
 }
+.research-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+  margin: -12px 0 20px;
+}
+.deal-tabs {
+  margin: 10px 0 22px;
+  flex-wrap: wrap;
+}
+.scope {
+  column-gap: 18px;
+  row-gap: 6px;
+}
+@media (max-width: 820px) {
+  .scope {
+    column-gap: 12px;
+  }
+  .scope > small {
+    margin-left: auto;
+  }
+  .scope > button:first-child {
+    margin-right: auto;
+  }
+}
+@media (max-width: 640px) {
+  .scope {
+    row-gap: 3px;
+  }
+  .scope > button:first-child {
+    order: -2;
+  }
+  .scope > small {
+    order: -1;
+  }
+  .scope > .f {
+    margin-left: auto;
+  }
+  .research-links .txt {
+    font-size: 13px;
+  }
+  .research-links {
+    margin-top: 0;
+  }
+}

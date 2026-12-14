@@ -26,14 +26,9 @@ import { Audit, Icon, Picker, download, type Props } from "./Atlas";
 import { filterText } from "./views/util";
 import { categoryTitle, fmtCap, fmtDate, fmtN } from "@/lib/format";
 
-async function load<T>(name: string): Promise<T> {
-  const r = await fetch(`/api/data/${name}`, { cache: "no-cache" });
-  if (!r.ok) throw new Error(`${name}: ${r.status}`);
-  if (r.headers.get("x-data-gzip") === "1" && r.body) {
-    return new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json();
-  }
-  return r.json();
-}
+import { load } from "./load";
+import { Saved } from "./Library";
+import { ChartExport } from "./ChartExport";
 
 export function Dashboard() {
   const [data, update] = useState<Data>(),
@@ -207,7 +202,7 @@ function Shell({
     ...coverage.issues,
     ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
-  const props: Props = { data, st, set, l, previous, review, blocked: !!warnings.length };
+  const props: Props = { data, st, set, l, previous, review, reviews, blocked: !!warnings.length };
   if (st.lens !== "all" && warnings.length)
     return (
       <main role="alert">
@@ -281,6 +276,8 @@ function Shell({
           {demo ? "Synthetic Demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
         </button>
         {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
+        <Saved p={props} />
+        <ChartExport p={props} />
         <Picker
           label="Round Selection"
           value={st.lens}

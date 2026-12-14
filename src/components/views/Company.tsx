@@ -1,3 +1,4 @@
+import { ProfileTools } from "./People";
 import { Fragment, type ReactNode } from "react";
 import { fmtCap, fmtDate } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
@@ -109,11 +110,12 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         <Mark deal={deal} />
         <div>
           <h1>{deal.company}</h1>
+          <ProfileTools p={props} deal={deal} />
           {deal.desc && <p>{deal.desc}</p>}
         </div>
       </section>
       <div className="profilecols">
-        <section className="roundhero" aria-live="polite">
+        <section data-chart={deal.company + " · Round Details"} className="roundhero" aria-live="polite">
           <div className="roundname">
             <h2>{r.series || r.type}</h2>
             <span>{fmtDate(r.date)}</span>
@@ -128,7 +130,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             "All Investors": r.investors,
           })}
         </section>
-        <section className="history">
+        <section className="history" data-chart={deal.company + " · Funding History"}>
           <div className="row">
             <h2>Funding History</h2>
             <span>{fmtCap(totalRows(history).cap)} recorded</span>

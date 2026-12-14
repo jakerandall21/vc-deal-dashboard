@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ledger,
+  totalRows,
   sum,
   validateRows,
   rowScope,
@@ -13,7 +14,7 @@ import {
   prior,
   comparisonSeries,
 } from "../work/atlas-test/ledger.js";
-import { categoryTitle,fmtMillions } from "../work/atlas-test/format.js";
+import { categoryTitle, fmtMillions } from "../work/atlas-test/format.js";
 import { query, seriesByPeriod } from "../work/atlas-test/query.js";
 import { classify, tags } from "../work/atlas-test/classification.js";
 
@@ -395,21 +396,124 @@ test("Methods rebuilds every scenario for both windows and flags missing records
 });
 
 test("partial quarters compare the same month offsets, including empty months", () => {
-  const meta = {months: Array.from({length:12},(_,i)=> "2025-"+String(i+1).padStart(2,"0")),preliminaryFrom:"2025-11"};
-  const current = {...f,from:7,to:10,compareFrom:0};
-  const series = seriesByPeriod(meta,current,new Map());
-  const byKey = new Map([[0,{cap:0.1,n:1}],[1,{cap:0.2,n:1}],[3,{cap:50,n:3}]]);
-  const compared = comparisonSeries(current,series,{cur:{byKey}});
-  assert.deepEqual(compared, [
-    {from:0,to:1,v:{cap:0.3,n:2}},
-    {from:2,to:3,v:{cap:50,n:3}},
+  const meta = {
+    months: Array.from({ length: 12 }, (_, i) => "2025-" + String(i + 1).padStart(2, "0")),
+    preliminaryFrom: "2025-11",
+  };
+  const current = { ...f, from: 7, to: 10, compareFrom: 0 };
+  const series = seriesByPeriod(meta, current, new Map());
+  const byKey = new Map([
+    [0, { cap: 0.1, n: 1 }],
+    [1, { cap: 0.2, n: 1 }],
+    [3, { cap: 50, n: 3 }],
   ]);
-  assert.deepEqual(sum(compared.map(d=>d.v)),sum(byKey.values()));
-  assert.deepEqual(comparisonSeries(current,series,null),[]);
+  const compared = comparisonSeries(current, series, { cur: { byKey } });
+  assert.deepEqual(compared, [
+    { from: 0, to: 1, v: { cap: 0.3, n: 2 } },
+    { from: 2, to: 3, v: { cap: 50, n: 3 } },
+  ]);
+  assert.deepEqual(sum(compared.map((d) => d.v)), sum(byKey.values()));
+  assert.deepEqual(comparisonSeries(current, series, null), []);
 });
 
 test("category titles preserve VC terms and audit cells preserve precision", () => {
   assert.equal(categoryTitle("Business & productivity software"), "Business & Productivity Software");
   assert.equal(categoryTitle("Pre-seed and B2B SaaS"), "Pre-Seed and B2B SaaS");
-  assert.equal(fmtMillions(123456.123456789),"123,456.123456789");
+  assert.equal(fmtMillions(123456.123456789), "123,456.123456789");
+});
+import {
+  benchmark,
+  bridge,
+  companies,
+  historyWindows,
+  investorIndex,
+  parties,
+  saveView,
+  viewPath,
+} from "../work/atlas-test/research.js";
+import { summarize, versions } from "../scripts/snapshots.mjs";
+
+test("waterfall closes in cents and counts across exclusions and drill levels", () => {
+  const original = fixture();
+  for (const lens of Object.keys(lenses))
+    for (const scope of [f, software, { ...f, branch: "tech" }, { ...software, geo: 0 }]) {
+      const cut = { ...scope, from: 1 },
+        data = project(original, cut, lens);
+      const now = ledger(data, cut),
+        old = ledger(data, prior(cut));
+      const items = movement(data, cut, now, old);
+      for (const m of ["cap", "n"]) {
+        const steps = bridge(items, old.cur.total, now.cur.total, m);
+        assert.equal(steps.at(-1)?.to ?? old.cur.total[m], now.cur.total[m]);
+        assert.throws(() => bridge(items, old.cur.total, { ...now.cur.total, n: 999 }, m));
+      }
+    }
+});
+test("historical windows reconstruct each global exclusion with the active scope", () => {
+  const source = fixture();
+  for (const lens of Object.keys(lenses))
+    for (const scope of [f, software, { ...f, stage: 1 }, { ...f, band: 0 }]) {
+      const cut = { ...scope, from: 1 };
+      const data = project(source, cut, lens);
+      const windows = historyWindows(data, cut, lens);
+      assert.equal(windows.length, 1);
+      assert.deepEqual(windows[0].v, ledger(data, prior(cut)).cur.total);
+      assert.equal(windows[0].to, 0);
+    }
+  assert.equal(benchmark(12, []), null);
+  assert.deepEqual(benchmark(10, [12, 10, 10, 8]), { low: 8, high: 12, median: 10, percentile: 50 });
+  assert.equal(benchmark(1, [0, 1, 4, 6]).median, 2.5);
+});
+test("investor groups deduplicate co-leads, skip non-names and preserve suffixes", () => {
+  const [one, two] = fixture().deals;
+  const ranked = investorIndex([
+    { ...one, leads: "A; A; B", investors: "B, C, A" },
+    { ...two, leads: null, investors: "B|C" },
+  ]);
+  assert.equal(ranked.get("A").leads.length, 1);
+  assert.equal(ranked.get("B").rounds.length, 2);
+  assert.equal(ranked.get("B").leads.length, 1);
+  assert.equal(ranked.get("C").leads.length, 0);
+  assert.deepEqual(parties("Alpha, Inc., Beta, Undisclosed"), ["Alpha, Inc.", "Beta"]);
+});
+test("same-name companies require an ID match, missing IDs stay separate", () => {
+  const ds = fixture().deals.map((d, i) => ({ ...d, company: "Same", companyId: i < 2 ? "a" : "" }));
+  const grouped = companies(ds);
+  assert.equal(grouped.length, ds.length - 1);
+  assert.deepEqual(grouped.find((d) => d.id === "company/a").total, totalRows(ds.slice(0, 2)));
+  assert.deepEqual(sum(grouped.map((d) => d.total)), totalRows(ds));
+});
+test("rolling saved periods follow the new snapshot and preserve the comparison lag", () => {
+  const meta = { months: ["2025-01", "2025-02", "2025-03", "2025-04"] };
+  const later = { months: [...meta.months, "2025-05"] };
+  const cut = { ...f, from: 2, to: 3, compareFrom: 0 };
+  const path = (rolling) =>
+    new URL(
+      viewPath(saveView("Test", "v=deals&theme=ai&compare=2025-01&deal=a", meta, cut, rolling), later),
+      "https://example.test",
+    ).searchParams;
+  assert.equal(path(true).get("from"), "2025-04");
+  assert.equal(path(true).get("compare"), "2025-02");
+  assert.equal(path(true).get("theme"), "ai");
+  assert.equal(path(true).get("deal"), null);
+  assert.equal(path(false).get("to"), "2025-04");
+  assert.equal(path(false).get("deal"), "a");
+});
+test("monthly releases retain totals and detect backfilled IDs only from complete snapshots", () => {
+  const before = fixture();
+  Object.assign(before.meta, { runId: "r1", pulledOn: "2026-03-01", checks: [] });
+  const current = structuredClone(before);
+  current.meta.runId = "r2";
+  current.meta.pulledOn = "2026-04-01";
+  current.deals[0].id = "new";
+  const archive = versions(current, before, null);
+  assert.equal(archive.runs.length, 2);
+  assert.deepEqual(archive.added, ["new"]);
+  assert.deepEqual(versions(current, current, archive), archive);
+  assert.deepEqual(sum(archive.runs[0].monthly), ledger(before, f).global);
+  assert.throws(() => versions(current, before, archive));
+  before.cubes.it.cap[0] += 0.01;
+  assert.throws(() => summarize(before), /disagree/);
+  current.deals.pop();
+  assert.throws(() => summarize(current), /Incomplete/);
 });
