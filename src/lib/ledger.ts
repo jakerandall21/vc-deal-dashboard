@@ -7,6 +7,8 @@ export interface Data {
   cubes: Cubes;
   deals: Deal[] | null;
   rowError?: string;
+  removed?: Deal[];
+  history?: Deal[];
 }
 export const zero = { cap: 0, n: 0 };
 export function sum(xs: Iterable<Agg>): Agg {
@@ -31,8 +33,8 @@ export function exact(x: Agg) {
   return `${x.cap < 0 ? "−" : ""}$${+Math.abs(x.cap).toFixed(9)}M · ${x.n.toLocaleString("en-US")} ${Math.abs(x.n) === 1 ? "deal" : "deals"}`;
 }
 export function prior(f: Filters): Filters | null {
-  const from = f.from - (f.to - f.from + 1);
-  return from < 0 ? null : { ...f, from, to: f.from - 1 };
+  const from = f.compareFrom ?? f.from - (f.to - f.from + 1);
+  return from < 0 ? null : { ...f, from, to: from + f.to - f.from };
 }
 export function globalCut(f: Filters): Filters {
   return { ...f, leaf: null, branch: null, band: null, geo: null, stage: null };
@@ -141,6 +143,28 @@ export function rowScope(rows: Deal[], theme: string | null, segment: string | n
   );
 }
 
+// Project only after the cube planner confirms this intersection is legal.
+// Every removed row belongs to the upper band. Never touch smaller bands.
+export function unknownStage(data: Data, f: Filters) {
+  return data.removed?.some((d) => d.stage === null && d.m >= f.from && d.m <= f.to) ?? false;
+}
+function selected(data: Data, f: Filters, by: "m" | "band" | null) {
+  const { meta, cubes, removed } = data;
+  const res = query(cubes, meta, f, by);
+  if (!res) throw Error("Unsupported scope");
+  if (!removed?.length) return res;
+  if (f.stage !== null && unknownStage(data, f)) throw Error("Cannot allocate an unmapped exclusion to a stage");
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  for (const d of filterRows({ ...data, deals: removed }, f)) {
+    const v = { cap: d.size, n: 1 };
+    res.total = minus(res.total, v);
+    if (by) {
+      const i = by === "m" ? d.m : floor;
+      res.byKey.set(i, minus(res.byKey.get(i) ?? zero, v));
+    }
+  }
+  return res;
+}
 interface StageGap {
   m: number;
   geo: number;
@@ -149,18 +173,23 @@ interface StageGap {
 }
 export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
   const { cubes, meta } = data;
-  const cur = query(cubes, meta, f, "m");
-  if (!cur) throw Error("Unsupported scope");
-  const global = query(cubes, meta, globalCut(f), null)!.total;
+  const cur = selected(data, f, "m");
+  const rawGlobal = query(cubes, meta, globalCut(f), null)!.total;
+  const rawSelected = query(cubes, meta, f, null)!.total;
+  const excluded = { ...data, deals: data.removed ?? [] };
+  const removedRows = filterRows(excluded, globalCut(f));
+  const removed = totalRows(removedRows);
+  const removedHere = totalRows(filterRows(excluded, f));
+  const global = selected(data, globalCut(f), null).total;
   const rows = filterRows(data, f),
     recorded = totalRows(rows);
   const floor = meta.bands.findIndex((b) => b.id === "ge100");
   const bandOk = supported(f, "band") && floor >= 0 && meta.dealFloor === 100;
   const below = f.band !== null && f.band !== floor;
-  const high = bandOk ? query(cubes, meta, { ...f, band: floor }, "m")! : null;
+  const high = bandOk ? selected(data, { ...f, band: floor }, "m") : null;
   const eligible = high ? (below ? zero : high.total) : null;
   const low = bandOk
-    ? sum([...query(cubes, meta, f, "band")!.byKey].filter(([i]) => i !== floor).map(([, v]) => v))
+    ? sum([...selected(data, f, "band").byKey].filter(([i]) => i !== floor).map(([, v]) => v))
     : null;
   const issues: string[] = [];
   const byMonth = new Map<number, Agg>();
@@ -195,6 +224,11 @@ export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
     issues.push("Size bands differ from the selected total.");
   return {
     global,
+    rawGlobal,
+    rawSelected,
+    removed,
+    removedHere,
+    removedRows,
     cur,
     rows,
     recorded,
@@ -215,8 +249,8 @@ export interface Slice {
   residual?: boolean;
 }
 export function partition(data: Data, f: Filters, dim: Dim): Slice[] | null {
-  const { meta, cubes } = data;
-  if (!supported(f, dim)) return null;
+  const { meta } = data;
+  if ((dim === "stage" && unknownStage(data, f)) || !supported(f, dim)) return null;
   const labels =
     dim === "leaf"
       ? f.leaf
@@ -237,15 +271,21 @@ export function partition(data: Data, f: Filters, dim: Dim): Slice[] | null {
             ...f,
             [dim]: { stage: meta.stages, geo: meta.geos, band: meta.bands }[dim].findIndex((d) => d.id === id),
           };
-    const res = query(cubes, meta, next, "m")!;
+    const res = selected(data, next, "m");
     return { id, name, total: res.total, trend: seriesByPeriod(meta, f, res.byKey).map((d) => d.v) };
   });
 }
 export function splitLeaf(data: Data, f: Filters, l: Ledger): Slice[] | null {
   if (!f.leaf || l.issues.length || (!l.below && !data.deals)) return null;
   const soft = software(data.meta, f.leaf);
+  const grouped = new Map<string, Deal[]>();
+  for (const d of l.rows) {
+    const id = soft ? classify(d).id : "all";
+    if (!grouped.has(id)) grouped.set(id, []);
+    grouped.get(id)!.push(d);
+  }
   const parts = (soft ? segments : [{ id: "all", name: "Qualifying rounds" }]).map(({ id, name }) => {
-    const rows = soft ? l.rows.filter((d) => classify(d).id === id) : l.rows;
+    const rows = grouped.get(id) ?? [];
     const trend = l.series.map(({ p }) => totalRows(rows.filter((d) => p.months.includes(d.m))));
     return { id, name, total: totalRows(rows), trend };
   });
@@ -264,6 +304,11 @@ export function splitLeaf(data: Data, f: Filters, l: Ledger): Slice[] | null {
 }
 export function balanced(parts: Slice[], l: Ledger) {
   return (
+    parts.every(
+      (p) =>
+        [p.total, ...p.trend].every((x) => x.n >= 0 && x.cap >= 0 && (x.n > 0 || !x.cap)) &&
+        equal(sum(p.trend), p.total),
+    ) &&
     equal(sum(parts.map((p) => p.total)), l.cur.total) &&
     l.series.every(({ v }, j) => equal(sum(parts.map((p) => p.trend[j])), v))
   );

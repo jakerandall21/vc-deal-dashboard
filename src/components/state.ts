@@ -1,10 +1,17 @@
 "use client";
 import { useMemo, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { lenses, type Lens } from "@/lib/surface";
 import { supported } from "@/lib/query";
 import { segments, software, themes } from "@/lib/classification";
 import type { Meta, Filters } from "@/lib/types";
-export const pages = { overview: "Overview", industries: "Industries", deals: "Deals", methods: "Methods" };
+export const pages = {
+  overview: "Overview",
+  industries: "Industries",
+  deals: "Deals",
+  explore: "Explore",
+  methods: "Methods",
+};
 export type View = keyof typeof pages;
 export type Patch = Record<string, string | number | null | undefined>;
 export type Setter = (patch: Patch, replace?: boolean) => void;
@@ -12,7 +19,22 @@ export const clear = { b: null, l: null, geo: null, st: null, band: null, theme:
 export const mixKeys = ["leaf", "stage", "geo", "band", "theme"] as const;
 export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll">) {
   const errors: string[] = [];
-  for (const key of ["from", "to", "b", "l", "st", "geo", "band", "theme", "seg", "deal", "round"]) {
+  for (const key of [
+    "from",
+    "to",
+    "b",
+    "l",
+    "st",
+    "geo",
+    "band",
+    "theme",
+    "seg",
+    "deal",
+    "round",
+    "ex",
+    "compare",
+    "chart",
+  ]) {
     if (sp.getAll(key).length > 1) errors.push("Duplicate filter: " + key);
   }
   const index = (key: string, list: string[], fallback: number | null = null) => {
@@ -54,6 +76,13 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       meta.bands.map((x) => x.id),
     ),
   };
+  const compare = index("compare", meta.months);
+  if (compare !== null) {
+    if (compare + f.to - f.from >= f.from) errors.push("Choose a comparison that ends before the selection.");
+    else f.compareFrom = compare;
+  }
+  const ex = sp.get("ex") ?? "all";
+  if (!Object.hasOwn(lenses, ex)) errors.push("Unknown round exclusion.");
   if (f.from > f.to) errors.push("Start month must precede the end month.");
   if (!supported(f)) errors.push("Industry can be paired with only one of stage, geography or size.");
   const theme = sp.get("theme"),
@@ -75,6 +104,10 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
   return {
     f,
     view,
+    lens: ex as Lens,
+    chart: ["migration", "momentum"].find((k) => k === sp.get("chart")) ?? "concentration",
+    companies: sp.get("unit") === "companies",
+    relative: sp.get("relative") === "1",
     theme,
     segment,
     errors,
@@ -96,15 +129,29 @@ export function useUrlState(meta: Meta | undefined) {
   const set = useCallback<Setter>(
     (patch, replace = false) => {
       const p = new URLSearchParams(sp.toString());
-      const resets = ["v", "b", "l", "from", "to", "geo", "band", "st", "theme", "seg", "n", "sort"].some(
-        (k) => k in patch,
-      );
+      const resets = [
+        "v",
+        "b",
+        "l",
+        "from",
+        "to",
+        "geo",
+        "band",
+        "st",
+        "theme",
+        "seg",
+        "n",
+        "sort",
+        "ex",
+        "compare",
+      ].some((k) => k in patch);
       if (resets) {
         p.delete("deal");
         p.delete("round");
         p.delete("page");
         p.delete("origin");
       }
+      if (("from" in patch || "to" in patch) && !("compare" in patch)) p.delete("compare");
       if ("deal" in patch) p.delete("round");
       if ("l" in patch || "b" in patch || ("v" in patch && patch.v !== "deals")) p.delete("seg");
       for (const [key, value] of Object.entries(patch)) {

@@ -1,17 +1,28 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { auditCoverage, auditCubes, exact, ledger, prior, validateRows, type Data } from "@/lib/ledger";
+import {
+  auditCoverage,
+  auditCubes,
+  exact,
+  ledger,
+  unknownStage,
+  prior,
+  validateRows,
+  type Data,
+} from "@/lib/ledger";
 import type { Meta, Deal, Cubes } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
-import { themes, segments } from "@/lib/classification";
+import { themes, segments, reviewKey } from "@/lib/classification";
 import { clear, pages, useUrlState, type Setter, type UrlState } from "./state";
 import { FilterBar } from "./FilterBar";
 import { Overview } from "./views/Overview";
 import { Industries } from "./views/Industries";
 import { Deals } from "./views/Deals";
 import { Methods } from "./views/Methods";
-import { Audit, Icon, download, type Props } from "./Atlas";
+import { Explore } from "./views/Explore";
+import { lenses, project, auditProjection } from "@/lib/surface";
+import { Audit, Icon, Picker, download, type Props } from "./Atlas";
 import { filterText } from "./views/util";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 
@@ -73,6 +84,29 @@ export function Dashboard() {
 }
 function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
   const { meta, cubes } = data;
+  const [reviews, write] = useState(new Map<string, string>());
+  const coverage = useMemo(() => auditCoverage(data), [data]);
+  const adjusted = useMemo(() => {
+    const reviewed =
+      reviews.size && data.deals
+        ? {
+            ...data,
+            deals: data.deals.map((d) => {
+              const id = reviews.get(reviewKey(d));
+              return id ? { ...d, reviewedSegment: id } : d;
+            }),
+          }
+        : data;
+    return project(reviewed, st.f, st.lens);
+  }, [data, st, reviews]);
+  function review(key: string, id: string) {
+    write((old) => {
+      const next = new Map(old);
+      if (id) next.set(key, id);
+      else next.delete(key);
+      return next;
+    });
+  }
   const run = useMemo(() => {
     try {
       return auditCubes({ meta, cubes });
@@ -81,16 +115,70 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
     }
   }, [meta, cubes]);
   if (!run) return <main role="alert">Malformed market data. Check the source files before continuing.</main>;
-  return <Shell data={data} st={st} set={set} run={run} />;
+  const before = prior(st.f);
+  const stageBlocked =
+    st.f.stage !== null && (unknownStage(adjusted, st.f) || (before && unknownStage(adjusted, before)));
+  const locked = !!(run.length || coverage.issues.length || meta.checks.some((c) => c.status === "fail"));
+  if (st.lens !== "all" && (stageBlocked || !data.deals || locked))
+    return (
+      <main>
+        <h1>{lenses[st.lens]}</h1>
+        <p role="status">
+          {stageBlocked
+            ? "An excluded round has no mapped stage in one of these periods. Clear stage to keep this exclusion."
+            : locked
+              ? "Exclusions require a reconciled snapshot. Check Methods."
+              : (data.rowError ?? "Checking individual rounds…")}
+        </p>
+        {stageBlocked && (
+          <button className="btn primary" onClick={() => set({ st: null })}>
+            Clear stage
+          </button>
+        )}{" "}
+        <button className="btn" onClick={() => set({ ex: null })}>
+          Restore all rounds
+        </button>
+      </main>
+    );
+  return (
+    <Shell
+      data={adjusted}
+      original={data}
+      coverage={coverage}
+      review={review}
+      reviews={reviews.size}
+      st={st}
+      set={set}
+      run={run}
+    />
+  );
 }
-function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; run: string[] }) {
+function Shell({
+  data,
+  original,
+  coverage,
+  review,
+  reviews,
+  st,
+  set,
+  run,
+}: {
+  data: Data;
+  original: Data;
+  coverage: ReturnType<typeof auditCoverage>;
+  review: Props["review"];
+  reviews: number;
+  st: UrlState;
+  set: Setter;
+  run: string[];
+}) {
   const { meta } = data,
     { view, f } = st;
-  const coverage = useMemo(() => auditCoverage(data), [data]);
+
   const l = useMemo(() => ledger(data, f, coverage.gaps), [data, f, coverage]);
   const before = prior(f);
   const previous = before ? ledger(data, before, coverage.gaps) : null;
-  const props: Props = { data, st, set, l, previous };
+
   const chips = [
     f.branch || f.leaf || f.band !== null || f.stage !== null || f.geo !== null ? filterText(meta, f) : null,
     st.theme ? themes.find((t) => t.id === st.theme)?.name + " · list only" : null,
@@ -99,15 +187,37 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
   const demo = meta.runId === "SYNTHETIC";
   const warnings = [
     ...run,
-    ...l.issues,
+    ...(data.deals ? auditProjection(l) : l.issues),
+    ...(previous && data.deals ? auditProjection(previous).map((x) => "Comparison · " + x) : []),
     ...coverage.issues,
     ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
+  const props: Props = { data, st, set, l, previous, review, blocked: !!warnings.length };
+  if (st.lens !== "all" && warnings.length)
+    return (
+      <main role="alert">
+        Adjusted totals withheld. {warnings[0]}{" "}
+        <button className="txt" onClick={() => set({ ex: null, v: "methods" })}>
+          See source checks
+        </button>
+      </main>
+    );
   const prelim = meta.months[f.to] >= meta.preliminaryFrom;
   const exportTotals = () =>
     download(
       [
-        ["Period", "Months", "Cube", "Capital ($M)", "Deal count", "Preliminary", "Partial", "Scope", "Run"],
+        [
+          "Period",
+          "Months",
+          "Cube",
+          "Capital ($M)",
+          "Deal count",
+          "Preliminary",
+          "Partial",
+          "Scope",
+          "Run",
+          "Round selection",
+        ],
         ...l.series.map(({ p, v }) => [
           p.label,
           p.months.map((i) => meta.months[i]).join(" "),
@@ -118,6 +228,7 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
           p.partial ? "yes" : "no",
           filterText(meta, f),
           meta.runId,
+          lenses[st.lens],
         ]),
       ],
       "vc-totals",
@@ -155,10 +266,30 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
           {demo ? "Synthetic demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
         </button>
         {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
+        <Picker
+          label="Round selection"
+          value={st.lens}
+          choices={lenses}
+          onChange={(ex) => set({ ex: ex === "all" ? null : ex })}
+        />
+        {reviews > 0 && <small>{reviews} manual classifications · this session</small>}
         {(!!chips.length || view !== "overview") && (
           <span>
-            Global · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
+            {st.lens === "all" ? "Global" : "Adjusted global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
           </span>
+        )}
+        {st.lens !== "all" && (
+          <div className="lensnote">
+            <b>
+              {fmtCap(l.removed.cap)} removed globally · {fmtN(l.removed.n)} rounds
+            </b>
+            <span>
+              {fmtCap(l.rawSelected.cap)} selected before exclusions · {fmtCap(l.removedHere.cap)} removed here
+            </span>
+            <button className="txt" onClick={() => set({ v: "methods" })}>
+              View calculation
+            </button>
+          </div>
         )}
         {!!chips.length && (
           <div className="active-cut">
@@ -202,6 +333,7 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
             <Audit l={l} data={data} />
           </details>
         )}
+        {view === "explore" && <Explore {...props} key={JSON.stringify([f, st.chart, st.lens, st.companies])} />}
         {view === "overview" && <Overview {...props} />}
         {view === "industries" && <Industries {...props} />}
         {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
@@ -212,7 +344,16 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
               {filterText(meta, f)} · {meta.runId}
             </p>
             <Audit l={l} data={data} />
-            <Methods data={data} cubeIssues={run.length} coverage={coverage} />
+            {previous && st.lens !== "all" && (
+              <details className="source">
+                <summary>
+                  Comparison period · {monthLabel(meta.months[before!.from])} –{" "}
+                  {monthLabel(meta.months[before!.to])}
+                </summary>
+                <Audit l={previous} data={data} />
+              </details>
+            )}
+            <Methods f={f} data={original} cubeIssues={run.length} coverage={coverage} />
           </>
         )}
         <footer>

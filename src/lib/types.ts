@@ -64,6 +64,7 @@ export interface Cubes {
 }
 
 export interface Deal {
+  reviewedSegment?: string; // session-only owner correction
   id: string;
   companyId: string;
   company: string;
@@ -94,6 +95,7 @@ export interface Deal {
 }
 
 export interface Filters {
+  compareFrom?: number;
   from: number; // month index inclusive
   to: number; // month index inclusive
   gran: "month" | "quarter" | "year";

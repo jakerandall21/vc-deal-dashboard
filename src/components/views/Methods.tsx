@@ -2,10 +2,13 @@
 import { useMemo, useState } from "react";
 import { exact, sum, type Data, type auditCoverage } from "@/lib/ledger";
 import { fmtCap, fmtN } from "@/lib/format";
+import { lenses, scenarioChecks } from "@/lib/surface";
+import type { Filters } from "@/lib/types";
+import { rangeText } from "./util";
 import { monthLabel } from "@/lib/query";
 
 import s from "../dash.module.css";
-import { segments, themes } from "@/lib/classification";
+import { segments, themes, taxonomyVersion } from "@/lib/classification";
 
 const STATUS: Record<string, [string, string]> = {
   pass: ["Pass", s.pass],
@@ -24,7 +27,9 @@ export function Methods({
   data,
   cubeIssues,
   coverage,
+  f,
 }: {
+  f: Filters;
   data: Data;
   cubeIssues: number;
   coverage: ReturnType<typeof auditCoverage>;
@@ -111,6 +116,9 @@ export function Methods({
             </ul>
           </>
         )}
+        {deals && !cubeIssues && !issues.length && !meta.checks.some((c) => c.status === "fail") && (
+          <Scenarios data={data} f={f} key={JSON.stringify(f)} />
+        )}
         <h3>Source checks</h3>
         <p>
           {meta.checks.length
@@ -134,7 +142,8 @@ export function Methods({
           Atlas checks monthly capital and counts across all four cubes and their shared dimensions. Where size is
           available, Atlas also checks the recorded rounds against the $100M+ band each month. An industry filtered
           by stage or geography has no size breakdown. Its remainder may include missing large rounds, so Atlas
-          labels it unverified. Prior periods use the same number of months immediately before the selection.
+          labels it unverified. Comparisons use equal, non-overlapping windows. The default is the immediately
+          preceding period.
         </p>
         <ul>
           <li>
@@ -165,12 +174,31 @@ export function Methods({
           ))}
         </dl>
 
+        <h3>Beneath the Surface</h3>
+        <p>
+          Exclusions apply worldwide before filters. Each period ranks its own $100M+ rounds by size, then latest
+          date, then deal ID. Top 10 and 50 stop at the last available record. Thresholds include the stated
+          amount. The source snapshot stays intact. Adjusted global less the amount outside the selection equals
+          the adjusted selection.
+        </p>
+        <p>
+          Concentration divides the cumulative value of ranked records by all selected capital after exclusions.
+          Company ranks group recorded rounds by company ID. Missing IDs stay separate. A curve stops at the last
+          known record. Stages with missing mappings and cuts without a size breakdown cannot establish a complete
+          ranking.
+        </p>
+        <p>
+          Migration compares each category’s share of the selection in both periods. Relative change divides the
+          new share by the old share and subtracts one. Momentum uses the same calculation on counts and dollars. A
+          zero base has no growth rate. Aggregate remainders stay separate from classified companies.
+        </p>
         <h3>Software segments and themes</h3>
         <p>
-          Atlas rules v1 use current company attributes. These are derived labels, separate from PitchBook’s
-          industry codes. Search verticals first, then emerging spaces, then keywords. The first matching software
-          rule wins. Other tagged and untagged rounds stay separate. Theme matches can overlap and affect only the
-          deal list. A dash indicates an unavailable value.
+          Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate from
+          PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and the
+          company description, in order. The first rule that matches wins. Session reviews override the rule for
+          that company in this tab until reload. Generic software and unclassified rounds stay separate. Theme
+          matches can overlap and affect only the deal list. A dash indicates an unavailable value.
         </p>
         <details>
           <summary>Matching rules</summary>
@@ -246,5 +274,59 @@ export function Methods({
         </div>
       )}
     </div>
+  );
+}
+
+function Scenarios({ data, f }: { data: Data; f: Filters }) {
+  const [rows, setRows] = useState<ReturnType<typeof scenarioChecks>>();
+  return (
+    <>
+      <h3>Exclusion checks</h3>
+      <p>
+        Check every round selection against the worldwide total for each window. Tests cover monthly industry,
+        geography, size and available stage breakdowns, software segments, and both concentration rankings.
+      </p>
+      {!rows ? (
+        <button className="btn" onClick={() => setRows(scenarioChecks(data, f))}>
+          Check all exclusions
+        </button>
+      ) : (
+        <>
+          <p role="status">
+            {rows.filter((r) => !r.issues.length).length} of {rows.length} scenarios reconcile.
+          </p>
+          <div className="wrap" tabIndex={0} role="region" aria-label="Scenario checks">
+            <table>
+              <thead>
+                <tr>
+                  <th>Scenario</th>
+                  <th>Removed ($M)</th>
+                  <th>Net ($M)</th>
+                  <th>Net deals</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map(({ lens, window, removed, net, issues, stageMissing }) => (
+                  <tr key={lens + window.from}>
+                    <th scope="row">
+                      {lenses[lens]}
+                      <br />
+                      {rangeText(data.meta, window)}
+                    </th>
+                    <td>{removed.cap}</td>
+                    <td>{net.cap}</td>
+                    <td>{fmtN(net.n)}</td>
+                    <td>
+                      {issues.length ? issues.join(", ") : stageMissing ? "Pass · stage unavailable" : "Pass"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </>
   );
 }

@@ -3,7 +3,15 @@ import type { Data, Ledger } from "@/lib/ledger";
 import { exact, minus } from "@/lib/ledger";
 import { fmtCap, fmtN } from "@/lib/format";
 import type { Setter, UrlState } from "./state";
-export type Props = { data: Data; st: UrlState; set: Setter; l: Ledger; previous: Ledger | null };
+export type Props = {
+  data: Data;
+  st: UrlState;
+  set: Setter;
+  l: Ledger;
+  previous: Ledger | null;
+  review: (key: string, id: string) => void;
+  blocked: boolean;
+};
 export const colors = ["#005846", "#ff8264", "#a4d5bd", "#f3d694", "#62b2a5", "#ffc2a2", "#d0dfb0", "#d8dcd5"];
 const paths = {
   right: "M9 6l6 6-6 6",
@@ -100,7 +108,15 @@ export function RowStatus({ data, l }: { data: Data; l: Ledger }) {
 }
 export function Audit({ l, data }: { l: Ledger; data: Data }) {
   const lines: [string, typeof l.global][] = [
-    ["Global", l.global],
+    ...(data.removed
+      ? ([
+          ["Source · global", l.rawGlobal],
+          ["Removed globally", l.removed],
+          ["Adjusted global", l.global],
+          ["Selection before exclusions", l.rawSelected],
+          ["Removed from selection", l.removedHere],
+        ] as [string, typeof l.global][])
+      : [["Global", l.global] as [string, typeof l.global]]),
     ["Outside selection", minus(l.global, l.cur.total)],
     ["Selected · " + l.cur.cube, l.cur.total],
   ];
@@ -129,6 +145,47 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
           </tbody>
         </table>
       </div>
+      {l.removedRows.length > 0 && (
+        <details className="source">
+          <summary>Excluded worldwide · {fmtN(l.removed.n)} rounds</summary>
+          <button
+            className="txt"
+            onClick={() =>
+              download(
+                [
+                  ["Company", "Date", "Size ($M)", "Deal ID", "Run"],
+                  ...l.removedRows.map((d) => [d.company, d.date, d.size, d.id, data.meta.runId]),
+                ],
+                "excluded-rounds",
+              )
+            }
+          >
+            Export exclusions
+          </button>
+          <div className="wrap" style={{ maxHeight: 360 }} tabIndex={0} role="region" aria-label="Excluded rounds">
+            <table>
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Date</th>
+                  <th>Size ($M)</th>
+                  <th>Deal ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {l.removedRows.map((d) => (
+                  <tr key={d.id}>
+                    <th scope="row">{d.company}</th>
+                    <td>{d.date}</td>
+                    <td>{d.size}</td>
+                    <td>{d.id}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {!l.eligible && (
         <p>
           Size cannot be added to this cut. The difference between the selected total and available records is

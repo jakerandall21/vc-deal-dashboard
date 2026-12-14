@@ -48,8 +48,8 @@ function fixture() {
     branches: [{ id: "tech" }, { id: "health" }, { id: "U" }],
     leaves: [
       { id: "software", branch: "tech", name: "Business & productivity software" },
-      { id: "other", branch: "health" },
-      { id: "U", branch: "U" },
+      { id: "other", branch: "health", name: "Diagnostics" },
+      { id: "U", branch: "U", name: "Unclassified" },
     ],
     stages: [{ id: "early" }, { id: "late" }],
     geos: [{ id: "us" }, { id: "row" }],
@@ -263,4 +263,131 @@ test("long windows sum in cents and still flag a one-cent difference", () => {
   assert.equal(ledger(data, f).issues.length, 1);
   assert.equal(auditCoverage(data).issues.length, 2);
   assert.throws(() => sum([{ cap: 0.000000005, n: 1 }]), /cents/);
+});
+
+import {
+  project,
+  scenarioChecks,
+  exclusions,
+  lenses,
+  concentration,
+  movement,
+  auditProjection,
+} from "../work/atlas-test/surface.js";
+import { unknownStage, minus } from "../work/atlas-test/ledger.js";
+
+test("each exclusion preserves monthly totals and legal partitions across all filter combinations", () => {
+  const original = fixture();
+  const snapshot = structuredClone(original);
+  for (const lens of Object.keys(lenses)) {
+    const data = project(original, f, lens);
+    for (const leaf of [null, "software", "other", "U"])
+      for (const stage of [null, 0, 1])
+        for (const geo of [null, 0, 1])
+          for (const band of [null, 0, 1]) {
+            const cut = { ...f, leaf, stage, geo, band };
+            if (!query(data.cubes, data.meta, cut, null)) continue;
+            const book = ledger(data, cut);
+            assert.deepEqual(auditProjection(book), []);
+            assert.deepEqual(book.low, ledger(original, cut).low);
+            for (const dim of ["leaf", "geo", "stage", "band"]) {
+              const parts = partition(data, cut, dim);
+              if (parts) assert.ok(balanced(parts, book));
+            }
+            if (leaf) assert.ok(balanced(splitLeaf(data, cut, book), book));
+          }
+  }
+  assert.deepEqual(original, snapshot);
+  const under = ledger(project(original, f, "m100"), f);
+  assert.deepEqual(under.cur.total, { n: 6, cap: 300 });
+  assert.deepEqual(under.rows, []);
+  assert.deepEqual(under.removed, { n: 5, cap: 700 });
+  under.cur.total.cap += 1e-8;
+  assert.ok(auditProjection(under).length);
+});
+test("global ranking is independent of drill path, deterministic on ties and separate per window", () => {
+  const source = fixture();
+  const cut = { ...software, from: 1 };
+  const ds = Array.from({ length: 120 }, (_, i) => ({
+    ...source.deals[0],
+    id: String(i).padStart(3, "0"),
+    m: i % 2,
+    size: i < 3 ? [500, 1000, 499.99][i] : 100,
+    leaf: i === 1 ? 1 : 0,
+  }));
+  const data = project({ ...source, deals: ds }, cut, "top10");
+  assert.equal(data.removed.length, 20);
+  assert.deepEqual(
+    data.removed.slice(0, 3).map((d) => d.id),
+    ["001", "003", "005"],
+  );
+  assert.equal(data.removed[10].id, "000");
+  assert.equal(exclusions(ds, f, "top50").length, 50);
+  assert.equal(exclusions(ds, f, "m500").length, 2);
+  assert.equal(exclusions(ds, f, "b1").length, 1);
+  assert.deepEqual(exclusions(ds.toReversed(), f, "top10"), exclusions(ds, f, "top10"));
+});
+test("unmapped exclusions never create a synthetic stage", () => {
+  const data = fixture();
+  data.deals[0].stage = null;
+  const adjusted = project(data, f, "m100");
+  assert.equal(unknownStage(adjusted, f), true);
+  assert.equal(partition(adjusted, f, "stage"), null);
+  assert.throws(() => ledger(adjusted, { ...f, stage: 0 }), /unmapped/);
+  assert.deepEqual(auditProjection(ledger(adjusted, f)), []);
+  assert.equal(data.deals[0].stage, null);
+});
+test("ranked capital stops at the recorded floor, groups IDs and keeps missing IDs separate", () => {
+  const data = fixture();
+  data.deals[1].companyId = data.deals[2].companyId = "shared";
+  const book = ledger(data, f);
+  const rounds = concentration(book, false),
+    companies = concentration(book, true);
+  assert.equal(rounds.length, 5);
+  assert.equal(companies.length, 4);
+  assert.equal(companies[0].cap, 250);
+  assert.equal(companies[0].n, 2);
+  assert.equal(rounds[0].cap, 200);
+  for (const xs of [companies, rounds]) {
+    assert.deepEqual(xs.at(-1).cumulative, book.recorded);
+    assert.equal(xs.at(-1).cumulative.cap / book.cur.total.cap, 0.7);
+  }
+});
+test("category movement totals bridge comparison periods, including entries and the software residual", () => {
+  const data = fixture();
+  assert.deepEqual(prior({ ...f, from: 5, to: 7, compareFrom: 0 }), { ...f, from: 0, to: 2, compareFrom: 0 });
+  for (const base of [f, software]) {
+    const now = { ...base, from: 1 },
+      old = prior(now);
+    const l = ledger(data, now),
+      p = ledger(data, old);
+    const items = movement(data, now, l, p);
+    assert.deepEqual(sum(items.map((d) => d.delta)), minus(l.cur.total, p.cur.total));
+    assert.ok(items.some((d) => d.x === null && d.y === null));
+    if (base === software) assert.equal(items.find((d) => d.residual).was.n, 3);
+    else assert.equal(items.find((d) => d.id === "tech").y, -0.8);
+  }
+});
+test("ordered software classification uses explicit evidence and reversible review", () => {
+  const d = { verticals: "SaaS", keywords: "cybersecurity", desc: "A developer of large language models." };
+  assert.deepEqual(classify(d), {
+    id: "models",
+    source: "Description",
+    term: "developer of large language models",
+  });
+  assert.equal(classify({ ...d, reviewedSegment: "vertical" }).id, "vertical");
+  assert.equal(classify({ desc: "Uses large language models to automate payroll" }).id, "workforce");
+  assert.equal(classify({ spaces: "GPU cloud" }).id, "compute");
+  assert.equal(classify({ verticals: "AI" }).id, "untagged");
+  assert.equal(classify({ keywords: "cybersecurity and data infrastructure" }).id, "security");
+});
+
+test("Methods rebuilds every scenario for both windows and flags missing records", () => {
+  const data = fixture(),
+    cut = { ...f, from: 1 };
+  const report = scenarioChecks(data, cut);
+  assert.equal(report.length, Object.keys(lenses).length * 2);
+  assert.ok(report.every((r) => !r.issues.length));
+  data.deals.pop();
+  assert.ok(scenarioChecks(data, cut).some((r) => r.issues.length));
 });

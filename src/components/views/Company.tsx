@@ -55,7 +55,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
   const { data, st, set } = props,
     { meta } = data;
   const same = (d: Deal) => (deal.companyId ? d.companyId === deal.companyId : d.id === deal.id);
-  const history = (data.deals ?? []).filter(same).sort((a, b) => b.date.localeCompare(a.date));
+  const history = (data.history ?? data.deals ?? []).filter(same).sort((a, b) => b.date.localeCompare(a.date));
   const inScope = all.filter(same),
     selected = totalRows(inScope);
   const r = history.find((d) => d.id === st.round) ?? deal;
@@ -69,7 +69,14 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
   const leaf = meta.leaves[r.leaf],
     soft = software(meta, leaf.id),
     rule = classify(r);
-  const back = st.origin === "industries" ? "industries" : st.origin === "overview" ? "overview" : "deals";
+  const back =
+    st.origin === "explore"
+      ? "explore"
+      : st.origin === "industries"
+        ? "industries"
+        : st.origin === "overview"
+          ? "overview"
+          : "deals";
   return (
     <>
       {st.round && st.round !== r.id && (
@@ -118,7 +125,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
-            Recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])}
+            All recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before exclusions
           </p>
           <div className="events">
             {history.map((d) => (
@@ -171,7 +178,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             Verticals: r.verticals,
             "Emerging spaces": r.spaces,
             Keywords: r.keywords,
-            "Segment match": soft ? rule.term : null,
+            "Segment evidence": soft ? [rule.source, rule.term].filter(Boolean).join(" · ") : null,
           }).map(
             ([k, v]) =>
               v != null && (

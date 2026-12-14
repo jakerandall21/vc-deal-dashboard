@@ -1,7 +1,16 @@
 import type { ReactNode } from "react";
 import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
-import { balanced, partition, prior, totalRows, rowScope, type Slice, type Ledger } from "@/lib/ledger";
+import {
+  balanced,
+  unknownStage,
+  partition,
+  prior,
+  totalRows,
+  rowScope,
+  type Slice,
+  type Ledger,
+} from "@/lib/ledger";
 import { themes } from "@/lib/classification";
 import { Funding } from "../charts/Funding";
 import { mixKeys } from "../state";
@@ -139,6 +148,8 @@ function Allocation(props: Props) {
       );
     }
 
+    if (mix === "stage" && (unknownStage(data, f) || (before && unknownStage(data, before))))
+      return <p>An excluded round has no mapped stage. Restore all rounds to compare stages.</p>;
     const parts = partition(data, f, mix);
     if (!parts) return <p>Industry supports one additional dimension. Clear a filter to see this breakdown.</p>;
     if (!balanced(parts, l)) return <p role="alert">Breakdown differs from the cube. See Methods.</p>;
@@ -260,6 +271,9 @@ export function Overview(props: Props) {
         </div>
         <Funding {...props} />
       </section>
+      <button className="surfaceLink" onClick={() => set({ v: "explore", chart: "concentration" })}>
+        Beneath the Surface <span>Explore concentration, migration and momentum →</span>
+      </button>
       <Allocation {...props} />
       <DealPreview {...props} />
     </>

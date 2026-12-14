@@ -4,6 +4,7 @@ import { fmtCap, fmtN } from "@/lib/format";
 import { balanced, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
 import { Icon, Change, Dialog, RowStatus, share, colors, Audit, type Props } from "../Atlas";
 import { DealPreview } from "./Deals";
+import { Review } from "./Review";
 import { rangeText } from "./util";
 
 function Spark({ values }: { values: number[] }) {
@@ -63,6 +64,7 @@ export function Industries(props: Props) {
       .sort((a, b) => Number(!!a.residual) - Number(!!b.residual) || b.total[m] - a.total[m]);
     return (
       <>
+        {software(meta, f.leaf) && <Review {...props} />}
         <div className="stack" aria-hidden>
           {list
             .filter((r) => r.total[m] > 0)
@@ -94,23 +96,25 @@ export function Industries(props: Props) {
             <span>Change</span>
             <span />
           </div>
-          {list.map((r) => (
-            <button key={r.id} className={"irank " + (r.residual ? "resid" : "")} onClick={() => choose(r)}>
-              <span>
-                <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
-                {r.name}
-                {r.residual && <small>Aggregate only</small>}
-              </span>
-              <span className="tr">
-                <Spark values={r.trend.map((x) => x[m])} />
-              </span>
-              <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
-              <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
-              <span>{share(r.total[m], z[m])}</span>
-              <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
-              <Icon name={r.residual ? "info" : "right"} />
-            </button>
-          ))}
+          {list
+            .filter((r) => !leaf || r.total.n || r.residual || old?.some((x) => x.id === r.id && x.total.n))
+            .map((r) => (
+              <button key={r.id} className={"irank " + (r.residual ? "resid" : "")} onClick={() => choose(r)}>
+                <span>
+                  <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
+                  {r.name}
+                  {r.residual && <small>Aggregate only</small>}
+                </span>
+                <span className="tr">
+                  <Spark values={r.trend.map((x) => x[m])} />
+                </span>
+                <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
+                <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
+                <span>{share(r.total[m], z[m])}</span>
+                <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
+                <Icon name={r.residual ? "info" : "right"} />
+              </button>
+            ))}
         </div>
         <div className="explain">
           <span>

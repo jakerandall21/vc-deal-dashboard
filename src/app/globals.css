@@ -2307,3 +2307,120 @@ header .tools dialog {
     animation: none !important;
   }
 }
+
+.scope > .f {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--evergreen);
+  margin-left: auto;
+}
+.scope > span {
+  margin-left: 0;
+}
+.lensnote,
+.surfaceLink,
+.reviewline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.lensnote b:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--coral);
+  margin-right: 8px;
+}
+.lensnote span {
+  margin: 0;
+}
+.surfaceLink {
+  font-size: 16px;
+  font-weight: 550;
+  letter-spacing: -0.03em;
+  padding: 19px 0;
+  justify-content: space-between;
+  text-align: left;
+  color: var(--evergreen);
+}
+.surfaceLink span {
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--muted);
+}
+.reviewline {
+  font-size: 14px;
+  margin: 12px 0;
+}
+.reviewList {
+  max-height: 50vh;
+  overflow: auto;
+}
+.reviewList article {
+  border-bottom: 1px solid var(--line);
+  padding: 16px 4px;
+}
+.reviewList p {
+  font-size: 14px;
+  color: var(--muted);
+  margin: 8px 0;
+}
+.reviewList select,
+.reviewSearch {
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  padding: 8px;
+  width: 100%;
+  background: var(--paper);
+}
+.reviewList summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--evergreen);
+  margin: 10px 0;
+}
+@media (max-width: 1100px) {
+  .bar {
+    gap: 20px;
+  }
+  nav {
+    gap: 16px;
+  }
+}
+@media (min-width: 821px) and (max-width: 990px) {
+  .bar {
+    gap: 12px;
+  }
+  nav {
+    gap: 12px;
+  }
+  .bar nav button {
+    font-size: 13px;
+  }
+  .bar .tools button {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 640px) {
+  .scope > .f {
+    margin-left: 0;
+  }
+  .scope {
+    justify-content: space-between;
+  }
+  .bar nav {
+    gap: 5px;
+  }
+}
+@media (max-width: 375px) {
+  .bar nav button {
+    font-size: 12px;
+  }
+}

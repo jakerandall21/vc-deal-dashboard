@@ -1,8 +1,50 @@
 import type { Deal, Meta } from "./types";
 
-// Ordered rules: field priority first, then dictionary order. A deal can have
-// multiple themes, but only one home in the software partition.
+// Version 2 prioritizes specific products over broad labels such as "AI".
+// Each rule searches structured terms first and then the description.
+export const taxonomyVersion = "2.0";
+
 export const segments = [
+  {
+    id: "models",
+    name: "Foundation models",
+    test: /\b(foundation model development|frontier ai lab|general purpose ai models?|developer of (?:large language models|machine learning systems designed for general purpose|generative artificial intelligence models|foundational ai models)|train(?:s|ing)? (?:its own |proprietary )?(?:foundation|large language) models|artificial intelligence (?:safety and )?research (?:lab|company)|ai safety and research)\b/,
+  },
+  {
+    id: "compute",
+    name: "AI infrastructure",
+    test: /\b(gpu (?:cloud|clusters?|infrastructure|compute)|ai infrastructure|ai compute|machine learning infrastructure|mlops|machine learning operations|model deployment|inference infrastructure|ai data cent(?:er|re)s?|data label(?:ing|ling)|model serving)\b/,
+  },
+  {
+    id: "security",
+    name: "Cybersecurity",
+    test: /\b(cyber ?security|endpoint (?:protection|security)|cloud security|network security|identity management|threat detection|zero trust|information security|fraud detection)\b/,
+  },
+  {
+    id: "autonomy",
+    name: "Robotics & autonomy",
+    test: /\b(robotics?|autonomous (?:systems?|driving|vehicles?|robots?)|self driving|industrial automation|unmanned aerial)\b/,
+  },
+  {
+    id: "developers",
+    name: "Developer tools",
+    test: /\b(developer (?:tools?|productivity|platform|experience)|devops|code generation|coding assistant|software development (?:platform|tools?|kit)|application development platform|source code|version control|continuous integration)\b/,
+  },
+  {
+    id: "data",
+    name: "Data infrastructure",
+    test: /\b(data (?:warehouse|lake|management|engineering|integration|pipelines?|infrastructure|observability|governance)|database|vector search|data streaming|cloud storage|distributed computing)\b/,
+  },
+  {
+    id: "payments",
+    name: "Financial infrastructure",
+    test: /\b(payments?|banking infrastructure|digital banking|banking as a service|merchant acquiring|financial infrastructure|card issuing|payment processing)\b/,
+  },
+  {
+    id: "vertical",
+    name: "Vertical SaaS",
+    test: /\b(vertical saas|legal tech|legaltech|construction management|property management|practice management|medical billing|electronic health records?|fleet management|restaurant management|logistics management|supply chain management|insurance software)\b/,
+  },
   {
     id: "workflow",
     name: "Workflow automation",
@@ -23,8 +65,27 @@ export const segments = [
     name: "Workforce",
     test: /\b(hr tech|hrtech|human resources|human capital management|recruiting|recruitment|payroll|talent management)\b/,
   },
-  { id: "other", name: "Other tagged software" },
-  { id: "untagged", name: "No usable tags" },
+  {
+    id: "consumer",
+    name: "Consumer applications",
+    test: /\b(consumer apps?|consumer applications?|social networks?|social media platform|dating app|photo editing|video editing|mobile games?|music streaming|personal finance)\b/,
+  },
+  {
+    id: "agents",
+    name: "AI applications",
+    test: /\b(ai agents?|ai assistant|conversational ai|generative ai|generative artificial intelligence|chatbots?|ai powered|ai enabled|intelligent assistant|natural language processing)\b/,
+  },
+  {
+    id: "enterprise",
+    name: "Enterprise applications",
+    test: /\b(enterprise (?:applications?|software|resource planning|collaboration)|business intelligence|business analytics|document management|collaboration software|project management|productivity (?:platform|software|tools?)|knowledge management|procurement|communications platform)\b/,
+  },
+  {
+    id: "other",
+    name: "Other software",
+    test: /\b(saas|software as a service|b2b software|business software|cloud based software|software platform)\b/,
+  },
+  { id: "untagged", name: "Unclassified software" },
 ];
 export const themes = [
   {
@@ -68,13 +129,29 @@ function evidence(d: Deal) {
       : [],
   );
 }
+export function reviewKey(d: Deal) {
+  return d.companyId ? "company/" + d.companyId : "deal/" + d.id;
+}
 export function classify(d: Deal) {
-  const terms = evidence(d);
-  for (const term of terms) {
-    const rule = segments.find((s) => s.test?.test(term));
-    if (rule) return { id: rule.id, term };
+  if (d.reviewedSegment && segments.some((s) => s.id === d.reviewedSegment))
+    return { id: d.reviewedSegment, term: "Manual review", source: "This session" };
+  const fields = [
+    ["Vertical", d.verticals],
+    ["Emerging space", d.spaces],
+    ["Keyword", d.keywords],
+    ["Description", d.desc],
+  ] as const;
+  const terms = fields.flatMap(([source, text]) =>
+    text ? text.split(/[,;|\n]/).map((t) => ({ source, text: normalize(t) })) : [],
+  );
+  for (const rule of segments) {
+    if (!rule.test) continue;
+    for (const { source, text } of terms) {
+      const match = rule.test.exec(text);
+      if (match) return { id: rule.id, term: match[0], source };
+    }
   }
-  return { id: terms.length ? "other" : "untagged", term: null };
+  return { id: "untagged", term: null, source: "No specific evidence" };
 }
 export function tags(d: Deal) {
   const terms = evidence(d);

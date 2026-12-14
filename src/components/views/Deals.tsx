@@ -2,16 +2,16 @@ import { useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { rowScope, totalRows } from "@/lib/ledger";
+import { bySize, lenses } from "@/lib/surface";
 import { segments } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
 import { Company, Mark } from "./Company";
 
-const bySize = (a: Deal, b: Deal) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
 function rows({ l, st }: Props) {
   return rowScope(l.rows, st.theme, st.segment).sort(bySize);
 }
-function exportRows(ds: Deal[], { data: { meta } }: Props, offset: number) {
+function exportRows(ds: Deal[], { data: { meta }, st }: Props, offset: number) {
   download(
     [
       [
@@ -28,6 +28,7 @@ function exportRows(ds: Deal[], { data: { meta } }: Props, offset: number) {
         "HQ country",
         "PitchBook deal ID",
         "Run",
+        "Round selection",
       ],
       ...ds.map((d, i) => [
         offset + i + 1,
@@ -43,6 +44,7 @@ function exportRows(ds: Deal[], { data: { meta } }: Props, offset: number) {
         d.country,
         d.id,
         meta.runId,
+        lenses[st.lens],
       ]),
     ],
     "top-deals-" + meta.runId,
