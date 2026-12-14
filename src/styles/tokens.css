@@ -96,6 +96,10 @@
   --ink-on-div-strong: var(--ink-on-accent);
   --ink-on-div: var(--ink-1);
 
+  /* Edge shadow that shows a table scrolls sideways */
+  --scroll-shadow: color-mix(in srgb, var(--ink-1) 28%, transparent);
+  --scroll-shadow-size: var(--space-3);
+
   /* Stacking levels */
   --z-sticky: 1;
   --z-raised: 1;

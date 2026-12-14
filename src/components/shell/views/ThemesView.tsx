@@ -1,17 +1,18 @@
 "use client";
 import { useMemo } from "react";
-import Link from "next/link";
 import { capText, dealsText, scopeHref, themesOverview } from "@/lib/v2";
 import { useData } from "../DataProvider";
 import { useGlobalState } from "../useGlobalState";
 import { Controls } from "../Controls";
-import { CoverageTag, TableScroll, UnavailableNote } from "../Annotations";
+import { CoverageTag, UnavailableNote } from "../Annotations";
+import { SegmentTable } from "@/components/viz";
 import { Pending } from "../common";
 import { MEASURE_NAME, OTHER, count, measureValue, share } from "../fmt";
 import p from "../page.module.css";
-import t from "../table.module.css";
 
 /** /themes: PitchBook verticals over $100M+ rows, with the overlap caveat up front. */
+const GRAN_WORD = { month: "month", quarter: "quarter", year: "year" } as const;
+
 export function ThemesView() {
   const d = useData();
   const ds = d.status === "ready" ? d.ds : null;
@@ -21,7 +22,8 @@ export function ThemesView() {
   if (!ds || !url.state || !r) return <Pending title="Themes" />;
   const state = url.state;
   const m = state.measure;
-  const order = [m, OTHER[m]] as const;
+  const o = OTHER[m];
+  const range = r.status === "ok" && r.series.length ? `${r.series[0].label} to ${r.series[r.series.length - 1].label}` : "";
 
   return (
     <div className={p.grid}>
@@ -56,47 +58,29 @@ export function ThemesView() {
             </ul>
             <div data-panel="themes" className={p.slot}>
               {r.themes.length ? (
-                <TableScroll label="Themes table" tall={r.themes.length > 16}>
-                  <table className={`${t.table} ${t.sticky}`}>
-                    <caption>
-                      Themes ranked by {MEASURE_NAME[m].toLowerCase()}. Shares are of all matching rows and overlap, so they do not add to 100%.
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Theme</th>
-                        {order.map((k) => [
-                          <th key={k} scope="col" className={t.n}>
-                            {MEASURE_NAME[k]}
-                          </th>,
-                          <th key={`${k}s`} scope="col" className={t.n}>
-                            Share of {k === "cap" ? "capital" : "deals"}
-                          </th>,
-                        ])}
-                        <th scope="col" className={t.n}>
-                          Companies
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {r.themes.map((th) => (
-                        <tr key={th.slug}>
-                          <th scope="row" className={t.wrap}>
-                            <Link href={scopeHref(ds, th.scope, state)}>{th.name}</Link>
-                          </th>
-                          {order.map((k) => [
-                            <td key={k} className={t.n}>
-                              {measureValue(th.total, k)}
-                            </td>,
-                            <td key={`${k}s`} className={`${t.n} ${t.muted}`}>
-                              {share(th.share[k])}
-                            </td>,
-                          ])}
-                          <td className={t.n}>{count(th.companies)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </TableScroll>
+                <SegmentTable
+                  rows={r.themes}
+                  rowKey={(th) => th.slug}
+                  rowLabel={(th) => th.name}
+                  rowHref={(th) => scopeHref(ds, th.scope, state)}
+                  labelHeader="Theme"
+                  caption={`Themes ranked by ${MEASURE_NAME[m].toLowerCase()}, ${range}. Shares are of all matching rows and overlap, so they do not add to 100%.`}
+                  initialSort={{ key: m, direction: "descending" }}
+                  columns={[
+                    { kind: "number", key: m, label: MEASURE_NAME[m], value: (th) => th.total[m], format: (v) => measureValue({ cap: v, n: v }, m), bar: true },
+                    { kind: "number", key: `${m}s`, label: `Share of ${m === "cap" ? "capital" : "deals"}`, value: (th) => th.share[m], format: (v) => share(v) },
+                    { kind: "number", key: o, label: MEASURE_NAME[o], value: (th) => th.total[o], format: (v) => measureValue({ cap: v, n: v }, o) },
+                    { kind: "number", key: "companies", label: "Companies", value: (th) => th.companies, format: count },
+                    {
+                      kind: "spark",
+                      key: "trend",
+                      label: `${MEASURE_NAME[m]} by ${GRAN_WORD[state.gran]}`,
+                      values: (th) => th.series.map((x) => x[m]),
+                      format: (v) => measureValue({ cap: v, n: v }, m),
+                      range: r.series.length ? [r.series[0].label, r.series[r.series.length - 1].label] : undefined,
+                    },
+                  ]}
+                />
               ) : (
                 <p className={p.status}>No deal of {capText(ds.meta.dealFloor)} or more carries a vertical in this period with these filters.</p>
               )}

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import type { Coverage, Crumb, DataWarning, LensInfo, OverlapCaveat, Source } from "@/lib/v2";
+import { pctText, type Coverage, type Crumb, type DataWarning, type LensInfo, type OverlapCaveat, type Source } from "@/lib/v2";
+import { CoverageTag as VizCoverageTag } from "@/components/viz";
 import { useData } from "./DataProvider";
 import s from "./page.module.css";
 import t from "./table.module.css";
@@ -10,12 +11,24 @@ const SOURCE_TEXT: Record<Source, string> = {
   rows: "deal rows",
 };
 
-/** Coverage tag: source and coverage text, rendered by every panel. */
-export function CoverageTag({ coverage, mixed }: { coverage: Coverage; mixed?: boolean }) {
-  return (
+const SOURCE_EXPLAIN: Record<Source, string> = {
+  pivot: "Totals from the PitchBook pivot tables, which cover deals of every size.",
+  rows: "Built from individual deal records. Smaller deals are not in the records, so totals are lower than for all deals.",
+};
+
+/**
+ * Coverage tag rendered by every panel: the viz tag (label, share detail, disclosure with
+ * the full coverage text). `inline` drops the paragraph wrapper, for a chart frame's meta slot.
+ */
+export function CoverageTag({ coverage, mixed, inline }: { coverage: Coverage; mixed?: boolean; inline?: boolean }) {
+  const detail = coverage.source === "rows" && coverage.share != null ? `${pctText(coverage.share)} of capital` : undefined;
+  const explanation = `${coverage.text}. From the ${SOURCE_TEXT[coverage.source]}. ${SOURCE_EXPLAIN[coverage.source]}${mixed ? " This panel mixes pivot totals with deal rows; the notes say how." : ""}`;
+  const tag = <VizCoverageTag variant={coverage.source === "pivot" ? "all" : "large"} detail={detail} explanation={explanation} />;
+  return inline ? (
+    <span data-coverage={coverage.source}>{tag}</span>
+  ) : (
     <p className={s.coverage} data-coverage={coverage.source}>
-      <strong>Coverage:</strong> {coverage.text}. From the {SOURCE_TEXT[coverage.source]}.
-      {mixed ? " Mixes pivot totals with deal rows; the text says how." : ""}
+      {tag}
     </p>
   );
 }

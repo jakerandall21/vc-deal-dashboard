@@ -385,3 +385,79 @@
     border: var(--focus-ring-weight) solid Highlight;
   }
 }
+
+/* Two-button scale switch beside a chart's table toggle. */
+.segmented {
+  display: inline-flex;
+}
+
+.segButton {
+  min-height: var(--target-min);
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule-weight) solid var(--control-border);
+  background: var(--surface-raised);
+  color: var(--ink-1);
+  font-size: var(--fs-13);
+  line-height: var(--lh-tight);
+  cursor: pointer;
+}
+
+.segButton:first-child {
+  border-radius: var(--radius-2) 0 0 var(--radius-2);
+}
+
+.segButton:last-child {
+  border-radius: 0 var(--radius-2) var(--radius-2) 0;
+  border-left-width: 0;
+}
+
+.segButton[aria-pressed="true"] {
+  background: var(--ink-1);
+  color: var(--surface);
+  border-color: var(--ink-1);
+}
+
+/* Inline magnitude bar in list tables (top companies, top deals). */
+.inlineBar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.inlineBarTrack {
+  display: inline-block;
+  inline-size: var(--space-12);
+  block-size: var(--space-2);
+}
+
+.inlineBarFill {
+  display: block;
+  block-size: 100%;
+  min-inline-size: var(--rule-weight);
+  background: var(--accent);
+  border-radius: 0 var(--bar-radius) var(--bar-radius) 0;
+}
+
+.inlineBarValue {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small takeaway charts and the company timeline. */
+.miniChart {
+  min-width: 0;
+}
+
+@media (forced-colors: active) {
+  .inlineBarFill {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .segButton[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

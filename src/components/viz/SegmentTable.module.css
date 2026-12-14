@@ -5,7 +5,17 @@
   max-inline-size: 100%;
   overflow-x: auto;
   font-family: var(--font-sans);
+  /* Visible cue that the region scrolls: edge shadows that appear only where content is
+     hidden (covers move with the content, shadows stay with the box), and a scrollbar
+     drawn in token colours. */
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left center / calc(2 * var(--scroll-shadow-size)) 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right center / calc(2 * var(--scroll-shadow-size)) 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent) left center / var(--scroll-shadow-size) 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent) right center / var(--scroll-shadow-size) 100% no-repeat scroll;
+  scrollbar-color: var(--control-border) var(--surface-sunken);
 }
+.wrap:focus-visible { outline: var(--focus-ring-weight) solid var(--focus); outline-offset: 2px; }
 
 .table {
   inline-size: 100%;

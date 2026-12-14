@@ -117,7 +117,7 @@ export function SegmentTable<R>(props: SegmentTableProps<R>) {
   };
 
   return (
-    <div className={s.wrap} data-viz-segment-table="">
+    <div className={s.wrap} data-viz-segment-table="" role="region" aria-label={`${props.caption}, table`} tabIndex={0}>
       <table className={s.table}>
         <caption className={props.captionHidden ? s.srOnly : s.caption}>
           {props.caption}

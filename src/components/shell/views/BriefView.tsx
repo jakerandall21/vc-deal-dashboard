@@ -2,15 +2,16 @@
 import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { briefTakeaways, dataThrough, legacyRedirect, scopeName, type Dataset, type Takeaway, type TakeawayChart } from "@/lib/v2";
+import { briefTakeaways, dataThrough, legacyRedirect, pointsText, scopeName, type Dataset, type Takeaway, type TakeawayChart } from "@/lib/v2";
+import { ChartFrame, RankedBars, SlopeChart, TimeColumns, type RankedItem, type TableSpec } from "@/components/viz";
+import { trendText } from "../charts";
 import { useData } from "../DataProvider";
 import { useGlobalState } from "../useGlobalState";
 import { Controls } from "../Controls";
-import { CoverageTag, TableScroll } from "../Annotations";
+import { CoverageTag } from "../Annotations";
 import { Pending } from "../common";
 import { cap, share } from "../fmt";
 import p from "../page.module.css";
-import t from "../table.module.css";
 
 /** Visible title for a takeaway's chart data, from the chart's own labels. */
 function chartTitle(c: TakeawayChart): string {
@@ -27,71 +28,110 @@ function chartTitle(c: TakeawayChart): string {
 }
 
 const val = (unit: "cap" | "share", v: number) => (unit === "cap" ? cap(v) : share(v));
+const shareAxis = (v: number) => `${Math.round(v * 100)}%`;
 
-/** The takeaway's chart data as a compact table, until the small chart is slotted in. */
-function ChartTable({ chart, caption }: { chart: TakeawayChart; caption: string }) {
-  let head: string[];
-  let numeric: boolean[];
-  let rows: { key: string; cells: string[]; mark: boolean }[];
+/** The takeaway's chart data as a table, for the frame's "View as table" toggle. */
+function chartTable(chart: TakeawayChart): TableSpec {
+  const mark = (h: boolean) => (h ? "Yes" : "");
   switch (chart.kind) {
     case "pair":
-      head = ["Window", "Capital", "Note"];
-      numeric = [false, true, false];
-      rows = chart.items.map((x) => ({ key: x.label, cells: [x.label, val(chart.unit, x.value), x.preliminary ? "Includes preliminary months" : ""], mark: x.highlight }));
-      break;
+      return {
+        columns: [{ key: "w", label: "Window" }, { key: "v", label: "Capital", numeric: true }, { key: "n", label: "Note" }],
+        rows: chart.items.map((x) => ({ key: x.label, cells: [x.label, val(chart.unit, x.value), x.preliminary ? "Includes preliminary months" : ""] })),
+      };
     case "bars":
-      head = ["Item", chart.unit === "cap" ? "Size" : "Share of capital"];
-      numeric = [false, true];
-      rows = chart.items.map((x) => ({ key: x.key, cells: [x.label, val(chart.unit, x.value)], mark: x.highlight }));
-      break;
+      return {
+        columns: [{ key: "i", label: "Item" }, { key: "v", label: chart.unit === "cap" ? "Size" : "Share of capital", numeric: true }, { key: "f", label: "In focus" }],
+        rows: chart.items.map((x) => ({ key: x.key, cells: [x.label, val(chart.unit, x.value), mark(x.highlight)] })),
+      };
     case "slope":
-      head = ["Item", chart.fromLabel, chart.toLabel];
-      numeric = [false, true, true];
-      rows = chart.items.map((x) => ({ key: x.key, cells: [x.label, val(chart.unit, x.from), val(chart.unit, x.to)], mark: x.highlight }));
-      break;
+      return {
+        columns: [
+          { key: "i", label: "Item" },
+          { key: "a", label: chart.fromLabel, numeric: true },
+          { key: "b", label: chart.toLabel, numeric: true },
+          { key: "c", label: "Change" },
+          { key: "f", label: "In focus" },
+        ],
+        rows: chart.items.map((x) => ({ key: x.key, cells: [x.label, val(chart.unit, x.from), val(chart.unit, x.to), pointsText(x.to - x.from), mark(x.highlight)] })),
+      };
     case "columns":
-      head = ["Period", "Share of capital", "Note"];
-      numeric = [false, true, false];
-      rows = chart.points.map((x) => ({
-        key: x.key,
-        cells: [x.label, x.value === null ? "No deals" : val(chart.unit, x.value), [x.preliminary ? "Preliminary" : "", x.partial ? "Partial period" : ""].filter(Boolean).join(", ")],
-        mark: false,
-      }));
-      break;
+      return {
+        columns: [{ key: "p", label: "Period" }, { key: "v", label: "Share of capital", numeric: true }, { key: "n", label: "Note" }],
+        rows: chart.points.map((x) => ({
+          key: x.key,
+          cells: [x.label, x.value === null ? "No deals" : val(chart.unit, x.value), [x.preliminary ? "Preliminary" : "", x.partial ? "Partial period" : ""].filter(Boolean).join(", ")],
+        })),
+      };
   }
-  const marked = rows.some((r) => r.mark);
-  return (
-    <TableScroll label={caption} tall={rows.length > 12}>
-      <table className={`${t.table} ${t.sticky}`}>
-        <caption>{caption}</caption>
-        <thead>
-          <tr>
-            {head.map((h, i) => (
-              <th key={h} scope="col" className={numeric[i] ? t.n : undefined}>
-                {h}
-              </th>
-            ))}
-            {marked && <th scope="col">In focus</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <th scope="row" className={t.wrap}>
-                {r.cells[0]}
-              </th>
-              {r.cells.slice(1).map((c, i) => (
-                <td key={i} className={numeric[i + 1] ? t.n : undefined}>
-                  {c}
-                </td>
-              ))}
-              {marked && <td>{r.mark ? "Yes" : ""}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableScroll>
-  );
+}
+
+/** One generated sentence describing the small chart. */
+function chartSummary(chart: TakeawayChart): string {
+  switch (chart.kind) {
+    case "pair":
+    case "bars": {
+      const items = chart.kind === "bars" ? chart.items.slice(0, 5) : chart.items;
+      return `${items.map((x) => `${x.label} ${val(chart.unit, x.value)}`).join("; ")}.`;
+    }
+    case "slope":
+      return `${chart.items.map((x) => `${x.label} from ${val(chart.unit, x.from)} to ${val(chart.unit, x.to)}`).join("; ")}.`;
+    case "columns": {
+      const pts = chart.points.map((x) => ({ label: x.label, value: x.value ?? 0, preliminary: x.preliminary }));
+      return trendText(pts, "Share of capital", (v) => share(v), "period").summary;
+    }
+  }
+}
+
+/** Small chart per takeaway kind: two bars, up to five ranked bars, a slope chart or compact columns. */
+function TakeawayChartView({ chart, title }: { chart: TakeawayChart; title: string }) {
+  const fmt = (v: number) => val(chart.unit, v);
+  switch (chart.kind) {
+    case "pair":
+    case "bars": {
+      const src = chart.kind === "bars" ? chart.items.slice(0, 5) : chart.items.map((x) => ({ ...x, key: x.label }));
+      const items: RankedItem[] = src.map((x) => ({
+        id: x.key,
+        label: x.label,
+        value: x.value,
+        variant: x.highlight ? "focus" : "context",
+        note: [x.highlight ? "In focus" : "", "preliminary" in x && x.preliminary ? "Includes preliminary months" : ""].filter(Boolean).join(", ") || undefined,
+      }));
+      return <RankedBars items={items} label={title} formatValue={fmt} markNoun="items" />;
+    }
+    case "slope":
+      return (
+        <SlopeChart
+          items={chart.items.map((x) => ({ id: x.key, label: x.label, from: x.from, to: x.to, variant: x.highlight ? "focus" : "context" }))}
+          periods={[chart.fromLabel, chart.toLabel]}
+          label={title}
+          formatValue={fmt}
+          formatChange={pointsText}
+          height={180}
+          markNoun="items"
+        />
+      );
+    case "columns":
+      return (
+        <TimeColumns
+          data={chart.points.map((x) => ({ key: x.key, label: x.label, value: x.value ?? 0, preliminary: x.preliminary, partial: x.partial }))}
+          label={title}
+          valueName="Share of capital"
+          formatValue={fmt}
+          formatAxis={shareAxis}
+          valueLabels="max-and-last"
+          height={170}
+        />
+      );
+  }
+}
+
+/** Visible note for anything the chart marks besides its values. */
+function chartFootnote(chart: TakeawayChart): string | null {
+  if (chart.kind === "pair" && chart.items.some((x) => x.preliminary)) return `${chart.items.filter((x) => x.preliminary).map((x) => x.label).join(" and ")} includes preliminary months.`;
+  if ((chart.kind === "bars" || chart.kind === "slope") && chart.items.some((x) => x.highlight)) return "The item in focus is drawn in colour with a bold label; the others are gray.";
+  if (chart.kind === "bars" && chart.items.length > 5) return `The chart shows the first 5 of ${chart.items.length}.`;
+  return null;
 }
 
 function linkLabel(ds: Dataset, k: Takeaway): string {
@@ -107,9 +147,17 @@ function TakeawayCard({ ds, k }: { ds: Dataset; k: Takeaway }) {
       <h2 id={hid}>{k.sentence}</h2>
       <p className={p.detail}>{k.detail}</p>
       <CoverageTag coverage={k.coverage} mixed={k.mixedSources} />
-      <figure className={p.slot} aria-label={`Small chart: ${title}`} data-chart-slot="takeaway" data-takeaway-chart={k.chart.kind}>
-        <ChartTable chart={k.chart} caption={title} />
-      </figure>
+      <div className={p.miniChart} data-chart-slot="takeaway" data-takeaway-chart={k.chart.kind}>
+        <ChartFrame
+          headingLevel={3}
+          title={title}
+          summary={chartSummary(k.chart)}
+          table={chartTable(k.chart)}
+          footnote={chartFootnote(k.chart) ? <p>{chartFootnote(k.chart)}</p> : undefined}
+        >
+          <TakeawayChartView chart={k.chart} title={title} />
+        </ChartFrame>
+      </div>
       <p>
         <Link href={k.link.href}>{linkLabel(ds, k)}</Link>
       </p>

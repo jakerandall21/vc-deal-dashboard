@@ -2,15 +2,53 @@
 import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { breadcrumb, capText, companyDeals, companyProfile, parseCompanyId, scopeHref, segmentInfo, type Scope } from "@/lib/v2";
+import { breadcrumb, capText, companyDeals, companyProfile, monthLabel, parseCompanyId, scopeHref, segmentInfo, type Coverage, type DealView, type Scope } from "@/lib/v2";
+import { ChartFrame, TimeColumns, timeColumnsTable, type TimePoint } from "@/components/viz";
+import { measureFormats } from "../charts";
 import { useData } from "../DataProvider";
 import { useGlobalState } from "../useGlobalState";
-import { Breadcrumb, TableScroll } from "../Annotations";
+import { Breadcrumb, CoverageTag, TableScroll } from "../Annotations";
 import { NotFound, Pending, useDocumentTitle } from "../common";
 import { sizeText } from "../tables";
 import { cap, count, dayLabel } from "../fmt";
 import p from "../page.module.css";
 import t from "../table.module.css";
+
+const shortDate = (iso: string) => {
+  const [y, m] = iso.split("-");
+  return monthLabel(`${y}-${m}`);
+};
+
+/** Rounds in date order as columns sized by amount. Columns are rounds, not calendar periods; each label carries the date. */
+function RoundsTimeline({ name, rounds, coverage, prelimFrom }: { name: string; rounds: DealView[]; coverage: Coverage; prelimFrom: number }) {
+  const data: TimePoint[] = rounds.map((v) => ({
+    key: v.deal.id,
+    label: shortDate(v.deal.date),
+    longLabel: `${dayLabel(v.deal.date)}, ${v.stageName}${v.deal.series ? ` ${v.deal.series}` : ""}${v.deal.est ? ", PitchBook estimate" : ""}`,
+    value: v.deal.size,
+    preliminary: prelimFrom >= 0 && v.deal.m >= prelimFrom,
+  }));
+  const f = measureFormats("cap", Math.max(0, ...data.map((d) => d.value)));
+  let hi = 0;
+  data.forEach((d, i) => d.value > data[hi].value && (hi = i));
+  const n = rounds.length;
+  const first = rounds[0].deal.date;
+  const last = rounds[n - 1].deal.date;
+  const title = n === 1 ? `One round of ${cap(data[0].value)} in ${shortDate(first)}` : `${count(n)} rounds from ${shortDate(first)} to ${shortDate(last)}, the largest ${cap(data[hi].value)} in ${shortDate(rounds[hi].deal.date)}`;
+  const summary = `${name} raised ${data.map((d) => `${cap(d.value)} on ${d.longLabel}`).join("; ")}.`;
+  return (
+    <ChartFrame
+      headingLevel={3}
+      title={title}
+      subtitle="Each column is one round in date order, USD. Column spacing does not show the time between rounds."
+      coverage={<CoverageTag coverage={coverage} inline />}
+      summary={summary}
+      table={timeColumnsTable({ data, periodHeader: "Round", valueHeader: "Size", formatValue: cap })}
+    >
+      <TimeColumns data={data} label={`Rounds of ${name} by size`} valueName="Size" formatValue={cap} formatAxis={f.axis} axisUnit={f.unit} valueLabels="max-and-last" height={200} markNoun="rounds" />
+    </ChartFrame>
+  );
+}
 
 /** /company/[companyId]: profile, classification, $100M+ rounds (each row id="deal-<id>") and investors. */
 export function CompanyView() {
@@ -156,14 +194,10 @@ export function CompanyView() {
 
       <section className={p.panel} aria-labelledby="rounds">
         <h2 id="rounds">Rounds of {floor} or more</h2>
-        <p className={p.coverage}>
-          <strong>Coverage:</strong> {floor}+ deals. From the deal rows; rounds below {floor} are not in the data. All rounds are shown, whatever the period.
-        </p>
-        <figure className={p.slot} aria-label="Timeline of rounds" data-chart-slot="company-timeline" data-panel="timeline">
-          <p className={p.status}>
-            {rounds.length === 1 ? "1 round" : `${count(rounds.length)} rounds`} from {dayLabel(rounds[0].deal.date)} to {dayLabel(rounds[rounds.length - 1].deal.date)}.
-          </p>
-        </figure>
+        <p className={p.status}>Rounds below {floor} are not in the data. All rounds are shown, whatever the period.</p>
+        <div className={p.miniChart} data-chart-slot="company-timeline" data-panel="timeline">
+          <RoundsTimeline name={profile.name} rounds={rounds} coverage={profile.coverage} prelimFrom={ds.meta.months.indexOf(ds.meta.preliminaryFrom)} />
+        </div>
         <TableScroll label="Rounds table">
           <table className={t.table}>
             <caption>Rounds of {floor} or more, oldest first. Sizes marked estimate are PitchBook estimates.</caption>

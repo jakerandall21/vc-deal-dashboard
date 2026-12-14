@@ -24,6 +24,8 @@ export interface RankedItem {
   variant?: RankedVariant;
   /** Extra line in the tooltip and the accessible label. */
   note?: string;
+  /** Set false for an item with nowhere to drill to. Residual items are never drillable. */
+  drillable?: boolean;
 }
 
 export interface RankedBarsProps {
@@ -48,7 +50,7 @@ export function RankedBars(props: RankedBarsProps) {
   const { attach: attachRoot, ...size } = useChartSize();
   const { measure } = size;
   const hintId = useId();
-  const drillable = useCallback((i: number) => !!onSelect && items[i]?.variant !== "residual", [onSelect, items]);
+  const drillable = useCallback((i: number) => !!onSelect && !!items[i] && items[i].variant !== "residual" && items[i].drillable !== false, [onSelect, items]);
   const kb = useChartKeyboard({
     count: items.length,
     isDrillable: drillable,
@@ -99,7 +101,7 @@ export function RankedBars(props: RankedBarsProps) {
     const parts = [`${d.label}: ${valueText(d)}`];
     if (shareText(d)) parts.push(`${shareText(d)} of total`);
     if (d.note) parts.push(d.note);
-    if (d.variant === "residual" && onSelect) parts.push(residualNote);
+    if ((d.variant === "residual" || d.drillable === false) && onSelect) parts.push(residualNote);
     return parts.join(", ");
   };
 
@@ -155,7 +157,7 @@ export function RankedBars(props: RankedBarsProps) {
           ]}
           notes={[
             ...(tip.note ? [tip.note] : []),
-            ...(tip.variant === "residual" && onSelect ? [residualNote] : []),
+            ...((tip.variant === "residual" || tip.drillable === false) && onSelect ? [residualNote] : []),
             ...(tipIndex !== null && drillable(tipIndex) ? [hover ? "Click to open" : "Press Enter to open"] : []),
           ]}
         />
@@ -183,7 +185,7 @@ export function rankedBarsTable(opts: {
       ...(withShare ? [{ key: "s", label: opts.shareHeader ?? "Share", numeric: true }] : []),
     ],
     rows: opts.items.map((d) => {
-      const can = d.variant !== "residual";
+      const can = d.variant !== "residual" && d.drillable !== false;
       const href = can ? opts.hrefFor?.(d.id) : undefined;
       return {
         key: d.id,

@@ -21,9 +21,10 @@ import {
 } from "@/lib/v2";
 import { Breadcrumb, CoverageTag, ResultNotes, UnavailableNote } from "./Annotations";
 import { ALL_CONTROLS, Controls, DEFAULT_SPLIT } from "./Controls";
-import { AnnotationList, CompanySummaryTable, DealViewTable, GroupsTable, SeriesTable } from "./tables";
+import { AnnotationList, CompanySummaryTable, DealViewTable } from "./tables";
+import { CompositionChart, SplitChart, TrendChart } from "./charts";
 import type { UrlState } from "./useGlobalState";
-import { MEASURE_NAME, cap, count, share } from "./fmt";
+import { cap, count, share } from "./fmt";
 import p from "./page.module.css";
 
 const SPLIT_NAME: Record<string, string> = { stage: "stage", geo: "geography", band: "deal size" };
@@ -87,12 +88,11 @@ function Panel({ id, title, children }: { id: PanelId; title: string; children: 
   );
 }
 
-/** Coverage, lens, warnings, notes and overlap of a resolve() result, or its unavailable reason. */
+/** Lens, warnings, notes and overlap of a resolve() result, or its unavailable reason. The coverage tag sits in the chart frame. */
 function ResultFrame({ r, children }: { r: Resolution; children: (ok: Extract<Resolution, { status: "ok" }>) => React.ReactNode }) {
   if (r.status !== "ok") return <UnavailableNote reason={r.reason} />;
   return (
     <>
-      <CoverageTag coverage={r.coverage} mixed={r.mixedSources} />
       <ResultNotes lens={r.lens} warnings={r.warnings} notes={r.notes} overlap={r.overlap} />
       {children(r)}
     </>
@@ -102,8 +102,8 @@ function ResultFrame({ r, children }: { r: Resolution; children: (ok: Extract<Re
 /**
  * The ONE Explore template: breadcrumb, h1, headline with stats, controls, then five panels
  * (trend, split by, composition, top companies, top deals). Used at every drill level and
- * for theme pages. Every panel renders its coverage tag and all notes; data sits in
- * [data-panel] wrappers as accessible tables until charts are slotted in.
+ * for theme pages. Every panel renders its coverage tag and all notes. Trend, split and
+ * composition are charts with a table view; top companies and deals are tables.
  */
 export function ScopeTemplate({ ds, url, scope, themeSlug, intro }: { ds: Dataset; url: UrlState; scope: Scope; themeSlug?: string; intro?: React.ReactNode }) {
   const state = url.state!;
@@ -182,8 +182,13 @@ export function ScopeTemplate({ ds, url, scope, themeSlug, intro }: { ds: Datase
         <ResultFrame r={data.trend}>
           {(r) => (
             <div data-panel="trend" className={p.slot}>
-              <SeriesTable series={r.series} measure={m} caption={`${name}: capital and deal count by ${state.gran}, ${r.range}`} />
-              <AnnotationList annotations={r.annotations} series={r.series} hrefOf={(a) => companyHref(a.deal.companyId, `deal-${a.deal.id}`)} />
+              <TrendChart
+                r={r}
+                m={m}
+                name={name}
+                gran={state.gran}
+                footnote={<AnnotationList annotations={r.annotations} series={r.series} hrefOf={(a) => companyHref(a.deal.companyId, `deal-${a.deal.id}`)} />}
+              />
             </div>
           )}
         </ResultFrame>
@@ -194,16 +199,11 @@ export function ScopeTemplate({ ds, url, scope, themeSlug, intro }: { ds: Datase
           <ResultFrame r={data.split}>
             {(r) => (
               <div data-panel="split" className={p.slot}>
-                {r.groups && (
-                  <GroupsTable
-                    groups={r.groups}
-                    measure={m}
-                    caption={`${name} by ${SPLIT_NAME[data.splitBy] ?? data.splitBy}, ${r.range}${r.ranked ? `, ranked by ${MEASURE_NAME[m].toLowerCase()}` : ""}`}
-                    nameHeader={SPLIT_NAME[data.splitBy] ? SPLIT_NAME[data.splitBy][0].toUpperCase() + SPLIT_NAME[data.splitBy].slice(1) : "Group"}
-                    hrefOf={groupHref}
-                  />
+                {r.groups && r.groups.length > 0 ? (
+                  <SplitChart r={r} m={m} name={name} gran={state.gran} splitName={SPLIT_NAME[data.splitBy] ?? data.splitBy} hrefOf={groupHref} />
+                ) : (
+                  <p className={p.status}>No groups have deals in this period with these filters.</p>
                 )}
-                {r.groups?.some((g) => g.drill?.filter) && <p className={p.status}>Each linked name sets that filter on this page.</p>}
               </div>
             )}
           </ResultFrame>
@@ -216,15 +216,7 @@ export function ScopeTemplate({ ds, url, scope, themeSlug, intro }: { ds: Datase
             {(r) => (
               <div data-panel="composition" className={p.slot}>
                 {r.groups && r.groups.length > 0 ? (
-                  <GroupsTable
-                    groups={r.groups}
-                    measure={m}
-                    caption={`${child.title} of ${name}, ${r.range}${r.ranked ? `, ranked by ${MEASURE_NAME[m].toLowerCase()}` : ""}`}
-                    nameHeader={child.header}
-                    hrefOf={groupHref}
-                    showSource={r.mixedSources}
-                    limit={scope.kind === "segment" || scope.kind === "theme" ? 25 : undefined}
-                  />
+                  <CompositionChart r={r} m={m} name={name} childTitle={child.title} childHeader={child.header} hrefOf={groupHref} showSource={r.mixedSources} />
                 ) : (
                   <p className={p.status}>No {child.title.toLowerCase()} have deals in this period with these filters.</p>
                 )}
@@ -242,7 +234,16 @@ export function ScopeTemplate({ ds, url, scope, themeSlug, intro }: { ds: Datase
                   {(r) =>
                     r.groups && (
                       <div data-panel="composition-ai" className={p.slot}>
-                        <GroupsTable groups={r.groups} measure={m} caption={`AI split of ${name}, ${r.range}`} nameHeader="Segment" hrefOf={groupHref} showSource />
+                        <CompositionChart
+                          r={r}
+                          m={m}
+                          name={name}
+                          title={`AI split of ${name}`}
+                          childTitle="Segments"
+                          childHeader="Segment"
+                          hrefOf={groupHref}
+                          showSource
+                        />
                       </div>
                     )
                   }
