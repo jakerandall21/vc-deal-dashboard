@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Data, Ledger } from "@/lib/ledger";
-import { exact } from "@/lib/ledger";
+import { exact, minus } from "@/lib/ledger";
 import { fmtCap, fmtN } from "@/lib/format";
 import type { Setter, UrlState } from "./state";
 export type Props = { data: Data; st: UrlState; set: Setter; l: Ledger; previous: Ledger | null };
@@ -101,11 +101,12 @@ export function RowStatus({ data, l }: { data: Data; l: Ledger }) {
 export function Audit({ l, data }: { l: Ledger; data: Data }) {
   const lines: [string, typeof l.global][] = [
     ["Global", l.global],
-    ["Outside selection", { n: l.global.n - l.cur.total.n, cap: l.global.cap - l.cur.total.cap }],
+    ["Outside selection", minus(l.global, l.cur.total)],
     ["Selected · " + l.cur.cube, l.cur.total],
   ];
   if (l.eligible && l.low) lines.push(["At or above floor", l.eligible], ["Deals under $100M", l.low]);
   if (data.deals) lines.push(["Available records", l.recorded]);
+  if (l.stageGap.n) lines.push(["Stage difference · aggregate only", l.stageGap]);
   return (
     <>
       <div className="wrap" role="region" tabIndex={0} aria-label="Reconciliation">

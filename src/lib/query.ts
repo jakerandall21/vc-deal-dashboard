@@ -38,6 +38,21 @@ export function combinable(f: Filters, dim: Dim): boolean {
   return pickCube(dims) !== null;
 }
 
+// Cube units are USD millions. Sum in integer cents to keep long windows
+// independent of row order. Refuse to silently round a sub-cent source value.
+function cents(millions: number) {
+  const value = Math.round(millions * 1e8);
+  if (!Number.isSafeInteger(value) || Math.abs(value / 1e8 - millions) >= 1e-9)
+    throw Error("Capital cannot be represented in cents");
+  return value;
+}
+export function addCap(a: number, b: number) {
+  const total = cents(a) + cents(b);
+  const millions = total / 1e8;
+  if (cents(millions) !== total) throw Error("Capital exceeds safe precision");
+  return millions;
+}
+
 export interface Agg {
   n: number;
   cap: number;
@@ -90,13 +105,13 @@ export function query(
     const n = c.n[i];
     const cap = c.cap[i];
     total.n += n;
-    total.cap += cap;
+    total.cap = addCap(total.cap, cap);
     if (by) {
       const g = by === "m" ? m : (c[by] as number[])[i];
       const a = out.get(g);
       if (a) {
         a.n += n;
-        a.cap += cap;
+        a.cap = addCap(a.cap, cap);
       } else out.set(g, { n, cap });
     }
   }
@@ -156,7 +171,7 @@ export function seriesByPeriod(meta: Meta, f: Filters, byMonth: Map<number, Agg>
       const a = byMonth.get(m);
       if (a) {
         v.n += a.n;
-        v.cap += a.cap;
+        v.cap = addCap(v.cap, a.cap);
       }
     }
     return { p, v };

@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import type { Data } from "@/lib/ledger";
+import { exact, sum, type Data, type auditCoverage } from "@/lib/ledger";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 
@@ -23,13 +23,14 @@ const CUBE_NAME: Record<string, string> = {
 export function Methods({
   data,
   cubeIssues,
-  coverageIssues,
+  coverage,
 }: {
   data: Data;
   cubeIssues: number;
-  coverageIssues: number;
+  coverage: ReturnType<typeof auditCoverage>;
 }) {
   const { meta, deals } = data;
+  const { issues, gaps } = coverage;
   const [q, setQ] = useState("");
   const leafName = useMemo(() => new Map(meta.leaves.map((l) => [l.id, l.name])), [meta.leaves]);
   const branchName = useMemo(() => new Map(meta.branches.map((b) => [b.id, b.name])), [meta.branches]);
@@ -85,11 +86,31 @@ export function Methods({
           <dd>
             {!deals
               ? "Awaiting valid records"
-              : coverageIssues
-                ? fmtN(coverageIssues) + " discrepancies"
-                : "Records agree by month and leaf, and by month, stage and geography."}
+              : issues.length
+                ? fmtN(issues.length) + " unresolved discrepancies"
+                : gaps.length
+                  ? "Records agree by month and industry leaf. Stage differences are detailed below."
+                  : "Records agree by month and leaf, and by month, stage and geography."}
           </dd>
         </dl>
+        {gaps.length > 0 && (
+          <>
+            <h3>Missing stages · {exact(sum(gaps.map((g) => g.difference)))}</h3>
+            <p>
+              These rounds count toward global and industry totals. In each month and region below, the amount and
+              count without a mapped stage exactly match the shortfall in the indicated stage. Atlas keeps the cube
+              total and leaves each deal’s stage unassigned.
+            </p>
+            <ul>
+              {gaps.map((g) => (
+                <li key={g.m + "/" + g.geo}>
+                  {monthLabel(meta.months[g.m])} · {meta.geos[g.geo].name} · {meta.stages[g.stage].name} shortfall
+                  · {exact(g.difference)}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <h3>Source checks</h3>
         <p>
           {meta.checks.length

@@ -1,4 +1,4 @@
-import { CUBE_DIMS as dimensions, query, supported, seriesByPeriod, type Agg } from "./query";
+import { CUBE_DIMS as dimensions, addCap, query, supported, seriesByPeriod, type Agg } from "./query";
 import type { Cubes, Deal, Dim, Filters, Meta } from "./types";
 import { classify, segments, software, tags } from "./classification";
 
@@ -13,15 +13,15 @@ export function sum(xs: Iterable<Agg>): Agg {
   const out = { ...zero };
   for (const x of xs) {
     out.n += x.n;
-    out.cap += x.cap;
+    out.cap = addCap(out.cap, x.cap);
   }
   return out;
 }
 export function totalRows(ds: Deal[]): Agg {
-  return { n: ds.length, cap: ds.reduce((t, d) => t + d.size, 0) };
+  return { n: ds.length, cap: ds.reduce((t, d) => addCap(t, d.size), 0) };
 }
 export function minus(x: Agg, y: Agg) {
-  return { n: x.n - y.n, cap: x.cap - y.cap };
+  return { n: x.n - y.n, cap: addCap(x.cap, -y.cap) };
 }
 // Ignore only floating-point accumulation noise (one billionth of a million USD).
 export function equal(a: Agg, b: Agg) {
@@ -80,7 +80,7 @@ export function auditCubes({ meta, cubes }: Pick<Data, "meta" | "cubes">) {
       groups.forEach((d, k) => {
         const id = meta.months[c.m[j]] + (d === "month" ? "" : " / " + c[d]![j]);
         const z = margins[k].get(id) ?? { ...zero };
-        z.cap += c.cap[j];
+        z.cap = addCap(z.cap, c.cap[j]);
         z.n += c.n[j];
         margins[k].set(id, z);
       });
@@ -141,7 +141,13 @@ export function rowScope(rows: Deal[], theme: string | null, segment: string | n
   );
 }
 
-export function ledger(data: Data, f: Filters) {
+interface StageGap {
+  m: number;
+  geo: number;
+  stage: number;
+  difference: Agg;
+}
+export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
   const { cubes, meta } = data;
   const cur = query(cubes, meta, f, "m");
   if (!cur) throw Error("Unsupported scope");
@@ -161,21 +167,44 @@ export function ledger(data: Data, f: Filters) {
   for (const d of rows) {
     const z = byMonth.get(d.m) ?? { ...zero };
     z.n++;
-    z.cap += d.size;
+    z.cap = addCap(z.cap, d.size);
     byMonth.set(d.m, z);
   }
+  const offsets: Agg[] = [];
   if (!below && data.deals) {
     for (let m = f.from; m <= f.to; m++) {
       const actual = byMonth.get(m) ?? zero,
         expected = (high ?? cur).byKey.get(m) ?? zero;
       const diff = minus(actual, expected);
+      if (high && f.stage !== null && diff.n < 0) {
+        const gap = sum(
+          gaps
+            .filter((g) => g.m === m && g.stage === f.stage && (f.geo === null || g.geo === f.geo))
+            .map((g) => g.difference),
+        );
+        if (equal(sum([actual, gap]), expected)) {
+          offsets.push(gap);
+          continue;
+        }
+      }
       if (high ? !equal(diff, zero) : diff.n > 0 || diff.cap > 1e-9)
         issues.push(`${meta.months[m]} · rows minus ${high ? "floor cube" : "selected total"}: ${exact(diff)}`);
     }
   }
   if (eligible && low && !equal(sum([eligible, low]), cur.total))
     issues.push("Size bands differ from the selected total.");
-  return { global, cur, rows, recorded, eligible, low, below, issues, series: seriesByPeriod(meta, f, cur.byKey) };
+  return {
+    global,
+    cur,
+    rows,
+    recorded,
+    stageGap: sum(offsets),
+    eligible,
+    low,
+    below,
+    issues,
+    series: seriesByPeriod(meta, f, cur.byKey),
+  };
 }
 export type Ledger = ReturnType<typeof ledger>;
 export interface Slice {
@@ -242,37 +271,69 @@ export function balanced(parts: Slice[], l: Ledger) {
 
 // Check every month, including periods outside the active window. A transfer
 // between leaves (or stage/geography cells) can leave global coverage unchanged.
-export function auditCoverage({ meta, cubes, deals }: Data): string[] {
-  if (!deals) return [];
-  const floor = meta.bands.findIndex((b) => b.id === "ge100");
-  if (floor < 0 || meta.dealFloor !== 100) return ["The deal floor does not match the $100M+ size band."];
+export function auditCoverage({ meta, cubes, deals }: Data) {
   const issues: string[] = [];
+  const gaps: StageGap[] = [];
+  if (!deals) return { issues, gaps };
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  if (floor < 0 || meta.dealFloor !== 100)
+    return { issues: ["The deal floor does not match the $100M+ size band."], gaps };
+
+  const leaves = new Map<string, { m: number; balance: Agg }>();
+  const regions = new Map<string, { m: number; geo: number; stages: Map<number | null, Agg> }>();
+  function leaf(m: number, index: number, change: Agg) {
+    const key = meta.months[m] + " · " + meta.leaves[index].id;
+    leaves.set(key, { m, balance: sum([leaves.get(key)?.balance ?? zero, change]) });
+  }
+  function region(m: number, geo: number, stage: number | null, change: Agg) {
+    const key = meta.months[m] + " · " + meta.geos[geo].id;
+    const group = regions.get(key) ?? { m, geo, stages: new Map<number | null, Agg>() };
+    group.stages.set(stage, sum([group.stages.get(stage) ?? zero, change]));
+    regions.set(key, group);
+  }
   for (const name of ["is", "tgs"] as const) {
     const c = cubes[name];
-    const balances = new Map<string, Agg>();
-    function add(m: number, label: string, n: number, cap: number) {
-      const key = meta.months[m] + " · " + label;
-      const cell = balances.get(key) ?? { ...zero };
-      cell.n += n;
-      cell.cap += cap;
-      balances.set(key, cell);
-    }
     for (let i = 0; i < c.m.length; i++) {
       if (c.band![i] !== floor) continue;
-      const label =
-        name === "is" ? meta.leaves[c.leaf![i]].id : meta.stages[c.stage![i]].id + " / " + meta.geos[c.geo![i]].id;
-      add(c.m[i], label, -c.n[i], -c.cap[i]);
-    }
-    for (const d of deals) {
-      const label =
-        name === "is"
-          ? meta.leaves[d.leaf].id
-          : (d.stage === null ? "No mapped stage" : meta.stages[d.stage].id) + " / " + meta.geos[d.geo].id;
-      add(d.m, label, 1, d.size);
-    }
-    for (const [key, diff] of balances) {
-      if (!equal(diff, zero)) issues.push(key + " · records minus " + name + " $100M+ band · " + exact(diff));
+      const change = { n: -c.n[i], cap: -c.cap[i] };
+      if (name === "is") leaf(c.m[i], c.leaf![i], change);
+      else region(c.m[i], c.geo![i], c.stage![i], change);
     }
   }
-  return issues;
+  for (const d of deals) {
+    const change = { n: 1, cap: d.size };
+    leaf(d.m, d.leaf, change);
+    region(d.m, d.geo, d.stage, change);
+  }
+  const unmatched = new Set<number>();
+  for (const [key, { m, balance }] of leaves) {
+    if (equal(balance, zero)) continue;
+    unmatched.add(m);
+    issues.push(key + " · records minus is $100M+ band · " + exact(balance));
+  }
+  for (const [key, { m, geo, stages }] of regions) {
+    const deltas = [...stages].filter(([, v]) => !equal(v, zero));
+    // An aggregate offset is explainable only with a single missing stage,
+    // one exact opposite cell in this region and no leaf imbalance this month.
+    // No stage is imputed to the underlying record.
+    const missing = stages.get(null);
+    const short = deltas.find(([stage]) => stage !== null);
+    if (
+      !unmatched.has(m) &&
+      deltas.length === 2 &&
+      missing?.n === 1 &&
+      missing.cap >= meta.dealFloor &&
+      short &&
+      short[0] !== null &&
+      equal(sum([missing, short[1]]), zero)
+    ) {
+      gaps.push({ m, geo, stage: short[0], difference: missing });
+      continue;
+    }
+    for (const [stage, diff] of deltas) {
+      const label = stage === null ? "No mapped stage" : meta.stages[stage].id;
+      issues.push(key + " · " + label + " · records minus tgs $100M+ band · " + exact(diff));
+    }
+  }
+  return { issues, gaps };
 }

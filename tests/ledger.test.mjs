@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ledger,
+  sum,
   validateRows,
   rowScope,
   splitLeaf,
@@ -201,14 +202,65 @@ test("each period preserves its independent floor total with fractional deal siz
 
 test("snapshot audit catches offsetting transfers and unmapped stages outside an active filter", () => {
   const data = fixture();
-  assert.deepEqual(auditCoverage(data), []);
+  assert.deepEqual(auditCoverage(data), { issues: [], gaps: [] });
   data.deals[2].leaf = 1;
-  assert.equal(auditCoverage(data).length, 2);
+  assert.equal(auditCoverage(data).issues.length, 2);
   assert.deepEqual(ledger(data, f).issues, []);
   data.deals[2].leaf = 0;
   data.deals[0].stage = null;
-  assert.equal(auditCoverage(data).length, 2);
-  assert.ok(auditCoverage(data).some((s) => s.includes("No mapped stage")));
+  const { issues, gaps } = auditCoverage(data);
+  assert.deepEqual(issues, []);
+  assert.deepEqual(gaps, [{ m: 0, geo: 0, stage: 0, difference: { n: 1, cap: 200 } }]);
+  const stage = ledger(data, { ...f, stage: 0 }, gaps);
+  assert.deepEqual(stage.issues, []);
+  assert.deepEqual(sum([stage.recorded, stage.stageGap]), stage.eligible);
+  assert.equal(
+    stage.rows.some((d) => d.id === "d0"),
+    false,
+  );
+  assert.equal(data.deals[0].stage, null);
+  for (const cut of [
+    {},
+    { stage: 1 },
+    { stage: 0, geo: 1 },
+    { stage: 0, band: 0 },
+    { stage: 0, from: 1 },
+    { stage: 0, ...software },
+  ])
+    assert.equal(ledger(data, { ...f, ...cut }, gaps).stageGap.n, 0);
+  data.deals[0].geo = 1;
+  assert.equal(auditCoverage(data).issues.length, 2);
+  assert.ok(auditCoverage(data).issues.some((s) => s.includes("No mapped stage")));
   data.meta.leaves[0].branch = "unknown";
   assert.throws(() => auditCubes(data), /industry tree/);
+});
+
+test("stage offsets require matching month, amount, count, geography and balanced leaves", () => {
+  for (const change of [
+    (d) => d.deals[0].m++,
+    (d) => d.deals[0].leaf++,
+    (d) => d.deals[0].geo++,
+    (d) => (d.cubes.tgs.cap[0] += 0.00000001),
+    (d) => d.cubes.tgs.n[0]++,
+    (d) => (d.deals[0].stage = 1),
+    (d) => {
+      d.cubes.tgs.stage[1] = 1;
+      d.cubes.tgs.geo[1] = 0;
+    },
+  ]) {
+    const data = fixture();
+    data.deals[0].stage = null;
+    change(data);
+    assert.deepEqual(auditCoverage(data).gaps, []);
+    assert.ok(auditCoverage(data).issues.length);
+  }
+});
+test("long windows sum in cents and still flag a one-cent difference", () => {
+  const lots = Array.from({ length: 20000 }, () => ({ cap: 201.01, n: 1 }));
+  assert.deepEqual(sum(lots), { cap: 4020200, n: 20000 });
+  const data = fixture();
+  data.deals[0].size += 1e-8;
+  assert.equal(ledger(data, f).issues.length, 1);
+  assert.equal(auditCoverage(data).issues.length, 2);
+  assert.throws(() => sum([{ cap: 0.000000005, n: 1 }]), /cents/);
 });

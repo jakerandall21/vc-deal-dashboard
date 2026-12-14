@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { auditCoverage, auditCubes, ledger, prior, validateRows, type Data } from "@/lib/ledger";
+import { auditCoverage, auditCubes, exact, ledger, prior, validateRows, type Data } from "@/lib/ledger";
 import type { Meta, Deal, Cubes } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
 import { themes, segments } from "@/lib/classification";
@@ -86,21 +86,21 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
 function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; run: string[] }) {
   const { meta } = data,
     { view, f } = st;
-  const l = useMemo(() => ledger(data, f), [data, f]);
+  const coverage = useMemo(() => auditCoverage(data), [data]);
+  const l = useMemo(() => ledger(data, f, coverage.gaps), [data, f, coverage]);
   const before = prior(f);
-  const previous = before ? ledger(data, before) : null;
+  const previous = before ? ledger(data, before, coverage.gaps) : null;
   const props: Props = { data, st, set, l, previous };
   const chips = [
     f.branch || f.leaf || f.band !== null || f.stage !== null || f.geo !== null ? filterText(meta, f) : null,
     st.theme ? themes.find((t) => t.id === st.theme)?.name + " · list only" : null,
     segments.find((t) => t.id === st.segment)?.name,
   ].filter(Boolean);
-  const coverage = useMemo(() => auditCoverage(data), [data]);
   const demo = meta.runId === "SYNTHETIC";
   const warnings = [
     ...run,
     ...l.issues,
-    ...coverage,
+    ...coverage.issues,
     ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
   const prelim = meta.months[f.to] >= meta.preliminaryFrom;
@@ -170,6 +170,19 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
         )}
       </div>
       <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
+        {l.stageGap.n > 0 && (
+          <p className="warning">
+            <strong>Stage difference · {exact(l.stageGap)}</strong>
+            <br />
+            The stage total includes this amount. The matching records lack a mapped stage and are excluded from
+            the filtered list.{" "}
+            {view !== "methods" && (
+              <button className="txt" onClick={() => set({ v: "methods" })}>
+                See Methods
+              </button>
+            )}
+          </p>
+        )}
         {warnings.length > 0 && (
           <details className="warning">
             <summary>Reconciliation warning · {warnings[0]}</summary>
@@ -199,7 +212,7 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
               {filterText(meta, f)} · {meta.runId}
             </p>
             <Audit l={l} data={data} />
-            <Methods data={data} cubeIssues={run.length} coverageIssues={coverage.length} />
+            <Methods data={data} cubeIssues={run.length} coverage={coverage} />
           </>
         )}
         <footer>
