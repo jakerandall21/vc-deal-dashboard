@@ -1,0 +1,123 @@
+/* Data tables. Wide tables scroll inside their own focusable, labelled container. */
+
+.scroll {
+  container-type: inline-size;
+  overflow-x: auto;
+  max-width: 100%;
+  border-top: var(--rule-weight) solid var(--rule);
+  /* Visible cue that the region scrolls: edge shadows that appear only where content is
+     hidden (covers move with the content, shadows stay with the box), and a scrollbar
+     drawn in token colours. */
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left center / calc(2 * var(--scroll-shadow-size)) 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right center / calc(2 * var(--scroll-shadow-size)) 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--scroll-shadow), transparent) left center / var(--scroll-shadow-size) 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--scroll-shadow), transparent) right center / var(--scroll-shadow-size) 100% no-repeat scroll;
+  scrollbar-color: var(--control-border) var(--surface-sunken);
+}
+
+.scroll:focus-visible {
+  outline-offset: 0;
+}
+
+.tall {
+  max-height: min(70vh, 40rem);
+  overflow-y: auto;
+}
+
+.table {
+  width: 100%;
+  font-size: var(--fs-13);
+}
+
+.table caption {
+  /* Keep the caption in view and wrapped to the visible width while the table scrolls. */
+  position: sticky;
+  left: 0;
+  max-inline-size: 100cqi;
+  text-wrap: pretty;
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--ink-1);
+  padding: var(--space-2) 0;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--rule-weight) solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+}
+
+.table thead th {
+  font-weight: 600;
+  color: var(--ink-2);
+  border-bottom: var(--rule-weight) solid var(--rule-strong);
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.table tbody th {
+  font-weight: 400;
+  color: var(--ink-1);
+}
+
+.table .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table .wrap {
+  min-width: 9rem;
+}
+
+.table .muted {
+  color: var(--ink-2);
+}
+
+.sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  background: var(--surface);
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+.sortButton:hover {
+  color: var(--ink-1);
+  text-decoration: underline;
+}
+
+.spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.flag {
+  font-size: var(--fs-12);
+  color: var(--ink-2);
+}
+
+.nowrap {
+  white-space: nowrap;
+}

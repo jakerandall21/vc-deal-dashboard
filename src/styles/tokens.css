@@ -1,0 +1,188 @@
+/*
+ * Design tokens. The single source of colour, type, spacing and rule values.
+ * Components reference these names only. Values here are provisional and are replaced
+ * by the design pass; names are stable.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --surface: #faf8f3;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f1eee6;
+
+  /* Text inks (all at least 4.5:1 on --surface) */
+  --ink-1: #1a1a1a;
+  --ink-2: #4a4a4a;
+  --ink-3: #6b6b6b;
+  --ink-on-accent: #ffffff;
+
+  /* Rules, grid and control boundaries */
+  --rule: #e2ded3;
+  --rule-strong: #1a1a1a;
+  --grid: #e8e4da;
+  --axis: #8c877d;
+  --control-border: #8c877d; /* at least 3:1 on --surface and --surface-raised */
+  --focus: #1f5fa8;
+
+  /* Data colours */
+  --accent: #1f5fa8;
+  --accent-weak: #dbe7f5;
+  --context: #8c877d;
+  --cat-1: #1f5fa8;
+  --cat-2: #c2513a;
+  --cat-3: #009490;
+  --cat-4: #b8730a;
+  --seq-1: #cce3fd;
+  --seq-2: #9dc8f7;
+  --seq-3: #6aabf1;
+  --seq-4: #338ced;
+  --seq-5: #2370cd;
+  --seq-6: #1757ac;
+  --seq-7: #0e3d7e;
+  --div-neg-3: #c2513a;
+  --div-neg-2: #e0907a;
+  --div-neg-1: #f3c9bd;
+  --div-mid: #e9e6df;
+  --div-pos-1: #bcd6f3;
+  --div-pos-2: #6f9fd6;
+  --div-pos-3: #1f5fa8;
+  --hatch-ink: #1a1a1a;
+
+  /* Type */
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: var(--font-serif4), Georgia, serif;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-15: 0.9375rem;
+  --fs-20: 1.25rem;
+  --fs-28: 1.75rem;
+  --fs-40: 2.5rem;
+  --lh-tight: 1.15;
+  --lh-body: 1.5;
+
+  /* Space (8px unit) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --page-max: 1200px;
+
+  /* Shape */
+  --radius-1: 2px;
+  --radius-2: 4px;
+  --target-min: 24px;
+
+  /* Rule and line weights */
+  --rule-weight: 1px;
+  --rule-weight-strong: 2px;
+  --rule-weight-heavy: 3px;
+  --focus-ring-weight: 2px;
+  --line-weight: 2px;
+  --line-weight-focus: 3px;
+  --spark-weight: 1.5px;
+  --mark-outline-weight: 1.5px;
+  --texture-weight: 2px;
+  --texture-pitch: 5px;
+
+  /* Data marks: column and bar corners, gap between stacked parts and heatmap cells */
+  --bar-radius: 4px;
+  --bar-gap: 2px;
+
+  /* Ink on diverging fills: the strongest bins carry the on-accent ink, the rest the main ink */
+  --ink-on-div-strong: var(--ink-on-accent);
+  --ink-on-div: var(--ink-1);
+
+  /* Edge shadow that shows a table scrolls sideways */
+  --scroll-shadow: color-mix(in srgb, var(--ink-1) 28%, transparent);
+  --scroll-shadow-size: var(--space-3);
+
+  /* Stacking levels */
+  --z-sticky: 1;
+  --z-raised: 1;
+  --z-tooltip: 2;
+  --z-skip: 100;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface: #161514;
+    --surface-raised: #1f1e1c;
+    --surface-sunken: #100f0e;
+    --ink-1: #efece6;
+    --ink-2: #bdb8ae;
+    --ink-3: #9a958b;
+    --ink-on-accent: #10161f;
+    --rule: #2e2c29;
+    --rule-strong: #efece6;
+    --grid: #2a2826;
+    --axis: #7d786f;
+    --control-border: #7d786f;
+    --focus: #5b9ee6;
+    --accent: #5b9ee6;
+    --accent-weak: #1d2f47;
+    --context: #7d786f;
+    --cat-1: #5b9ee6;
+    --cat-2: #e0705a;
+    --cat-3: #2bb3ad;
+    --cat-4: #c48d24;
+    --seq-1: #12305c;
+    --seq-2: #1a4a8c;
+    --seq-3: #2565b8;
+    --seq-4: #3d82d6;
+    --seq-5: #5b9ee6;
+    --seq-6: #8bbcf0;
+    --seq-7: #bcd9f7;
+    --div-neg-3: #e0705a;
+    --div-neg-2: #a04a38;
+    --div-neg-1: #5a2a20;
+    --div-mid: #2e2c29;
+    --div-pos-1: #1d3a5f;
+    --div-pos-2: #3a6aa6;
+    --div-pos-3: #5b9ee6;
+    --hatch-ink: #efece6;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #161514;
+  --surface-raised: #1f1e1c;
+  --surface-sunken: #100f0e;
+  --ink-1: #efece6;
+  --ink-2: #bdb8ae;
+  --ink-3: #9a958b;
+  --ink-on-accent: #10161f;
+  --rule: #2e2c29;
+  --rule-strong: #efece6;
+  --grid: #2a2826;
+  --axis: #7d786f;
+  --control-border: #7d786f;
+  --focus: #5b9ee6;
+  --accent: #5b9ee6;
+  --accent-weak: #1d2f47;
+  --context: #7d786f;
+  --cat-1: #5b9ee6;
+  --cat-2: #e0705a;
+  --cat-3: #2bb3ad;
+  --cat-4: #c48d24;
+  --seq-1: #12305c;
+  --seq-2: #1a4a8c;
+  --seq-3: #2565b8;
+  --seq-4: #3d82d6;
+  --seq-5: #5b9ee6;
+  --seq-6: #8bbcf0;
+  --seq-7: #bcd9f7;
+  --div-neg-3: #e0705a;
+  --div-neg-2: #a04a38;
+  --div-neg-1: #5a2a20;
+  --div-mid: #2e2c29;
+  --div-pos-1: #1d3a5f;
+  --div-pos-2: #3a6aa6;
+  --div-pos-3: #5b9ee6;
+  --hatch-ink: #efece6;
+}

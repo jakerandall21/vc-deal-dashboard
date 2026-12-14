@@ -1,0 +1,92 @@
+.legend {
+  --viz-swatch-size: var(--space-3);
+  --viz-texture-weight: var(--texture-weight);
+  --viz-texture-pitch: var(--texture-pitch);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+
+.item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--target-min);
+}
+
+.swatch {
+  flex: none;
+  display: inline-block;
+  inline-size: var(--viz-swatch-size);
+  block-size: var(--viz-swatch-size);
+  border-radius: var(--radius-1);
+  background: var(--accent);
+}
+
+.glyph {
+  flex: none;
+  display: inline-block;
+  min-inline-size: var(--viz-swatch-size);
+  text-align: center;
+  color: var(--ink-1);
+  font-weight: 600;
+}
+
+.accent { background: var(--accent); }
+.context { background: var(--context); }
+.s1 { background: var(--cat-1); }
+.s2 { background: var(--cat-2); }
+.s3 { background: var(--cat-3); }
+.s4 { background: var(--cat-4); }
+.o1 { background: var(--seq-4); }
+.o2 { background: var(--seq-5); }
+.o3 { background: var(--seq-6); }
+.o4 { background: var(--seq-7); }
+
+.preliminary {
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      var(--surface) 0 var(--viz-texture-weight),
+      transparent var(--viz-texture-weight) var(--viz-texture-pitch)
+    ),
+    var(--accent);
+}
+
+.residual {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--context) 0 1px,
+    transparent 1px var(--viz-texture-pitch)
+  );
+  box-shadow: inset 0 0 0 var(--rule-weight) var(--context);
+}
+
+.line,
+.lineContext {
+  block-size: var(--viz-texture-weight);
+  border-radius: 0;
+}
+.line { background: var(--accent); }
+.lineContext { background: var(--context); }
+
+@media (forced-colors: active) {
+  .swatch { forced-color-adjust: none; background: CanvasText; }
+  .context, .lineContext { background: GrayText; }
+  .preliminary {
+    background:
+      repeating-linear-gradient(-45deg, Canvas 0 var(--viz-texture-weight), transparent var(--viz-texture-weight) var(--viz-texture-pitch)),
+      CanvasText;
+  }
+  .residual {
+    background: repeating-linear-gradient(-45deg, CanvasText 0 1px, transparent 1px var(--viz-texture-pitch));
+    box-shadow: inset 0 0 0 var(--rule-weight) CanvasText;
+  }
+}
