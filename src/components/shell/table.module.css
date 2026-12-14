@@ -1,0 +1,108 @@
+/* Data tables. Wide tables scroll inside their own focusable, labelled container. */
+
+.scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  border-top: 1px solid var(--rule);
+}
+
+.scroll:focus-visible {
+  outline-offset: 0;
+}
+
+.tall {
+  max-height: min(70vh, 40rem);
+  overflow-y: auto;
+}
+
+.table {
+  width: 100%;
+  font-size: var(--fs-13);
+}
+
+.table caption {
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--ink-1);
+  padding: var(--space-2) 0;
+}
+
+.table th,
+.table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-left: 0;
+}
+
+.table thead th {
+  font-weight: 600;
+  color: var(--ink-2);
+  border-bottom: 1px solid var(--rule-strong);
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.table tbody th {
+  font-weight: 400;
+  color: var(--ink-1);
+}
+
+.table .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table .wrap {
+  min-width: 12rem;
+}
+
+.table .muted {
+  color: var(--ink-2);
+}
+
+.sticky thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: inherit;
+}
+
+.sortButton:hover {
+  color: var(--ink-1);
+  text-decoration: underline;
+}
+
+.spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.flag {
+  font-size: var(--fs-12);
+  color: var(--ink-2);
+}
+
+.nowrap {
+  white-space: nowrap;
+}

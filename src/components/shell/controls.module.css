@@ -1,0 +1,167 @@
+/* Global controls bar. Native controls with visible labels and 24px minimum targets. */
+
+.bar {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+  min-width: 0;
+}
+
+.field select {
+  min-height: calc(var(--target-min) + var(--space-2));
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--ink-1);
+  font-size: var(--fs-13);
+}
+
+.group {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.group legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+}
+
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-2);
+  overflow: hidden;
+  background: var(--surface-raised);
+}
+
+.seg label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--target-min) + var(--space-2));
+  padding: 0 var(--space-3);
+  font-size: var(--fs-13);
+  color: var(--ink-1);
+  cursor: pointer;
+}
+
+.seg label + label {
+  border-left: 1px solid var(--control-border);
+}
+
+/* The radio stays in the accessibility tree and keyboard order; it is visually replaced by the label state. */
+.seg input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.seg label:has(input:checked) {
+  background: var(--ink-1);
+  color: var(--surface);
+  font-weight: 600;
+}
+
+.seg label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+}
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: calc(var(--target-min) + var(--space-2));
+  font-size: var(--fs-13);
+  color: var(--ink-1);
+  cursor: pointer;
+}
+
+.switch input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target-min);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: calc(var(--target-min) / 2);
+  background: var(--surface-sunken);
+  color: var(--ink-1);
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+
+.chip:hover {
+  border-color: var(--ink-1);
+}
+
+.clear {
+  min-height: var(--target-min);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+
+.hint {
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+}
+
+@media (forced-colors: active) {
+  .seg input {
+    opacity: 0;
+  }
+
+  .seg label:has(input:checked) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
