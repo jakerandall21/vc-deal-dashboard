@@ -53,6 +53,29 @@ async function go(page, url) {
 const V = (pg, sel, opts) => pg.locator(`${sel} >> visible=true`, opts);
 const h1Count = (pg) => V(pg, "h1").count();
 
+/** Switch a panel's chart frame to its table view (idempotent: a frame remembers the toggle). */
+async function showTable(pg, panel) {
+  const btn = V(pg, `[data-panel="${panel}"] [data-viz-frame] button[aria-pressed]`, { hasText: "View as table" }).first();
+  if ((await btn.getAttribute("aria-pressed")) !== "true") await btn.click();
+  await V(pg, `[data-panel="${panel}"] table`).first().waitFor({ timeout: 30000 });
+}
+
+/** Href of a composition row's link in the table view, optionally the row containing `text`. */
+async function compositionHref(pg, text) {
+  await showTable(pg, "composition");
+  const row = text ? V(pg, '[data-panel="composition"] tbody tr', { hasText: text }).first() : V(pg, '[data-panel="composition"] tbody tr').first();
+  return row.locator("a").first().getAttribute("href");
+}
+
+/** Click a composition bar (role=option) and wait for the URL to change. */
+async function clickBar(pg, text) {
+  const before = pg.url();
+  const bar = text ? V(pg, '[data-panel="composition"] [role="option"]', { hasText: text }).first() : V(pg, '[data-panel="composition"] [role="option"]').first();
+  await bar.click();
+  await pg.waitForURL((u) => u.href !== before, { timeout: 60000 });
+  await ready(pg);
+}
+
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 const page = await ctx.newPage();
 const errors = [];
@@ -63,16 +86,16 @@ page.on("console", (m) => {
 
 // ---- Discover ids by following links ------------------------------------------------
 await go(page, "/explore");
-const branchHref = await V(page, '[data-panel="composition"] tbody a').first().getAttribute("href");
+const branchHref = await compositionHref(page);
 await go(page, branchHref);
 const branchPath = new URL(branchHref, BASE).pathname;
-const leafHref = await V(page, '[data-panel="composition"] tbody a').first().getAttribute("href");
+const leafHref = await compositionHref(page);
 await go(page, leafHref);
 const leafPath = new URL(leafHref, BASE).pathname;
-const segHref = await V(page, '[data-panel="composition"] tbody a', { hasText: "AI and machine learning" }).first().getAttribute("href");
+const segHref = await compositionHref(page, "AI and machine learning");
 await go(page, segHref);
 const segPath = new URL(segHref, BASE).pathname;
-const companyHref = await V(page, '[data-panel="composition"] tbody a').first().getAttribute("href");
+const companyHref = await compositionHref(page);
 const companyPath = new URL(companyHref, BASE).pathname;
 await go(page, "/themes");
 const themeHref = await V(page, '[data-panel="themes"] tbody a').first().getAttribute("href");
@@ -122,29 +145,31 @@ check("nav marks the current page", (await V(page, 'nav[aria-label="Primary"] a[
 const stageChip = await V(page, '[aria-label="Active filters"] button', { hasText: "Stage" }).count();
 check("active filter shows as a removable chip", stageChip === 1);
 
-// ---- 3. Drill by following links: All VC -> branch -> leaf -> segment -> company -----
+// ---- 3. Drill by clicking composition bars: All VC -> branch -> leaf -> segment -> company
 await go(page, "/explore");
-await V(page, '[data-panel="composition"] tbody a').first().click();
-await page.waitForURL((u) => u.pathname.split("/").length === 3, { timeout: 60000 });
-await ready(page);
+await clickBar(page);
 const p1 = new URL(page.url()).pathname;
-await V(page, '[data-panel="composition"] tbody a').first().click();
-await page.waitForURL((u) => u.pathname.split("/").length === 4, { timeout: 60000 });
-await ready(page);
+await clickBar(page);
 const p2 = new URL(page.url()).pathname;
-await V(page, '[data-panel="composition"] tbody a', { hasText: "AI and machine learning" }).first().click();
-await page.waitForURL(/\/ai(\?|$)/, { timeout: 60000 });
-await ready(page);
+await clickBar(page, "AI and machine learning");
 const p3 = new URL(page.url()).pathname;
 const residualLinked = await V(page, '[data-panel="composition"] a', { hasText: "Deals under" }).count();
 const crumbs = await V(page, 'nav[aria-label="Breadcrumb"] li').count();
-await V(page, '[data-panel="composition"] tbody a').first().click();
+await clickBar(page);
 await page.waitForURL(/\/company\//, { timeout: 60000 });
 await ready(page);
 const dealRows = await V(page, 'tr[id^="deal-"]').count();
-check("drill All VC to branch to leaf to segment to company by links", p1.startsWith("/explore/") && p2.startsWith(p1) && p3.startsWith(p2) && dealRows > 0, `${p1} > ${p2} > ${p3} > ${new URL(page.url()).pathname}, ${dealRows} rounds`);
+check("drill All VC to branch to leaf to segment to company by clicking bars", p1.startsWith("/explore/") && p2.startsWith(p1) && p3.startsWith(p2) && dealRows > 0, `${p1} > ${p2} > ${p3} > ${new URL(page.url()).pathname}, ${dealRows} rounds`);
 check("segment breadcrumb has four levels", crumbs === 4, `${crumbs}`);
 await go(page, leafPath);
+const residualBar = V(page, '[data-panel="composition"] [role="option"]', { hasText: "Deals under" });
+const residualLabel = (await residualBar.count()) === 1 ? await residualBar.getAttribute("aria-label") : "";
+check("residual bar is shown and says it is not drillable", /not available for drill-down/i.test(residualLabel ?? ""), residualLabel ?? "");
+const urlBeforeResidual = page.url();
+await residualBar.click();
+await page.waitForTimeout(500);
+check("clicking the residual bar does not navigate", page.url() === urlBeforeResidual, page.url());
+await showTable(page, "composition");
 check("residual segment is shown but not a link", (await V(page, '[data-panel="composition"]', { hasText: "Deals under" }).count()) === 1 && (await V(page, '[data-panel="composition"] a', { hasText: "Deals under" }).count()) === 0 && residualLinked === 0);
 
 // Deal anchor
@@ -153,8 +178,49 @@ await go(page, firstDealLink);
 const hash = new URL(firstDealLink, BASE).hash.slice(1);
 check("top-deal link lands on its round row", hash.startsWith("deal-") && (await V(page, `[id="${hash}"]`).count()) === 1, hash);
 
+// ---- 3b. Charts: one tab stop per panel, Enter drills, table toggles -----------------
+for (const url of ["/explore", leafPath]) {
+  await go(page, url);
+  for (const panel of ["trend", "split", "composition"]) {
+    const stops = await V(page, `[data-panel="${panel}"]`).first().evaluate((root) => {
+      const charts = [...root.querySelectorAll("[data-viz-chart]")];
+      const sel = 'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])';
+      const inCharts = charts.flatMap((c) => [...c.querySelectorAll(sel)]).filter((el) => el.tabIndex >= 0);
+      return { charts: charts.length, stops: inCharts.length };
+    });
+    check(`${url} ${panel} panel exposes exactly one chart tab stop`, stops.charts === 1 && stops.stops === 1, `${stops.charts} charts, ${stops.stops} stops`);
+  }
+  const frames = V(page, "[data-panel] [data-viz-frame]");
+  const nFrames = await frames.count();
+  let revealed = 0;
+  for (let i = 0; i < nFrames; i++) {
+    const f = frames.nth(i);
+    const btn = f.locator("button[aria-pressed]", { hasText: "View as table" }).first();
+    if ((await btn.getAttribute("aria-pressed")) !== "true") await btn.click();
+    const ok = (await f.locator("table caption").count()) === 1 && (await f.locator('th[scope="col"]').count()) > 0 && (await f.locator('tbody th[scope="row"]').count()) > 0;
+    if (ok) revealed += 1;
+    await btn.click();
+  }
+  check(`${url} every chart's table toggle reveals a table with caption and scoped headers`, nFrames >= 3 && revealed === nFrames, `${revealed} of ${nFrames}`);
+}
+await go(page, "/explore?g=y&ms=n&st=early");
+const list = V(page, '[data-panel="composition"] [role="listbox"]').first();
+await list.focus();
+await page.keyboard.press("Enter");
+await page.waitForURL((u) => u.pathname.split("/").length === 3, { timeout: 60000 });
+await ready(page);
+const entered = new URL(page.url());
+check(
+  "Enter on the first composition bar at /explore opens a branch and keeps the query",
+  entered.pathname.startsWith("/explore/") && entered.searchParams.get("g") === "y" && entered.searchParams.get("ms") === "n" && entered.searchParams.get("st") === "early",
+  `${entered.pathname}${entered.search}`,
+);
+
 // ---- 4. Controls update the URL and the tables -------------------------------------
 await go(page, branchPath);
+await showTable(page, "trend");
+await showTable(page, "composition");
+await showTable(page, "split");
 const capBefore = await V(page, '[data-panel="trend"] caption').innerText();
 const rowsBefore = await V(page, '[data-panel="trend"] tbody tr').count();
 await page.getByLabel("Period", { exact: true }).selectOption("t12m");

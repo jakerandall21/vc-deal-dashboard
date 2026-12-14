@@ -71,7 +71,7 @@ function chartSummary(chart: TakeawayChart): string {
   switch (chart.kind) {
     case "pair":
     case "bars": {
-      const items = chart.kind === "bars" ? chart.items.slice(0, 5) : chart.items;
+      const items = chart.kind === "bars" ? firstFive(chart.items) : chart.items;
       return `${items.map((x) => `${x.label} ${val(chart.unit, x.value)}`).join("; ")}.`;
     }
     case "slope":
@@ -89,12 +89,13 @@ function TakeawayChartView({ chart, title }: { chart: TakeawayChart; title: stri
   switch (chart.kind) {
     case "pair":
     case "bars": {
-      const src = chart.kind === "bars" ? chart.items.slice(0, 5) : chart.items.map((x) => ({ ...x, key: x.label }));
+      const src = chart.kind === "bars" ? firstFive(chart.items) : chart.items.map((x) => ({ ...x, key: x.label }));
+      const anyFocus = src.some((x) => x.highlight);
       const items: RankedItem[] = src.map((x) => ({
         id: x.key,
         label: x.label,
         value: x.value,
-        variant: x.highlight ? "focus" : "context",
+        variant: !anyFocus ? "normal" : x.highlight ? "focus" : "context",
         note: [x.highlight ? "In focus" : "", "preliminary" in x && x.preliminary ? "Includes preliminary months" : ""].filter(Boolean).join(", ") || undefined,
       }));
       return <RankedBars items={items} label={title} formatValue={fmt} markNoun="items" />;
@@ -126,12 +127,20 @@ function TakeawayChartView({ chart, title }: { chart: TakeawayChart; title: stri
   }
 }
 
+/** The first five items, keeping the item in focus: it replaces the fifth when it ranks lower. */
+function firstFive<T extends { highlight: boolean }>(items: T[]): T[] {
+  const head = items.slice(0, 5);
+  const focus = items.findIndex((x) => x.highlight);
+  return focus >= 5 ? [...items.slice(0, 4), items[focus]] : head;
+}
+
 /** Visible note for anything the chart marks besides its values. */
 function chartFootnote(chart: TakeawayChart): string | null {
-  if (chart.kind === "pair" && chart.items.some((x) => x.preliminary)) return `${chart.items.filter((x) => x.preliminary).map((x) => x.label).join(" and ")} includes preliminary months.`;
-  if ((chart.kind === "bars" || chart.kind === "slope") && chart.items.some((x) => x.highlight)) return "The item in focus is drawn in colour with a bold label; the others are gray.";
-  if (chart.kind === "bars" && chart.items.length > 5) return `The chart shows the first 5 of ${chart.items.length}.`;
-  return null;
+  const out: string[] = [];
+  if (chart.kind === "pair" && chart.items.some((x) => x.preliminary)) out.push(`${chart.items.filter((x) => x.preliminary).map((x) => x.label).join(" and ")} includes preliminary months.`);
+  if ((chart.kind === "bars" || chart.kind === "slope") && chart.items.some((x) => x.highlight)) out.push("The item in focus is drawn in colour with a bold label; the others are gray.");
+  if (chart.kind === "bars" && chart.items.length > 5) out.push(`The chart shows 5 of ${chart.items.length}; the table view lists all of them.`);
+  return out.length ? out.join(" ") : null;
 }
 
 function linkLabel(ds: Dataset, k: Takeaway): string {

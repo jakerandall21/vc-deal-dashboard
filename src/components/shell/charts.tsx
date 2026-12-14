@@ -7,11 +7,9 @@ import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   ChartFrame,
-  Legend,
   RankedBars,
   StackedColumns,
   TimeColumns,
-  type LegendSwatch,
   type RankedItem,
   type StackPoint,
   type StackSeries,
@@ -92,7 +90,7 @@ export function TrendChart({ r, m, name, gran, footnote }: { r: Resolved; m: Mea
     caption: `${name}: capital and deal count by ${g}, ${r.range}`,
     columns: [
       { key: "p", label: "Period" },
-      ...order.map((k) => ({ key: k, label: MEASURE_NAME[k], numeric: true })),
+      ...order.map((k) => ({ key: `m-${k}`, label: MEASURE_NAME[k], numeric: true })),
       { key: "note", label: "Note" },
     ],
     rows: r.series.map((x) => ({ key: x.key, cells: [x.label, ...order.map((k) => measureValue(x, k)), flagText(x, annBy.get(x.key))] })),
@@ -165,8 +163,8 @@ export function SplitChart({ r, m, name, gran, splitName, hrefOf }: { r: Resolve
   );
   const maxTotal = Math.max(0, ...data.map((d) => d.values.reduce((a, v) => a + Math.max(0, v), 0)));
   const f = measureFormats(m, maxTotal);
-  const ramp = r.by === "geo" ? "categorical" : "ordinal";
-  const swatch = (j: number): LegendSwatch => (ramp === "ordinal" ? (`ordinal-${j + 1}` as LegendSwatch) : (`series-${j + 1}` as LegendSwatch));
+  // Four categorical hues at most, always in the dimension's own order, so a part keeps its colour.
+  const ramp = "categorical";
   const totals = parts.map((part) => part.members.reduce((a, g) => a + pick(g.total, m), 0));
   const whole = totals.reduce((a, v) => a + v, 0);
   const top = totals.indexOf(Math.max(...totals));
@@ -182,9 +180,9 @@ export function SplitChart({ r, m, name, gran, splitName, hrefOf }: { r: Resolve
   const table: TableSpec = {
     caption: `${name} by ${splitName}, ${r.range}`,
     columns: [
-      { key: "n", label: splitName[0].toUpperCase() + splitName.slice(1) },
+      { key: "name", label: splitName[0].toUpperCase() + splitName.slice(1) },
       ...order.flatMap((k) => [
-        { key: k, label: MEASURE_NAME[k], numeric: true },
+        { key: `m-${k}`, label: MEASURE_NAME[k], numeric: true },
         { key: `${k}s`, label: `Share of ${MEASURE_WORD[k]}`, numeric: true },
       ]),
     ],
@@ -230,7 +228,6 @@ export function SplitChart({ r, m, name, gran, splitName, hrefOf }: { r: Resolve
         axisUnit={mode === "percent" ? undefined : f.unit}
         markNoun={`${g}s`}
       />
-      <Legend label={`Parts, bottom to top`} items={series.map((x, j) => ({ key: x.key, label: x.label, swatch: swatch(j) }))} />
     </ChartFrame>
   );
 }
@@ -292,9 +289,9 @@ export function CompositionChart({
   const table: TableSpec = {
     caption: `${childTitle} of ${name}, ${r.range}${r.ranked ? `, ranked by ${MEASURE_NAME[m].toLowerCase()}` : ""}`,
     columns: [
-      { key: "n", label: childHeader },
+      { key: "name", label: childHeader },
       ...order.flatMap((k) => [
-        { key: k, label: MEASURE_NAME[k], numeric: true },
+        { key: `m-${k}`, label: MEASURE_NAME[k], numeric: true },
         { key: `${k}s`, label: `Share of ${MEASURE_WORD[k]}`, numeric: true },
       ]),
       ...(showSource ? [{ key: "src", label: "Source" }] : []),
@@ -351,10 +348,10 @@ export function InlineBar({ value, max, text }: { value: number; max: number; te
   const frac = max > 0 ? Math.max(0, value) / max : 0;
   return (
     <span className={p.inlineBar}>
+      <span className={p.inlineBarValue}>{text}</span>
       <span className={p.inlineBarTrack} aria-hidden="true">
         <span className={p.inlineBarFill} style={{ inlineSize: `${(frac * 100).toFixed(2)}%` }} />
       </span>
-      <span className={p.inlineBarValue}>{text}</span>
     </span>
   );
 }
