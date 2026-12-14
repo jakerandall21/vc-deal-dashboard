@@ -110,7 +110,7 @@ export function Deals({ data, st, set }: { data: Data; st: UrlState; set: Setter
                       <td>
                         <strong>{d.company}</strong>
                       </td>
-                      <td className="num">{d.date}</td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>{d.date}</td>
                       <td className={`${s.r} num`}>
                         {fmtCap(d.size)}
                         {d.est && <span className={s.est} title="PitchBook estimate">E</span>}
