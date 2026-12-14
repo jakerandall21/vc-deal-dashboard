@@ -513,6 +513,7 @@ svg text {
   border: 0;
 }
 .item span:first-child {
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -1054,7 +1055,7 @@ dialog label select {
     font-size: 13px;
   }
   .item {
-    grid-template-columns: 1fr 59px 40px 56px;
+    grid-template-columns: minmax(0, 1fr) 65px 47px 55px;
     gap: 5px;
   }
   .item span:first-child {
@@ -1444,6 +1445,7 @@ main.view-deals {
   overflow-wrap: anywhere;
 }
 .dealrow b {
+  min-width: 0;
   font-weight: 550;
 }
 .dealrow strong {
@@ -2032,6 +2034,9 @@ dd {
 .irank.captions,
 .dealrow.captions {
   align-items: center;
+}
+.identity > div {
+  min-width: 0;
 }
 .identity h1 {
   line-height: 1.16;

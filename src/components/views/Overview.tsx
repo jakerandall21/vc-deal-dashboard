@@ -128,7 +128,7 @@ function Allocation(props: Props) {
               <button className="band" key={t.id} onClick={() => select(t.id)}>
                 <span>{t.name}</span>
                 <i>
-                  <b style={{ width: q }} />
+                  <b style={{ width: (100 * value) / denominator + "%" }} />
                 </i>
                 <strong>{fmtMeasure(value, m)}</strong>
                 {q}

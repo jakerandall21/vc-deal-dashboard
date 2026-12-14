@@ -189,7 +189,7 @@ export function Deals(props: Props) {
             </div>
             {!l.issues.length && !!l.cur.total.cap && (
               <div className="track">
-                <i style={{ width: fraction }} />
+                <i style={{ width: (100 * total.cap) / l.cur.total.cap + "%" }} />
               </div>
             )}
             <small>Listed rounds · {leaf ? "leaf" : "selected"} capital</small>

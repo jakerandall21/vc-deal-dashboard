@@ -77,7 +77,13 @@ export function Change({
   );
 }
 export const ratio = (x: number, y: number) => (y ? x / y : null);
-export const share = (x: number, y: number) => (y ? ((100 * x) / y).toFixed(1) + "%" : "—");
+export function share(x: number, y: number) {
+  if (!y) return "—";
+  const pct = (100 * x) / y;
+  if (pct > 0 && pct < 0.05) return "<0.1%";
+  if (pct >= 99.95 && pct < 100 && y - x > 1e-9) return ">99.9%";
+  return pct.toFixed(1) + "%";
+}
 export function RowStatus({ data, l }: { data: Data; l: Ledger }) {
   if (l.below) return <p>Aggregate only. Individual rounds start at {fmtCap(data.meta.dealFloor)}.</p>;
   if (data.rowError)
