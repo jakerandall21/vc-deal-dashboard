@@ -1,6 +1,7 @@
 /* Data tables. Wide tables scroll inside their own focusable, labelled container. */
 
 .scroll {
+  container-type: inline-size;
   overflow-x: auto;
   max-width: 100%;
   border-top: var(--rule-weight) solid var(--rule);
@@ -30,6 +31,11 @@
 }
 
 .table caption {
+  /* Keep the caption in view and wrapped to the visible width while the table scrolls. */
+  position: sticky;
+  left: 0;
+  max-inline-size: 100cqi;
+  text-wrap: pretty;
   font-size: var(--fs-13);
   font-weight: 600;
   color: var(--ink-1);

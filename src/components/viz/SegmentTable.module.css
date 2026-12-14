@@ -1,4 +1,5 @@
 .wrap {
+  container-type: inline-size;
   position: relative;
   --viz-inline-bar-width: 6rem;
   --viz-inline-bar-thickness: var(--space-2);
@@ -26,6 +27,11 @@
 }
 
 .caption {
+  /* Keep the caption in view and wrapped to the visible width while the table scrolls. */
+  position: sticky;
+  left: 0;
+  max-inline-size: 100cqi;
+  text-wrap: pretty;
   text-align: start;
   padding-block-end: var(--space-2);
   font-size: var(--fs-12);

@@ -65,7 +65,14 @@ export function SlopeChart(props: SlopeChartProps) {
     // Slopes read best when the run is not much longer than the rise: cap the run.
     const x1 = Math.min(W - rightW, x0 + Math.max(minPlot, 480));
     const rightText = rightRaw.map((t) => truncate(t, rightW - 14, (u) => measure(u)));
-    const top = lineH + 14;
+    // Period labels sit over their axes, kept inside the chart; when they would collide
+    // (long labels on a narrow chart) the second one drops to its own line.
+    const pw = periods.map((t) => measure(t, "label", 600));
+    const clampX = (x: number, w: number) => Math.min(Math.max(x, w / 2), Math.max(w / 2, W - w / 2));
+    const p0x = clampX(x0, pw[0]);
+    const p1x = clampX(x1, pw[1]);
+    const stacked = p0x + pw[0] / 2 + 8 > p1x - pw[1] / 2;
+    const top = (stacked ? 2 * lineH : lineH) + 14;
     const bottom = 8;
     const vals = items.flatMap((d) => [d.from, d.to]);
     const lo = zeroBased ? 0 : Math.min(...vals);
@@ -75,8 +82,8 @@ export function SlopeChart(props: SlopeChartProps) {
       .range([height - bottom - lineH / 2, top + lineH / 2]);
     const ly = dodge(items.map((d) => y(d.from)), lineH, top + lineH / 2, height - bottom - lineH / 2);
     const ry = dodge(items.map((d) => y(d.to)), lineH, top + lineH / 2, height - bottom - lineH / 2);
-    return { x0, x1, y, ly, ry, leftText, rightText, top };
-  }, [W, items, measure, formatValue, zeroBased, height, lineH]);
+    return { x0, x1, y, ly, ry, leftText, rightText, top, p0x, p1x, p1y: stacked ? 2 * lineH : lineH };
+  }, [W, items, measure, formatValue, zeroBased, height, lineH, periods]);
 
   const kOf = (i: number) => order.indexOf(i);
   const activeItem = kb.focused && kb.active !== null ? order[kb.active] : null;
@@ -106,10 +113,10 @@ export function SlopeChart(props: SlopeChartProps) {
         ) : (
           <svg className={s.svg} width={W} height={height} role="presentation" onPointerLeave={() => setHover(null)}>
             <g aria-hidden="true">
-              <text className={s.periodLabel} x={layout.x0} y={lineH} textAnchor="middle">
+              <text className={s.periodLabel} x={layout.p0x} y={lineH} textAnchor="middle">
                 {periods[0]}
               </text>
-              <text className={s.periodLabel} x={layout.x1} y={lineH} textAnchor="middle">
+              <text className={s.periodLabel} x={layout.p1x} y={layout.p1y} textAnchor="middle">
                 {periods[1]}
               </text>
               <line className={s.grid} x1={layout.x0} x2={layout.x0} y1={layout.top} y2={height - 4} />
