@@ -59,6 +59,7 @@ export function Deals({ data, st, set }: { data: Data; st: UrlState; set: Setter
   };
 
   if (!deals) return <p className={s.loading}>Loading deal rows</p>;
+  if (deals.length === 0) return <Notice>Deal rows are not loaded in this run. Totals in the other views are complete.</Notice>;
   return (
     <div className={s.section}>
       <ChartFrame
@@ -115,7 +116,7 @@ export function Deals({ data, st, set }: { data: Data; st: UrlState; set: Setter
                         {d.est && <span className={s.est} title="PitchBook estimate">E</span>}
                       </td>
                       <td>
-                        {meta.stages[d.stage].name}
+                        {d.stage == null ? "Other" : meta.stages[d.stage].name}
                         {d.series ? <span className={s.sub}>, {d.series}</span> : null}
                       </td>
                       <td className={`${s.r} num`}>{d.post ? fmtCap(d.post) : ""}</td>

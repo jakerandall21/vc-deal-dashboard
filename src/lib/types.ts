@@ -72,7 +72,7 @@ export interface Deal {
   size: number; // $M
   est: boolean;
   type: string;
-  stage: number;
+  stage: number | null; // null when PitchBook's primary type is outside the 8 VC types
   series: string | null;
   post: number | null;
   pre: number | null;
@@ -89,6 +89,8 @@ export interface Deal {
   founded: number | null;
   verticals: string | null;
   raisedToDate: number | null;
+  spaces?: string | null; // PitchBook Emerging Spaces
+  keywords?: string | null;
 }
 
 export interface Filters {

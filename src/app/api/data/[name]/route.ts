@@ -10,7 +10,7 @@ import { gunzipSync } from "node:zlib";
 // the Vercel team reach this handler.
 const ALLOWED = new Set(["meta.json", "cubes.json", "deals.json"]);
 
-export async function GET(_req: Request, ctx: { params: Promise<{ name: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ name: string }> }) {
   const { name } = await ctx.params;
   if (!ALLOWED.has(name)) return new Response("Not found", { status: 404 });
   const headers = {
@@ -24,8 +24,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ name: string }
       const buf = await readFile(path.join(process.cwd(), "data-enc", `${name}.enc`));
       const d = createDecipheriv("aes-256-gcm", Buffer.from(keyB64, "base64"), buf.subarray(0, 12));
       d.setAuthTag(buf.subarray(12, 28));
-      const plain = gunzipSync(Buffer.concat([d.update(buf.subarray(28)), d.final()]));
-      return new Response(new Uint8Array(plain), { headers });
+      const gz = Buffer.concat([d.update(buf.subarray(28)), d.final()]);
+      // Send the gzip bytes as-is: keeps large files (deal rows) under the function response limit.
+      if (/\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) {
+        return new Response(new Uint8Array(gz), { headers: { ...headers, "Content-Encoding": "gzip", Vary: "Accept-Encoding" } });
+      }
+      return new Response(new Uint8Array(gunzipSync(gz)), { headers });
     }
     const buf = await readFile(path.join(process.cwd(), "data", name));
     return new Response(new Uint8Array(buf), { headers });

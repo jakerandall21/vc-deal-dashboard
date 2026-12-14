@@ -46,3 +46,4 @@ next-env.d.ts
 
 # Local data key (the deployed copy is the Vercel env var DATA_KEY)
 .data-key
+/work/
