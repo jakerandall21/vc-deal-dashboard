@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Data files are server-only: traced into the data route, never served from /public.
+  outputFileTracingIncludes: {
+    "/api/data/*": ["./data/**/*.json", "./data-enc/**/*.enc"],
+  },
 };
 
 export default nextConfig;
