@@ -13,5 +13,5 @@ export function filterText(meta: Meta, f: Filters) {
   if (f.stage !== null) parts.push(meta.stages[f.stage].name);
   if (f.geo !== null) parts.push(meta.geos[f.geo].name);
   if (f.band !== null) parts.push(`deals ${meta.bands[f.band].name}`);
-  return parts.length ? parts.join(", ") : "All VC deals, global";
+  return parts.length ? parts.join(", ") : "Global VC";
 }

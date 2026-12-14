@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
-import { monthLabel } from "@/lib/query";
+import { rangeText } from "./util";
 import {
   balanced,
   unknownStage,
@@ -127,8 +127,8 @@ function Allocation(props: Props) {
       return (
         <>
           <p>
-            Overlapping tags · Share of {fmtMeasure(denominator, m)} {m === "n" ? "deals" : "in capital"} in
-            available {fmtCap(data.meta.dealFloor)}+ records.
+            {fmtCap(data.meta.dealFloor)}+ rounds · {fmtMeasure(denominator, m)} {m === "n" ? "deals" : "invested"}{" "}
+            · Themes may overlap
           </p>
           {themes.map((t) => {
             const value = totalRows(rowScope(l.rows, t.id, null))[m],
@@ -151,7 +151,7 @@ function Allocation(props: Props) {
     if (mix === "stage" && (unknownStage(data, f) || (before && unknownStage(data, before))))
       return <p>An excluded round has no mapped stage. Restore all rounds to compare stages.</p>;
     const parts = partition(data, f, mix);
-    if (!parts) return <p>Industry supports one additional dimension. Clear a filter to see this breakdown.</p>;
+    if (!parts) return <p>Use industry with one filter only — stage, geography or size.</p>;
     if (!balanced(parts, l)) return <p role="alert">Breakdown differs from the cube. See Methods.</p>;
     if (!l.cur.total[m]) return <p>No disclosed deals in this selection.</p>;
     if (mix !== "band") parts.sort((a, b) => b.total[m] - a.total[m]);
@@ -212,8 +212,7 @@ export function Overview(props: Props) {
     m = f.measure,
     cur = l.cur.total,
     old = previous?.cur.total;
-  const before = prior(f),
-    months = data.meta.months;
+  const before = prior(f);
   const avg = ratio(cur.cap, cur.n);
   const big = (scope: Ledger | null) => (scope?.eligible ? ratio(scope.eligible.cap, scope.cur.total.cap) : null);
   const portion = big(l);
@@ -234,12 +233,10 @@ export function Overview(props: Props) {
             {before ? (
               <>
                 <Change value={cur[m]} old={old?.[m]} />
-                <span>
-                  vs {monthLabel(months[before.from])} – {monthLabel(months[before.to])}
-                </span>
+                <span>vs {rangeText(data.meta, before)}</span>
               </>
             ) : (
-              "No prior period"
+              "No prior period available"
             )}
           </div>
           <div className="facts">
@@ -271,9 +268,6 @@ export function Overview(props: Props) {
         </div>
         <Funding {...props} />
       </section>
-      <button className="surfaceLink" onClick={() => set({ v: "explore", chart: "concentration" })}>
-        Beneath the Surface <span>Explore concentration, migration and momentum →</span>
-      </button>
       <Allocation {...props} />
       <DealPreview {...props} />
     </>

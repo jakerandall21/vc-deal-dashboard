@@ -29,7 +29,7 @@ export function Review({ l, review }: Props) {
   return (
     <div className="reviewline">
       <span>
-        Software v{taxonomyVersion} · {share(specific.cap, l.recorded.cap)} of recorded capital in specific
+        Software v{taxonomyVersion} · {share(specific.cap, l.recorded.cap)} of $100M+ capital assigned to specific
         segments
       </span>
       <button className="txt" onClick={() => open(true)}>
@@ -38,8 +38,8 @@ export function Review({ l, review }: Props) {
       {opened && (
         <Dialog title="Software classification" close={() => open(false)}>
           <p>
-            Review generic and unclassified companies first. A correction applies to all software rounds with the
-            same company ID across both periods until you reload. Without an ID, only this round changes.
+            Changes apply to software rounds with the same company ID in both periods. Rounds without an ID are
+            edited individually. Reloading clears changes.
           </p>
           <input
             className="reviewSearch"
@@ -67,7 +67,7 @@ export function Review({ l, review }: Props) {
                   {rule.term ? " · " + rule.term : ""} · {ds.length} {ds.length === 1 ? "round" : "rounds"}
                 </p>
                 <details>
-                  <summary>Company evidence</summary>
+                  <summary>Classification details</summary>
                   <p>{d.desc}</p>
                   <p>{[d.verticals, d.spaces, d.keywords].filter(Boolean).join(" · ")}</p>
                 </details>

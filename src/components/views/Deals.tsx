@@ -169,13 +169,16 @@ export function Deals(props: Props) {
           <h1>{segment?.name ?? leaf?.name ?? "Deals"}</h1>
           {ready ? (
             <div className="summary">
-              <b>{fmtN(total.n)} rounds</b> of {fmtCap(meta.dealFloor)} or more
+              <b>
+                {fmtN(total.n)} {total.n === 1 ? "round" : "rounds"}
+              </b>{" "}
+              · {fmtCap(meta.dealFloor)}+
             </div>
           ) : (
             <>
               <RowStatus data={data} l={l} />
               <p>
-                Selected · {fmtCap(l.cur.total.cap)} across {fmtN(l.cur.total.n)} deals
+                Selected · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
               </p>
             </>
           )}
@@ -194,7 +197,7 @@ export function Deals(props: Props) {
                 <i style={{ width: (100 * total.cap) / l.cur.total.cap + "%" }} />
               </div>
             )}
-            <small>Listed rounds · {leaf ? "leaf" : "selected"} capital</small>
+            <small>Share of selected capital</small>
           </div>
         )}
       </div>
@@ -234,8 +237,7 @@ export function Deals(props: Props) {
           </div>
           {needle && (
             <p role="status">
-              {fmtN(matches.length)} matches · {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} in listed
-              rounds
+              {fmtN(matches.length)} matches · {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} listed
             </p>
           )}
           {visible.length ? (

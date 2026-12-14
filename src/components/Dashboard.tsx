@@ -272,7 +272,7 @@ function Shell({
           choices={lenses}
           onChange={(ex) => set({ ex: ex === "all" ? null : ex })}
         />
-        {reviews > 0 && <small>{reviews} manual classifications · this session</small>}
+        {reviews > 0 && <small>Manual classifications · {reviews} this session</small>}
         {(!!chips.length || view !== "overview") && (
           <span>
             {st.lens === "all" ? "Global" : "Adjusted global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
@@ -281,13 +281,14 @@ function Shell({
         {st.lens !== "all" && (
           <div className="lensnote">
             <b>
-              {fmtCap(l.removed.cap)} removed globally · {fmtN(l.removed.n)} rounds
+              Global exclusions · {fmtCap(l.removed.cap)} · {fmtN(l.removed.n)}{" "}
+              {l.removed.n === 1 ? "round" : "rounds"}
             </b>
             <span>
-              {fmtCap(l.rawSelected.cap)} selected before exclusions · {fmtCap(l.removedHere.cap)} removed here
+              Selection · {fmtCap(l.rawSelected.cap)} before exclusions · {fmtCap(l.removedHere.cap)} excluded
             </span>
             <button className="txt" onClick={() => set({ v: "methods" })}>
-              View calculation
+              Reconciliation
             </button>
           </div>
         )}
@@ -347,8 +348,7 @@ function Shell({
             {previous && st.lens !== "all" && (
               <details className="source">
                 <summary>
-                  Comparison period · {monthLabel(meta.months[before!.from])} –{" "}
-                  {monthLabel(meta.months[before!.to])}
+                  Prior period · {monthLabel(meta.months[before!.from])} – {monthLabel(meta.months[before!.to])}
                 </summary>
                 <Audit l={previous} data={data} />
               </details>

@@ -85,7 +85,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
       <div className="profilebar">
         <button onClick={() => set({ deal: null, origin: null, ...(back === "deals" ? {} : { v: back }) })}>
           <Icon name="left" />
-          Back to {back}
+          Back to {back === "explore" ? "Analysis" : back}
         </button>
         <div>
           <button aria-label="Previous company" disabled={!prev} onClick={() => set({ deal: prev?.id }, true)}>

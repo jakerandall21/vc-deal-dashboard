@@ -45,7 +45,7 @@ export function Funding({ data, st, set, l }: Props) {
   return (
     <div ref={ref} className="time">
       <div className="charthead">
-        <h2>{cap ? "Funding trend" : "Deal volume"}</h2>
+        <h2>{cap ? "Capital by period" : "Deals by period"}</h2>
         <div className="tools">
           <Picker
             label="Time grouping"
@@ -154,10 +154,10 @@ export function Funding({ data, st, set, l }: Props) {
       </div>
       <small>
         {series.some((d) => d.p.partial) && "* Partial period. "}
-        {series.some((d) => d.p.preliminary) && "Hatching marks preliminary data."}
+        {series.some((d) => d.p.preliminary) && "Hatched bars · Preliminary data"}
       </small>
       {table && (
-        <Dialog title="Investment activity" close={() => open(false)}>
+        <Dialog title="Capital and deal count" close={() => open(false)}>
           <div className="wrap" role="region" tabIndex={0} aria-label="Funding by period">
             <table>
               <thead>

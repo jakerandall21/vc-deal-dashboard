@@ -142,8 +142,8 @@ export function Methods({
           Atlas checks monthly capital and counts across all four cubes and their shared dimensions. Where size is
           available, Atlas also checks the recorded rounds against the $100M+ band each month. An industry filtered
           by stage or geography has no size breakdown. Its remainder may include missing large rounds, so Atlas
-          labels it unverified. Comparisons use equal, non-overlapping windows. The default is the immediately
-          preceding period.
+          labels it unverified. Comparisons use equal-length, non-overlapping periods. The default is the
+          immediately preceding period.
         </p>
         <ul>
           <li>
@@ -174,7 +174,7 @@ export function Methods({
           ))}
         </dl>
 
-        <h3>Beneath the Surface</h3>
+        <h3>Market analysis</h3>
         <p>
           Exclusions apply worldwide before filters. Each period ranks its own $100M+ rounds by size, then latest
           date, then deal ID. Top 10 and 50 stop at the last available record. Thresholds include the stated
@@ -188,17 +188,18 @@ export function Methods({
           ranking.
         </p>
         <p>
-          Migration compares each category’s share of the selection in both periods. Relative change divides the
-          new share by the old share and subtracts one. Momentum uses the same calculation on counts and dollars. A
-          zero base has no growth rate. Aggregate remainders stay separate from classified companies.
+          Share change is the selected share minus the prior share in percentage points. Relative change is the
+          selected share divided by the prior share, minus one. Growth uses the same formula for capital and deal
+          count. A zero prior value has no growth rate. Aggregate remainders stay separate from classified
+          companies.
         </p>
         <h3>Software segments and themes</h3>
         <p>
           Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate from
           PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and the
-          company description, in order. The first rule that matches wins. Session reviews override the rule for
-          that company in this tab until reload. Generic software and unclassified rounds stay separate. Theme
-          matches can overlap and affect only the deal list. A dash indicates an unavailable value.
+          company description, in order. The first matching rule determines the segment. Session reviews override
+          the rule for that company in this tab until reload. Generic software and unclassified rounds stay
+          separate. Theme matches can overlap and affect only the deal list. A dash indicates an unavailable value.
         </p>
         <details>
           <summary>Matching rules</summary>
@@ -283,7 +284,7 @@ function Scenarios({ data, f }: { data: Data; f: Filters }) {
     <>
       <h3>Exclusion checks</h3>
       <p>
-        Check every round selection against the worldwide total for each window. Tests cover monthly industry,
+        Check every round selection against the worldwide total for each period. Tests cover monthly industry,
         geography, size and available stage breakdowns, software segments, and both concentration rankings.
       </p>
       {!rows ? (

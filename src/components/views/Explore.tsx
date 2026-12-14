@@ -8,7 +8,7 @@ import { software } from "@/lib/classification";
 import { rangeText, filterText } from "./util";
 import styles from "./Explore.module.css";
 
-const charts = { concentration: "Concentration", migration: "Migration", momentum: "Momentum" };
+const charts = { concentration: "Concentration", migration: "Share change", momentum: "Growth" };
 const pct = (v: number | null, unit = "%") =>
   v === null ? "—" : (v > 0 ? "+" : "") + (100 * v).toFixed(1) + unit;
 function Windows({ st, set, data }: Props) {
@@ -58,7 +58,7 @@ function Windows({ st, set, data }: Props) {
             min={lag + len - 1}
             max={ms.length - 1}
             value={end}
-            aria-label="Move both windows"
+            aria-label="Shift both periods"
             aria-valuetext={monthLabel(ms[end])}
             onChange={(e) => {
               const v = +e.target.value;
@@ -83,19 +83,10 @@ function Windows({ st, set, data }: Props) {
 function unavailable(p: Props) {
   const { l, data, previous } = p;
   if (!data.deals || l.below) return <RowStatus data={data} l={l} />;
-  if (!l.eligible)
-    return (
-      <p>
-        Ranking needs a size breakdown. Keep the industry and clear stage or geography to verify $100M+ coverage.
-      </p>
-    );
+  if (!l.eligible) return <p>Rankings require $100M+ coverage. Clear stage or geography to view rankings.</p>;
   if (l.stageGap.n || previous?.stageGap.n)
-    return (
-      <p>
-        An unmapped stage leaves a gap in these rankings. Clear the stage filter to include all recorded deals.
-      </p>
-    );
-  if (!l.rows.length) return <p>No $100M+ rounds remain here. Smaller rounds are available in aggregate only.</p>;
+    return <p>Missing stage data. Clear the stage filter to view rankings.</p>;
+  if (!l.rows.length) return <p>No $100M+ rounds in this selection. Smaller deals are aggregate only.</p>;
   return null;
 }
 function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) {
@@ -116,17 +107,16 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
   const marks = [1, 5, 10, 50, 100].filter((k) => k <= points.length);
   const ticks = [0, ...[1, 10, 100, 1000].filter((k) => k < max && x(k) < 88), max];
   const cut = a.cumulative;
+  const rankLabel = a.rank === 1 ? (companies ? "Top company" : "Top round") : "Top " + fmtN(a.rank) + " " + unit;
+  const below = minus(l.cur.total, l.recorded);
   const rows = [...new Set([...marks, points.length, a.rank])].sort((a, b) => a - b);
   return (
     <>
       <div className={styles.hero}>
         <div>
-          <h2>{companies ? "Company concentration" : "Round concentration"}</h2>
+          <h2>{rankLabel}</h2>
           <div className={styles.big}>{share(cut.cap, total)}</div>
-          <p>
-            of selected capital went to the{" "}
-            {a.rank === 1 ? "largest " + (companies ? "company" : "round") : "top " + fmtN(a.rank) + " " + unit}.
-          </p>
+          <p>Share of selected capital</p>
           <div className={styles.pair}>
             <b>{fmtCap(cut.cap)}</b>
             <span>of {fmtCap(total)}</span>
@@ -134,7 +124,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
           {previous && b && (
             <div className={styles.pair}>
               <Change value={cut.cap / total} old={b.cumulative.cap / previous.cur.total.cap} points />
-              <span>vs comparison</span>
+              <span>vs {rangeText(data.meta, prior(st.f)!)}</span>
             </div>
           )}
           <div className={styles.ranks}>
@@ -147,7 +137,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
               onClick={() => select(points.length)}
               aria-pressed={a.rank === points.length && !marks.includes(points.length)}
             >
-              All known
+              All ranked
             </button>
           </div>
         </div>
@@ -169,9 +159,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
             ))}
             <svg
               role="img"
-              aria-label={
-                "Largest " + a.rank + " " + unit + " account for " + share(cut.cap, total) + " of selected capital"
-              }
+              aria-label={rankLabel + " · " + share(cut.cap, total) + " of selected capital"}
               viewBox="0 0 100 100"
               preserveAspectRatio="none"
             >
@@ -248,7 +236,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
             />
           </div>
           <div className={styles.key}>
-            Rank · log scale {old.length > 0 && <span>Dashed line · comparison</span>}
+            Rank · log scale {old.length > 0 && <span>Dashed line · prior period</span>}
           </div>
         </div>
       </div>
@@ -260,16 +248,21 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
           {fmtCap(a.cap)} · {a.n} {a.n === 1 ? "round" : "rounds"}
         </span>
         <button className="txt" onClick={() => set({ v: "deals", deal: a.id, theme: null, origin: "explore" })}>
-          Company <Icon name="arrow" />
+          View company <Icon name="arrow" />
         </button>
       </div>
       <p>
-        Coverage ends at {fmtN(points.length)} {unit} · {share(l.recorded.cap, total)} of all selected capital.{" "}
-        {companies ? "Company totals include recorded rounds only. " : ""}
-        {fmtCap(minus(l.cur.total, l.recorded).cap)} · {fmtN(l.cur.total.n - l.recorded.n)} deals below $100M.
+        $100M+ rounds · {fmtN(points.length)} {points.length === 1 ? (companies ? "company" : "round") : unit}{" "}
+        ranked · {share(l.recorded.cap, total)} of selected capital
+        {below.n > 0 && (
+          <>
+            <br />
+            Under $100M · {fmtCap(below.cap)} · {fmtN(below.n)} {below.n === 1 ? "deal" : "deals"} · Aggregate only
+          </>
+        )}
       </p>
       <details className="source">
-        <summary>Rank data and calculations</summary>
+        <summary>Rank data</summary>
         <button
           className="txt"
           onClick={() =>
@@ -345,7 +338,7 @@ function Migration({ p, items, open }: ChartProps) {
     { measure: m } = st.f;
   const before = previous!.cur.total[m],
     after = l.cur.total[m];
-  if (!before || !after) return <p>Market share needs a nonzero total in each period.</p>;
+  if (!before || !after) return <p>Share unavailable for periods with a zero total.</p>;
   const list = items
     .map((d) => {
       const a = d.was[m] / before,
@@ -353,24 +346,14 @@ function Migration({ p, items, open }: ChartProps) {
       return { ...d, a, b, change: st.relative ? (a ? b / a - 1 : null) : b - a };
     })
     .sort((a, b) => (b.change ?? -Infinity) - (a.change ?? -Infinity));
-  const leader = list.find((d) => d.change !== null && !d.residual);
   const max = Math.max(...list.flatMap((d) => [d.a, d.b]));
   const unit = st.relative ? "%" : " pp";
   return (
     <>
       <div className={styles.intro}>
         <div>
-          <h2>
-            {leader && leader.change! > 0 ? leader.name + " gained the most share" : "Share of the selection"}
-          </h2>
-          <p>
-            {leader && leader.change! > 0 && (
-              <>
-                <b>{pct(leader.change, unit)}</b> ·{" "}
-              </>
-            )}
-            Open circles mark the comparison. Filled circles mark the current period.
-          </p>
+          <h2>{m === "cap" ? "Share of capital" : "Share of deals"}</h2>
+          <p>○ Prior period &nbsp; ● Selected period</p>
         </div>
         <div className={styles.options}>
           <Picker
@@ -390,9 +373,9 @@ function Migration({ p, items, open }: ChartProps) {
       <div className={styles.moves}>
         <div className={styles.move}>
           <span>Category</span>
-          <span>Share · 0 to {share(max, 1)}</span>
+          <span>Share · 0% to {share(max, 1)}</span>
           <span>Prior</span>
-          <span>Now</span>
+          <span>Selected</span>
           <span>Change</span>
         </div>
         {list.map((d) => (
@@ -418,16 +401,17 @@ function Migration({ p, items, open }: ChartProps) {
         ))}
       </div>
       <p>
-        {fmtMeasure(before, m)} → {fmtMeasure(after, m)} {m === "n" ? "deals" : "invested"} · Shares use unrounded
-        totals. A dash means the prior share was zero.
+        {m === "n" ? "Total deals" : "Total capital"} · {fmtMeasure(before, m)} prior · {fmtMeasure(after, m)}{" "}
+        selected
+        {st.relative && " · A dash indicates zero prior share."}
       </p>
     </>
   );
 }
 function direction(d: Movement) {
-  if (d.x === null || d.y === null) return "No comparable base";
-  if (!d.x || !d.y) return "On the axis";
-  return d.y > 0 ? (d.x > 0 ? "Accelerating" : "Concentrating") : d.x > 0 ? "Broadening" : "Contracting";
+  if (d.x === null || d.y === null) return "No prior data";
+  const trend = (value: number) => (value > 0 ? "up" : value < 0 ? "down" : "flat");
+  return "Capital " + trend(d.y) + " · Deals " + trend(d.x);
 }
 // Keep data centers fixed. Only move the numbered hit targets, leaving
 // leader lines when nearby categories would otherwise cover each other.
@@ -475,13 +459,13 @@ function BubblePlot({
   });
   return (
     <div className={styles.plot} ref={ref}>
-      {["Concentrating", "Accelerating", "Contracting", "Broadening"].map((v, i) => (
+      {["Capital ↑ · Deals ↓", "Capital ↑ · Deals ↑", "Capital ↓ · Deals ↓", "Capital ↓ · Deals ↑"].map((v, i) => (
         <small key={v} style={{ [i > 1 ? "bottom" : "top"]: "2%", [i % 2 ? "right" : "left"]: "3%" }}>
           {v}
         </small>
       ))}
       <span className={styles.axisY}>Capital growth ↑</span>
-      <span className={styles.axisX}>Deal growth →</span>
+      <span className={styles.axisX}>Deal count growth →</span>
       <small style={{ top: "8%", left: "50%" }}>{pct(my)}</small>
       <small style={{ bottom: "8%", left: "50%" }}>{pct(-my)}</small>
       <small style={{ top: "50%", left: "1%" }}>{pct(-mx)}</small>
@@ -527,7 +511,7 @@ function Momentum({ items, p, open }: ChartProps) {
     .filter((d) => d.x !== null && d.y !== null && !d.residual)
     .sort((a, b) => b.now.cap - a.now.cap);
   const current = list.find((d) => d.id === id) ?? list[0];
-  if (!current) return <p>No categories with a nonzero comparison base. Try a longer period.</p>;
+  if (!current) return <p>No comparable categories. Select a longer period.</p>;
   const max = (key: "x" | "y") => Math.max(0.1, ...list.map((d) => Math.abs(d[key]!)));
   const mx = max("x"),
     my = max("y");
@@ -536,8 +520,8 @@ function Momentum({ items, p, open }: ChartProps) {
     <>
       <div className={styles.intro}>
         <div>
-          <h2>Capital growth vs deal growth</h2>
-          <p>Shaded area shows current capital. Select a category to inspect it.</p>
+          <h2>Capital and deal count growth</h2>
+          <p>Circle area represents capital in the selected period.</p>
         </div>
       </div>
       <div className={styles.scatter}>
@@ -546,35 +530,37 @@ function Momentum({ items, p, open }: ChartProps) {
         </div>
         <div className={styles.aside}>
           <Picker
-            label="Inspect category"
+            label="Category"
             value={current.id}
             choices={Object.fromEntries(list.map((d, i) => [d.id, i + 1 + " · " + d.name]))}
             onChange={pick}
           />
           <div aria-live="polite">
-            <h2>{direction(current)}</h2>
+            <h2>Period change</h2>
             <div className={styles.pair}>
               <span>Capital growth</span>
               <b>{pct(current.y)}</b>
             </div>
             <div className={styles.pair}>
-              <span>Deal growth</span>
+              <span>Deal count growth</span>
               <b>{pct(current.x)}</b>
             </div>
             <p>
-              {fmtCap(current.was.cap)} · {fmtN(current.was.n)} deals
-              <br />→ {fmtCap(current.now.cap)} · {fmtN(current.now.n)} deals
+              Prior · {fmtCap(current.was.cap)} · {fmtN(current.was.n)} deals
+              <br />
+              Selected · {fmtCap(current.now.cap)} · {fmtN(current.now.n)} deals
             </p>
             <button className="txt" onClick={() => open(current)}>
-              Explore category <Icon name="arrow" />
+              {p.st.f.leaf ? "View deals" : "View breakdown"} <Icon name="arrow" />
             </button>
           </div>
         </div>
       </div>
       <p>
-        {list.length} of {items.length} categories plotted. New categories and aggregate remainders appear in the
-        data table. Lines connect displaced labels to their data points.
-        {p.st.f.leaf ? " Segments use recorded rounds only." : ""}
+        {list.length} of {items.length} categories shown
+        {items.length > list.length &&
+          " · Categories without a prior base and aggregate totals appear in the table only."}
+        {p.st.f.leaf && " · $100M+ rounds only"}
       </p>
     </>
   );
@@ -585,7 +571,7 @@ function Compare(p: Props) {
   if (!previous)
     return (
       <p>
-        Select a shorter or later period to compare two complete windows.{" "}
+        No equal-length prior period. Select a shorter or later period.{" "}
         <button className="txt" onClick={() => set({ from: null, to: null })}>
           Trailing 12 months
         </button>
@@ -597,7 +583,7 @@ function Compare(p: Props) {
     return (
       <p>Industry can be combined with one of stage, geography or size. Clear a filter to compare categories.</p>
     );
-  if (!items.length) return <p>No activity in either window.</p>;
+  if (!items.length) return <p>No deals in either period.</p>;
   const delta = sum(items.map((d) => d.delta));
   if (!equal(delta, minus(l.cur.total, previous.cur.total)))
     return <p role="alert">The change does not reconcile. See Methods.</p>;
@@ -612,7 +598,7 @@ function Compare(p: Props) {
       {st.chart === "migration" ? <Migration {...props} /> : <Momentum {...props} />}
       <details className="source" open={st.chart === "momentum"}>
         <summary>
-          Period data · {fmtCap(l.cur.total.cap)} across {fmtN(l.cur.total.n)} deals
+          Period totals · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
         </summary>
         <div className="wrap" role="region" tabIndex={0} aria-label="Period comparison">
           <table>
@@ -621,12 +607,12 @@ function Compare(p: Props) {
                 {[
                   "Category",
                   "Prior ($M)",
-                  "Now ($M)",
+                  "Selected ($M)",
                   "Growth",
                   "Prior deals",
-                  "Now deals",
+                  "Selected deals",
                   "Growth",
-                  "Pattern",
+                  "Direction",
                 ].map((v, i) => (
                   <th key={i}>{v}</th>
                 ))}
@@ -672,7 +658,7 @@ function Compare(p: Props) {
 export function Explore(p: Props) {
   const { st, set, data, l, previous, blocked } = p;
   function render() {
-    if (blocked) return <p role="alert">Resolve the reconciliation warnings before exploring.</p>;
+    if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (st.chart !== "concentration") return <Compare {...p} />;
     const message = unavailable(p);
     if (message) return message;
@@ -684,7 +670,7 @@ export function Explore(p: Props) {
     <div className={styles.page}>
       <div className={styles.heading}>
         <div>
-          <h1>Beneath the Surface</h1>
+          <h1>Market analysis</h1>
           <p>{filterText(data.meta, st.f)}</p>
         </div>
         <div className={"tabs " + styles.tabs}>

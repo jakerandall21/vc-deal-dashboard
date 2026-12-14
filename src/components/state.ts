@@ -9,7 +9,7 @@ export const pages = {
   overview: "Overview",
   industries: "Industries",
   deals: "Deals",
-  explore: "Explore",
+  explore: "Analysis",
   methods: "Methods",
 };
 export type View = keyof typeof pages;

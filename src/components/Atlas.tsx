@@ -120,7 +120,7 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
     ["Outside selection", minus(l.global, l.cur.total)],
     ["Selected · " + l.cur.cube, l.cur.total],
   ];
-  if (l.eligible && l.low) lines.push(["At or above floor", l.eligible], ["Deals under $100M", l.low]);
+  if (l.eligible && l.low) lines.push(["Deals of $100M+", l.eligible], ["Deals under $100M", l.low]);
   if (data.deals) lines.push(["Available records", l.recorded]);
   if (l.stageGap.n) lines.push(["Stage difference · aggregate only", l.stageGap]);
   return (

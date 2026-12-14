@@ -119,7 +119,7 @@ export function Industries(props: Props) {
         <div className="explain">
           <span>
             Share of {m === "cap" ? "capital" : "deals"}
-            {before ? " · Change from " + rangeText(meta, before) : ""}. Each trend uses its own scale.
+            {before ? " · Change vs " + rangeText(meta, before) : " · No prior period"} · Trends scaled separately
           </span>
           <button className="txt" onClick={() => open("trend")}>
             View trend data
@@ -191,8 +191,12 @@ export function Industries(props: Props) {
         </div>
       </div>
       <div className="summary">
-        <b>{fmtCap(z.cap)}</b> across <b>{fmtN(z.n)} deals</b>
-        {branch && " · " + share(z[m], l.global[m]) + " of global " + (m === "cap" ? "capital" : "deals")}
+        <b>{fmtCap(z.cap)}</b> · <b>{fmtN(z.n)} deals</b>
+        {branch &&
+          " · " +
+            share(z[m], l.global[m]) +
+            (st.lens === "all" ? " of global " : " of adjusted global ") +
+            (m === "cap" ? "capital" : "deals")}
       </div>
       {body()}
       {branch && <DealPreview {...props} />}

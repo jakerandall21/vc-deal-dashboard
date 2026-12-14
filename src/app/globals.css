@@ -2318,7 +2318,6 @@ header .tools dialog {
   margin-left: 0;
 }
 .lensnote,
-.surfaceLink,
 .reviewline {
   display: flex;
   align-items: center;
@@ -2340,20 +2339,6 @@ header .tools dialog {
 }
 .lensnote span {
   margin: 0;
-}
-.surfaceLink {
-  font-size: 16px;
-  font-weight: 550;
-  letter-spacing: -0.03em;
-  padding: 19px 0;
-  justify-content: space-between;
-  text-align: left;
-  color: var(--evergreen);
-}
-.surfaceLink span {
-  font-size: 14px;
-  font-weight: 450;
-  color: var(--muted);
 }
 .reviewline {
   font-size: 14px;
