@@ -1,0 +1,131 @@
+/*
+ * Shared structure and skin for the SVG chart primitives (columns, slope). Every visual value
+ * comes from src/styles/tokens.css. Component-local properties below are derived from tokens
+ * only, and exist so the design pass can retune them in one place.
+ */
+.root {
+  --viz-rule-weight: 1px;
+  --viz-line-weight: 2px;
+  --viz-line-focus-weight: 3px;
+  --viz-ring-weight: 2px;
+  --viz-texture-weight: 2px;
+  --viz-leader: var(--ink-3);
+  --viz-hover-band: var(--surface-sunken);
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-12);
+  color: var(--ink-1);
+}
+
+.focusable {
+  display: block;
+  border-radius: var(--radius-2);
+  outline: none;
+}
+.focusable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: var(--space-1);
+}
+
+.svg {
+  display: block;
+  overflow: visible;
+  font-family: var(--font-sans);
+}
+
+.placeholder {
+  display: block;
+}
+
+/* Axes and grid */
+.grid { stroke: var(--grid); stroke-width: var(--viz-rule-weight); shape-rendering: crispEdges; }
+.baseline { stroke: var(--axis); stroke-width: var(--viz-rule-weight); shape-rendering: crispEdges; }
+.tick { fill: var(--ink-3); font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.unit { fill: var(--ink-3); font-size: var(--fs-12); }
+.xLabel { fill: var(--ink-3); font-size: var(--fs-12); }
+.valueLabel { fill: var(--ink-1); font-size: var(--fs-13); font-weight: 600; font-variant-numeric: tabular-nums; }
+.seriesLabel { fill: var(--ink-2); font-size: var(--fs-12); }
+.annotation { fill: var(--ink-2); font-size: var(--fs-12); }
+.leader { stroke: var(--viz-leader); stroke-width: var(--viz-rule-weight); fill: none; }
+
+/* Marks */
+.mark { fill: var(--accent); }
+.markContext { fill: var(--context); }
+.s1 { fill: var(--cat-1); }
+.s2 { fill: var(--cat-2); }
+.s3 { fill: var(--cat-3); }
+.s4 { fill: var(--cat-4); }
+.o1 { fill: var(--seq-4); }
+.o2 { fill: var(--seq-5); }
+.o3 { fill: var(--seq-6); }
+.o4 { fill: var(--seq-7); }
+
+/* Preliminary texture: surface-coloured stripes knocked out of whatever fill sits below. */
+.knockout { stroke: var(--surface); stroke-width: var(--viz-texture-weight); }
+.knockoutFill { pointer-events: none; }
+
+.hoverBand { fill: var(--viz-hover-band); }
+
+.hit { fill: transparent; }
+.drillable { cursor: pointer; }
+
+/* Focus ring on the keyboard-active mark: a surface halo inside a focus-colour ring, so the
+   ring reads at 3:1 against both the mark and the surface. */
+.ringHalo { fill: none; stroke: var(--surface); stroke-width: var(--viz-ring-weight); pointer-events: none; }
+.ring { fill: none; stroke: var(--focus); stroke-width: var(--viz-ring-weight); pointer-events: none; }
+
+/* Slope chart */
+.line { fill: none; stroke: var(--accent); stroke-width: var(--viz-line-weight); stroke-linecap: round; }
+.lineContext { stroke: var(--context); }
+.lineFocus { stroke-width: var(--viz-line-focus-weight); }
+.dot { fill: var(--accent); stroke: var(--surface); stroke-width: var(--viz-ring-weight); }
+.dotContext { fill: var(--context); }
+.lineHit { fill: none; stroke: transparent; stroke-width: 16; stroke-linecap: round; }
+.ringLine { fill: none; stroke: var(--focus); stroke-width: calc(var(--viz-line-weight) + 4 * var(--viz-ring-weight)); stroke-linecap: round; pointer-events: none; }
+.ringLineHalo { fill: none; stroke: var(--surface); stroke-width: calc(var(--viz-line-weight) + 2 * var(--viz-ring-weight)); stroke-linecap: round; pointer-events: none; }
+.periodLabel { fill: var(--ink-2); font-size: var(--fs-12); font-weight: 600; }
+.endLabelStrong { fill: var(--ink-1); font-weight: 600; }
+
+.chartNote {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-12);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+
+.legendRow {
+  margin-block-start: var(--space-2);
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mark, .markContext, .s1, .s2, .s3, .s4, .hoverBand, .line {
+    transition: fill 120ms ease-out, stroke 120ms ease-out, opacity 120ms ease-out;
+  }
+}
+
+@media (forced-colors: active) {
+  .mark, .s1, .s2, .s3, .s4, .o1, .o2, .o3, .o4, .dot { fill: CanvasText; }
+  .markContext, .dotContext { fill: GrayText; }
+  .knockout, .ringHalo { stroke: Canvas; }
+  .ring, .ringLine { stroke: Highlight; }
+  .line { stroke: CanvasText; }
+  .lineContext { stroke: GrayText; }
+  .tick, .unit, .xLabel, .valueLabel, .seriesLabel, .annotation, .periodLabel { fill: CanvasText; }
+  .grid, .baseline, .leader { stroke: GrayText; }
+  .hoverBand { fill: Canvas; }
+  .focusable:focus-visible { outline-color: Highlight; }
+}

@@ -1,0 +1,111 @@
+.page {
+  min-block-size: 100vh;
+  background: var(--surface);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-size: var(--fs-15);
+  line-height: var(--lh-body);
+  padding: var(--space-6) var(--space-4) var(--space-12);
+}
+
+.skip {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  inset-block-start: -10rem;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
+  color: var(--accent);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-2);
+}
+.skip:focus { inset-block-start: var(--space-2); }
+
+.header,
+.main {
+  max-inline-size: var(--page-max);
+  margin-inline: auto;
+}
+
+.header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-block-end: var(--space-8);
+}
+
+.h1 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--fs-28);
+  line-height: var(--lh-tight);
+}
+
+.lede {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.controls,
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.btn {
+  min-block-size: var(--target-min);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.btn[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink-on-accent);
+}
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.log {
+  margin: 0;
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+}
+
+.section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.h2 {
+  margin: 0;
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--rule);
+  font-size: var(--fs-13);
+  font-weight: 600;
+  color: var(--ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.inlineList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-6);
+}

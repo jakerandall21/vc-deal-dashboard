@@ -1,0 +1,19 @@
+.spark {
+  --viz-spark-weight: 1.5px;
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+}
+.line {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: var(--viz-spark-weight);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.dot { fill: var(--accent); }
+
+@media (forced-colors: active) {
+  .line { stroke: CanvasText; }
+  .dot { fill: CanvasText; }
+}
