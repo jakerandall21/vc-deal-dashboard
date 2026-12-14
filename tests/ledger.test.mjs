@@ -8,6 +8,7 @@ import {
   balanced,
   partition,
   auditCubes,
+  auditCoverage,
   prior,
 } from "../work/atlas-test/ledger.js";
 import { query } from "../work/atlas-test/query.js";
@@ -196,4 +197,18 @@ test("each period preserves its independent floor total with fractional deal siz
   );
   data.deals[0].size -= 0.000001;
   assert.equal(ledger(data, scope).issues.length, 1);
+});
+
+test("snapshot audit catches offsetting transfers and unmapped stages outside an active filter", () => {
+  const data = fixture();
+  assert.deepEqual(auditCoverage(data), []);
+  data.deals[2].leaf = 1;
+  assert.equal(auditCoverage(data).length, 2);
+  assert.deepEqual(ledger(data, f).issues, []);
+  data.deals[2].leaf = 0;
+  data.deals[0].stage = null;
+  assert.equal(auditCoverage(data).length, 2);
+  assert.ok(auditCoverage(data).some((s) => s.includes("No mapped stage")));
+  data.meta.leaves[0].branch = "unknown";
+  assert.throws(() => auditCubes(data), /industry tree/);
 });

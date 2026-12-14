@@ -20,7 +20,15 @@ const CUBE_NAME: Record<string, string> = {
   tgs: "Stage by geography by band",
 };
 
-export function Methods({ data }: { data: Data }) {
+export function Methods({
+  data,
+  cubeIssues,
+  coverageIssues,
+}: {
+  data: Data;
+  cubeIssues: number;
+  coverageIssues: number;
+}) {
   const { meta, deals } = data;
   const [q, setQ] = useState("");
   const leafName = useMemo(() => new Map(meta.leaves.map((l) => [l.id, l.name])), [meta.leaves]);
@@ -44,7 +52,7 @@ export function Methods({ data }: { data: Data }) {
         <h3>Run</h3>
         <dl className={s.kv}>
           <dt>Source</dt>
-          <dd>PitchBook</dd>
+          <dd>{meta.runId === "SYNTHETIC" ? "Synthetic demo" : "PitchBook"}</dd>
           <dt>Run</dt>
           <dd>{meta.runId}</dd>
           <dt>Pulled on</dt>
@@ -65,9 +73,28 @@ export function Methods({ data }: { data: Data }) {
         <h3>Universe</h3>
         <p>{meta.universe}</p>
 
-        <h3>Checks</h3>
+        <h3>Snapshot checks</h3>
+        <dl className={s.kv}>
+          <dt>Monthly cube totals</dt>
+          <dd>
+            {cubeIssues
+              ? fmtN(cubeIssues) + " discrepancies"
+              : "Capital and deal counts agree across all four cubes."}
+          </dd>
+          <dt>$100M+ coverage</dt>
+          <dd>
+            {!deals
+              ? "Awaiting valid records"
+              : coverageIssues
+                ? fmtN(coverageIssues) + " discrepancies"
+                : "Records agree by month and leaf, and by month, stage and geography."}
+          </dd>
+        </dl>
+        <h3>Source checks</h3>
         <p>
-          {nPass} of {meta.checks.length} checks pass. A flag is reported, never corrected by editing data.
+          {meta.checks.length
+            ? nPass + " of " + meta.checks.length + " checks pass."
+            : "No source checks supplied."}
         </p>
         <ul className={s.checks}>
           {meta.checks.map((c) => (

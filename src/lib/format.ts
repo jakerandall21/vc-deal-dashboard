@@ -33,3 +33,14 @@ export function fmtDelta(x: number): string {
 export function fmtMeasure(v: number, measure: "cap" | "n"): string {
   return measure === "cap" ? fmtCap(v) : fmtN(v);
 }
+
+const date = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+export function fmtDate(iso: string) {
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? date.format(parsed) : iso;
+}

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { software } from "@/lib/classification";
 import { fmtCap, fmtN } from "@/lib/format";
 import { balanced, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
 import { Icon, Change, Dialog, RowStatus, share, colors, Audit, type Props } from "../Atlas";
@@ -81,7 +82,9 @@ export function Industries(props: Props) {
         </div>
         <div className={"ranks " + (m === "n" ? "count" : "cap")}>
           <div className="irank captions">
-            <span>{leaf ? "Segment" : branch ? "Sub-industry" : "Industry"}</span>
+            <span>
+              {leaf ? (software(meta, leaf.id) ? "Segment" : "Coverage") : branch ? "Sub-industry" : "Industry"}
+            </span>
             <span className="tr">
               {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} trend
             </span>

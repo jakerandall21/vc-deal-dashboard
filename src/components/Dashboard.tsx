@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { auditCubes, ledger, prior, validateRows, type Data } from "@/lib/ledger";
+import { auditCoverage, auditCubes, ledger, prior, validateRows, type Data } from "@/lib/ledger";
 import type { Meta, Deal, Cubes } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
 import { themes, segments } from "@/lib/classification";
@@ -13,7 +13,7 @@ import { Deals } from "./views/Deals";
 import { Methods } from "./views/Methods";
 import { Audit, Icon, download, type Props } from "./Atlas";
 import { filterText } from "./views/util";
-import { fmtCap, fmtN } from "@/lib/format";
+import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 
 async function load<T>(name: string): Promise<T> {
   const r = await fetch(`/api/data/${name}`, { cache: "no-cache" });
@@ -60,7 +60,7 @@ export function Dashboard() {
         Could not load market data. <button onClick={() => location.reload()}>Retry</button>
       </main>
     );
-  if (!data || !st) return <main role="status">Loading PitchBook data…</main>;
+  if (!data || !st) return <main role="status">Loading market data…</main>;
   if (st.errors.length)
     return (
       <main>
@@ -95,9 +95,12 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
     st.theme ? themes.find((t) => t.id === st.theme)?.name + " · list only" : null,
     segments.find((t) => t.id === st.segment)?.name,
   ].filter(Boolean);
+  const coverage = useMemo(() => auditCoverage(data), [data]);
+  const demo = meta.runId === "SYNTHETIC";
   const warnings = [
     ...run,
     ...l.issues,
+    ...coverage,
     ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
   const prelim = meta.months[f.to] >= meta.preliminaryFrom;
@@ -143,29 +146,46 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
           <FilterBar meta={meta} st={st} set={set} />
         </div>
       </header>
-      {(!!chips.length || prelim) && (
-        <div className="scope">
-          {!!chips.length && (
-            <>
-              <b>{chips.join(" · ")}</b>
-              <button className="txt" onClick={() => set(clear)}>
-                Clear ×
-              </button>
-            </>
-          )}
-          {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
+      <div className="scope">
+        <button
+          className={"provenance" + (demo ? " demo" : "")}
+          onClick={() => set({ v: "methods" })}
+          title="Source and reconciliation"
+        >
+          {demo ? "Synthetic demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
+        </button>
+        {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
+        {(!!chips.length || view !== "overview") && (
           <span>
             Global · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
           </span>
-        </div>
-      )}
+        )}
+        {!!chips.length && (
+          <div className="active-cut">
+            <b>{chips.join(" · ")}</b>
+            <button className="txt" onClick={() => set(clear)}>
+              Clear ×
+            </button>
+          </div>
+        )}
+      </div>
       <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
         {warnings.length > 0 && (
           <details className="warning">
             <summary>Reconciliation warning · {warnings[0]}</summary>
-            {warnings.slice(1).map((t, i) => (
+            {warnings.slice(1, 21).map((t, i) => (
               <p key={i}>{t}</p>
             ))}
+            {warnings.length > 21 && (
+              <button
+                className="txt"
+                onClick={() =>
+                  download([["Run", "Discrepancy"], ...warnings.map((w) => [meta.runId, w])], "vc-reconciliation")
+                }
+              >
+                Export all {fmtN(warnings.length)} warnings
+              </button>
+            )}
             <Audit l={l} data={data} />
           </details>
         )}
@@ -179,11 +199,14 @@ function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; 
               {filterText(meta, f)} · {meta.runId}
             </p>
             <Audit l={l} data={data} />
-            <Methods data={data} />
+            <Methods data={data} cubeIssues={run.length} coverageIssues={coverage.length} />
           </>
         )}
         <footer>
-          <span>PitchBook Data, Inc. · USD · Through {monthLabel(meta.dataEnd)} · Internal use only</span>
+          <span>
+            {demo ? "Synthetic demo" : "PitchBook Data, Inc."} · USD · Through {monthLabel(meta.dataEnd)} ·
+            Internal use only
+          </span>
           <button className="txt" onClick={exportTotals}>
             <Icon name="export" /> Export market totals
           </button>

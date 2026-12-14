@@ -1,5 +1,5 @@
 import { Fragment, type ReactNode } from "react";
-import { fmtCap } from "@/lib/format";
+import { fmtCap, fmtDate } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { classify, segments, software, tags } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
@@ -100,10 +100,10 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         <section className="roundhero" aria-live="polite">
           <div className="roundname">
             <h2>{r.series || r.type}</h2>
-            <span>{r.date}</span>
+            <span>{fmtDate(r.date)}</span>
           </div>
           <div className="amount">{fmtCap(r.size)}</div>
-          {r.est && <p>PitchBook estimate</p>}
+          {r.est && <p className="estimate">Estimated round size</p>}
           {!inScope.some((d) => d.id === r.id) && <div className="outside">Outside the selected scope</div>}
           {pairs({
             Stage: r.stage === null ? r.type : meta.stages[r.stage].name,
@@ -118,7 +118,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
-            All {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])}
+            Recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])}
           </p>
           <div className="events">
             {history.map((d) => (

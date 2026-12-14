@@ -175,12 +175,46 @@ nav [aria-current]:after {
   text-decoration: none;
 }
 .scope {
-  padding: 14px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
   flex-wrap: wrap;
 }
+.provenance {
+  color: var(--evergreen);
+  font-size: 13px;
+  font-weight: 550;
+}
+.provenance::before {
+  content: "";
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: var(--evergreen);
+}
+.provenance.demo {
+  color: #933522;
+}
+.provenance.demo::before {
+  background: var(--coral);
+}
+.scope > small:last-child {
+  margin-left: auto;
+}
+.scope .active-cut {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-basis: 100%;
+}
+.scope .active-cut button {
+  flex-shrink: 0;
+}
+.scope:has(.active-cut) {
+  row-gap: 0;
+}
 .scope span {
+  font-size: 13px;
   color: var(--muted);
   margin-left: auto;
 }
@@ -1252,6 +1286,8 @@ main.view-deals {
   left: 0;
 }
 .irank span.tr {
+  height: auto;
+  min-height: 0;
   text-align: center;
   display: flex;
   justify-content: center;
@@ -1260,7 +1296,7 @@ main.view-deals {
   font-weight: 600;
 }
 .spark {
-  width: 135px;
+  width: min(135px, 100%);
   height: 34px;
 }
 .irank > svg,
@@ -1523,6 +1559,14 @@ main.view-profile {
   letter-spacing: -0.075em;
   margin: 10px 0 25px;
 }
+.roundhero .estimate {
+  font-size: 13px;
+  margin: -15px 0 20px;
+}
+.roundname {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
 .outside {
   font-size: 14px;
   color: var(--bad);
@@ -1744,7 +1788,8 @@ dd {
     grid-template-columns: minmax(0, 1fr) 76px 56px 66px 14px;
     min-height: 56px;
   }
-  .irank span:nth-child(4) {
+  .ranks.cap .irank span:nth-child(4),
+  .ranks.count .irank span:nth-child(3) {
     display: none;
   }
   .irank span:first-child {
@@ -2042,12 +2087,7 @@ dd {
   .irank span:first-child {
     font-size: 13px;
   }
-  .ranks.count .irank span:nth-child(3) {
-    display: none;
-  }
-  .ranks.count .irank span:nth-child(4) {
-    display: block;
-  }
+
   .dtools label {
     flex-shrink: 1;
   }
@@ -2161,11 +2201,29 @@ header .tools dialog {
   .fact .amount {
     font-size: clamp(39px, 13vw, 62px);
   }
+  .scope {
+    font-size: 13px;
+    gap: 2px 10px;
+  }
+  .scope > small,
+  .scope > span,
+  .provenance {
+    font-size: 12px;
+  }
+  .scope > small:last-child {
+    margin-left: 0;
+  }
+  .provenance {
+    min-height: 26px;
+  }
+  .roundhero .estimate {
+    margin: 0 0 14px;
+  }
   .history .events button {
     font-size: 12px;
   }
   .dtools input {
-    font-size: 13px;
+    font-size: 14px;
   }
   .view-profile .amount {
     font-size: 46px;
@@ -2192,6 +2250,49 @@ header .tools dialog {
   }
   .dealrow {
     padding-block: 8px;
+  }
+}
+@media (max-width: 470px) {
+  .dtools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 10px 0;
+  }
+  .dtools > div {
+    justify-content: space-between;
+  }
+  .dtools input {
+    width: 100%;
+  }
+  .dtools .f {
+    font-size: 13px;
+  }
+  .map {
+    border-radius: 12px;
+    margin: -2px;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tile,
+  .dealrow,
+  .irank,
+  .events button,
+  .tabs button,
+  .filters {
+    transition:
+      background-color 140ms ease,
+      filter 140ms ease,
+      color 140ms ease;
+  }
+  .irank > svg,
+  .dealrow > svg {
+    transition: transform 140ms ease;
+  }
+  .irank:hover > svg,
+  .dealrow:hover > svg {
+    transform: translateX(3px);
+    color: var(--evergreen);
   }
 }
 @media (prefers-reduced-motion: reduce) {

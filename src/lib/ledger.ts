@@ -47,6 +47,13 @@ export function auditCubes({ meta, cubes }: Pick<Data, "meta" | "cubes">) {
     band: meta.bands.length,
     geo: meta.geos.length,
   };
+  const branches = new Set(meta.branches.map((x) => x.id));
+  if (
+    branches.size !== meta.branches.length ||
+    new Set(meta.leaves.map((x) => x.id)).size !== sizes.leaf ||
+    meta.leaves.some((l) => !branches.has(l.branch))
+  )
+    throw Error("Invalid industry tree");
   const baseline = new Map<string, { cube: string; values: Map<string, Agg> }>();
   const issues: string[] = [];
   for (const name of Object.keys(dimensions) as (keyof Cubes)[]) {
@@ -231,4 +238,41 @@ export function balanced(parts: Slice[], l: Ledger) {
     equal(sum(parts.map((p) => p.total)), l.cur.total) &&
     l.series.every(({ v }, j) => equal(sum(parts.map((p) => p.trend[j])), v))
   );
+}
+
+// Check every month, including periods outside the active window. A transfer
+// between leaves (or stage/geography cells) can leave global coverage unchanged.
+export function auditCoverage({ meta, cubes, deals }: Data): string[] {
+  if (!deals) return [];
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  if (floor < 0 || meta.dealFloor !== 100) return ["The deal floor does not match the $100M+ size band."];
+  const issues: string[] = [];
+  for (const name of ["is", "tgs"] as const) {
+    const c = cubes[name];
+    const balances = new Map<string, Agg>();
+    function add(m: number, label: string, n: number, cap: number) {
+      const key = meta.months[m] + " · " + label;
+      const cell = balances.get(key) ?? { ...zero };
+      cell.n += n;
+      cell.cap += cap;
+      balances.set(key, cell);
+    }
+    for (let i = 0; i < c.m.length; i++) {
+      if (c.band![i] !== floor) continue;
+      const label =
+        name === "is" ? meta.leaves[c.leaf![i]].id : meta.stages[c.stage![i]].id + " / " + meta.geos[c.geo![i]].id;
+      add(c.m[i], label, -c.n[i], -c.cap[i]);
+    }
+    for (const d of deals) {
+      const label =
+        name === "is"
+          ? meta.leaves[d.leaf].id
+          : (d.stage === null ? "No mapped stage" : meta.stages[d.stage].id) + " / " + meta.geos[d.geo].id;
+      add(d.m, label, 1, d.size);
+    }
+    for (const [key, diff] of balances) {
+      if (!equal(diff, zero)) issues.push(key + " · records minus " + name + " $100M+ band · " + exact(diff));
+    }
+  }
+  return issues;
 }
