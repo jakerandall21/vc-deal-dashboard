@@ -1,79 +1,123 @@
 "use client";
-import { useCallback, useMemo } from "react";
+import { useMemo, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { Filters, Meta } from "@/lib/types";
-
-export type View = "overview" | "industries" | "deals" | "methods";
-
-export interface UrlState {
-  view: View;
-  f: Filters;
-  pct: boolean;
-  heat: "level" | "change";
-  topN: number;
-}
-
-export function defaultRange(meta: Meta): [number, number] {
-  // Default: last three complete calendar years plus year to date.
+import { supported } from "@/lib/query";
+import { segments, software, themes } from "@/lib/classification";
+import type { Meta, Filters } from "@/lib/types";
+export const pages = { overview: "Overview", industries: "Industries", deals: "Deals", methods: "Methods" };
+export type View = keyof typeof pages;
+export type Patch = Record<string, string | number | null | undefined>;
+export type Setter = (patch: Patch, replace?: boolean) => void;
+export const clear = { b: null, l: null, geo: null, st: null, band: null, theme: null, seg: null };
+export const mixKeys = ["leaf", "stage", "geo", "band", "theme"] as const;
+export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll">) {
+  const errors: string[] = [];
+  for (const key of ["from", "to", "b", "l", "st", "geo", "band", "theme", "seg", "deal", "round"]) {
+    if (sp.getAll(key).length > 1) errors.push("Duplicate filter: " + key);
+  }
+  const index = (key: string, list: string[], fallback: number | null = null) => {
+    const id = sp.get(key);
+    if (!id) return fallback;
+    const value = list.indexOf(id);
+    if (value < 0) {
+      errors.push("Unknown " + key + " in link");
+      return fallback;
+    }
+    return value;
+  };
+  const leaf = meta.leaves.find((l) => l.id === sp.get("l"));
+  const branch = sp.get("b") || leaf?.branch || null;
+  if (
+    (sp.get("l") && !leaf) ||
+    (branch && !meta.branches.some((b) => b.id === branch)) ||
+    (leaf && branch !== leaf.branch)
+  )
+    errors.push("Check the industry path.");
   const last = meta.months.length - 1;
-  const y = Number(meta.dataEnd.slice(0, 4)) - 3;
-  const from = Math.max(0, meta.months.indexOf(`${y}-01`));
-  return [from, last];
+  const f: Filters = {
+    from: index("from", meta.months, Math.max(0, last - 11))!,
+    to: index("to", meta.months, last)!,
+    gran: sp.get("g") === "y" ? "year" : sp.get("g") === "q" ? "quarter" : "month",
+    measure: sp.get("ms") === "n" ? "n" : "cap",
+    branch,
+    leaf: leaf?.id ?? null,
+    stage: index(
+      "st",
+      meta.stages.map((x) => x.id),
+    ),
+    geo: index(
+      "geo",
+      meta.geos.map((x) => x.id),
+    ),
+    band: index(
+      "band",
+      meta.bands.map((x) => x.id),
+    ),
+  };
+  if (f.from > f.to) errors.push("Start month must precede the end month.");
+  if (!supported(f)) errors.push("Industry can be paired with only one of stage, geography or size.");
+  const theme = sp.get("theme"),
+    segment = sp.get("seg");
+  if (theme && (!themes.some((t) => t.id === theme) || (f.band !== null && meta.bands[f.band].id !== "ge100")))
+    errors.push("Choose a theme with $100M+ coverage.");
+  if (
+    segment &&
+    (sp.get("v") !== "deals" ||
+      !software(meta, f.leaf) ||
+      !segments.some((s) => s.id === segment) ||
+      (f.band !== null && meta.bands[f.band].id !== "ge100"))
+  )
+    errors.push("This segment requires software deals with $100M+ coverage.");
+  const v = sp.get("v") ?? "";
+  const view: View = Object.hasOwn(pages, v) ? (v as View) : "overview";
+  const n = Number(sp.get("n")),
+    pg = Number(sp.get("page"));
+  return {
+    f,
+    view,
+    theme,
+    segment,
+    errors,
+    origin: sp.get("origin"),
+    deal: sp.get("deal"),
+    round: sp.get("round"),
+    mix: mixKeys.find((x) => x === sp.get("mix")) ?? ("leaf" as const),
+    topN: [10, 25, 50, 100].includes(n) ? n : 10,
+    page: Number.isSafeInteger(pg) && pg > 0 ? pg : 1,
+    sort: ["company", "latest"].find((k) => k === sp.get("sort")) ?? "size",
+  };
 }
-
-export function useUrlState(meta: Meta | null) {
-  const sp = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
-  const state: UrlState | null = useMemo(() => {
-    if (!meta) return null;
-    const idx = (k: string, d: number) => {
-      const v = sp.get(k);
-      const i = v ? meta.months.indexOf(v) : -1;
-      return i >= 0 ? i : d;
-    };
-    const [d0, d1] = defaultRange(meta);
-    const num = (k: string, list: { id: string }[]) => {
-      const v = sp.get(k);
-      const i = v ? list.findIndex((x) => x.id === v) : -1;
-      return i >= 0 ? i : null;
-    };
-    const g = sp.get("g");
-    const leaf = sp.get("l");
-    const branch = sp.get("b");
-    const f: Filters = {
-      from: idx("from", d0),
-      to: idx("to", d1),
-      gran: g === "m" ? "month" : g === "q" ? "quarter" : "year",
-      measure: sp.get("ms") === "n" ? "n" : "cap",
-      branch: branch && meta.branches.some((b) => b.id === branch) ? branch : null,
-      leaf: leaf && meta.leaves.some((l) => l.id === leaf) ? leaf : null,
-      stage: num("st", meta.stages),
-      geo: num("geo", meta.geos),
-      band: num("band", meta.bands),
-    };
-    if (f.from > f.to) [f.from, f.to] = [f.to, f.from];
-    const v = sp.get("v");
-    return {
-      view: (["overview", "industries", "deals", "methods"].includes(v ?? "") ? v : "overview") as View,
-      f,
-      pct: sp.get("pct") === "1",
-      heat: sp.get("heat") === "change" ? "change" : "level",
-      topN: [10, 25, 50, 100].includes(Number(sp.get("n"))) ? Number(sp.get("n")) : 25,
-    };
-  }, [sp, meta]);
-
-  const set = useCallback(
-    (patch: Record<string, string | number | null | undefined>) => {
+export type UrlState = ReturnType<typeof parseState>;
+export function useUrlState(meta: Meta | undefined) {
+  const sp = useSearchParams(),
+    router = useRouter(),
+    path = usePathname();
+  const state = useMemo(() => (meta ? parseState(meta, sp) : null), [meta, sp]);
+  const set = useCallback<Setter>(
+    (patch, replace = false) => {
       const p = new URLSearchParams(sp.toString());
-      for (const [k, v] of Object.entries(patch)) {
-        if (v === null || v === undefined || v === "") p.delete(k);
-        else p.set(k, String(v));
+      const resets = ["v", "b", "l", "from", "to", "geo", "band", "st", "theme", "seg", "n", "sort"].some(
+        (k) => k in patch,
+      );
+      if (resets) {
+        p.delete("deal");
+        p.delete("round");
+        p.delete("page");
+        p.delete("origin");
       }
-      const q = p.toString();
-      router.push(q ? `${pathname}?${q}` : pathname, { scroll: false });
+      if ("deal" in patch) p.delete("round");
+      if ("l" in patch || "b" in patch || ("v" in patch && patch.v !== "deals")) p.delete("seg");
+      for (const [key, value] of Object.entries(patch)) {
+        if (value == null || value === "") p.delete(key);
+        else p.set(key, String(value));
+      }
+      const url = path + (p.size ? "?" + p : "");
+      if (replace) router.replace(url, { scroll: false });
+      else router.push(url, { scroll: false });
+      if ("v" in patch || "deal" in patch || "b" in patch || "l" in patch || "page" in patch)
+        window.scrollTo(0, 0);
     },
-    [sp, router, pathname],
+    [path, sp, router],
   );
   return [state, set] as const;
 }

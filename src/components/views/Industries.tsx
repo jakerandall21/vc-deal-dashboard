@@ -1,163 +1,194 @@
-"use client";
-import type { Data } from "../Dashboard";
-import type { UrlState } from "../state";
-import { query, seriesByPeriod, supported } from "@/lib/query";
-import { fmtN, fmtCap } from "@/lib/format";
-import { ChartFrame, Notice } from "../ChartFrame";
-import { RankedBars } from "../charts/RankedBars";
-import { SmallMultiples } from "../charts/SmallMultiples";
-import { Heatmap } from "../charts/Heatmap";
-import { Seg } from "../FilterBar";
-import { BRANCH_COLOR } from "../colors";
-import { fmtFor, rangeText, filterText, val, type Setter } from "./util";
-import s from "../dash.module.css";
+import { useState } from "react";
+import { fmtCap, fmtN } from "@/lib/format";
+import { balanced, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
+import { Icon, Change, Dialog, RowStatus, share, colors, Audit, type Props } from "../Atlas";
+import { DealPreview } from "./Deals";
+import { rangeText } from "./util";
 
-export function Industries({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
-  const { meta, cubes } = data;
-  const f = st.f;
-  const m = f.measure;
-  const fmt = fmtFor(m);
-  const rt = rangeText(meta, f);
-  // The tree view ignores the industry filter for its own breakdown, then highlights it.
-  const base = { ...f, branch: null, leaf: null };
-  if (!supported(base, "leaf"))
-    return (
-      <div className={s.section}>
-        <Notice>
-          The industry tree pairs with one other filter at a time (stage, geography or deal size). Clear one of the others to see industries.
-        </Notice>
-      </div>
-    );
-  const byLeaf = query(cubes, meta, base, "leaf")!;
-  const total = val(byLeaf.total, m);
-  const leafVal = (i: number) => val(byLeaf.byKey.get(i) ?? { n: 0, cap: 0 }, m);
-  const branchVal = (b: string) => meta.leaves.reduce((a, l, i) => a + (l.branch === b ? leafVal(i) : 0), 0);
-  const drill = f.branch;
-  const segs = drill
-    ? meta.leaves.map((l, i) => ({ l, i })).filter(({ l }) => l.branch === drill)
-    : null;
-  const items = drill
-    ? segs!
-        .map(({ l, i }) => ({ id: l.id, label: l.name, value: leafVal(i), color: BRANCH_COLOR[drill], muted: !!f.leaf && f.leaf !== l.id }))
-        .sort((a, b) => b.value - a.value)
-    : meta.branches
-        .map((b) => ({ id: b.id, label: b.name, value: branchVal(b.id), color: BRANCH_COLOR[b.id], muted: false }))
-        .sort((a, b) => (a.id === "U" ? 1 : b.id === "U" ? -1 : b.value - a.value));
-  const denom = drill ? branchVal(drill) : total;
-  const sumSegs = items.reduce((a, x) => a + x.value, 0);
-  const diff = sumSegs - denom;
-  const ok = Math.abs(diff) < (m === "cap" ? 0.01 : 0.5);
-  const branchName = drill ? meta.branches.find((b) => b.id === drill)!.name : "";
-  const scopeText = filterText(meta, base);
-
-  // Small multiples over time per segment (shared scale).
-  const labels: string[] = [];
-  const multiples = items.filter((it) => it.id !== "U").map((it) => {
-    const leafIdx = drill ? [meta.leaves.findIndex((l) => l.id === it.id)] : meta.leaves.map((l, i) => (l.branch === it.id ? i : -1)).filter((i) => i >= 0);
-    const acc = new Map<number, { n: number; cap: number }>();
-    for (const li of leafIdx) {
-      const r = query(cubes, meta, { ...base, leaf: meta.leaves[li].id }, "m")!;
-      r.byKey.forEach((v, k) => {
-        const a = acc.get(k);
-        if (a) {
-          a.n += v.n;
-          a.cap += v.cap;
-        } else acc.set(k, { ...v });
-      });
-    }
-    const ser = seriesByPeriod(meta, f, acc);
-    if (!labels.length) ser.forEach((x) => labels.push(x.p.label));
-    return { id: it.id, name: it.label, color: it.color, values: ser.map((x) => val(x.v, m)), total: it.value };
-  });
-
-  // Heatmap: leaf by calendar year (full history, independent of the period filter).
-  const years = Array.from(new Set(meta.months.map((x) => x.slice(0, 4))));
-  const heatLeaves = meta.leaves.map((l, i) => ({ l, i })).filter(({ l }) => !drill || l.branch === drill);
-  const endMo = Number(meta.dataEnd.slice(5));
-  const lastY = meta.dataEnd.slice(0, 4);
-  // Per leaf: monthly values over full history, then yearly sums. Year-on-year change for the
-  // latest (partial) year compares the same months of the prior year, so it is like for like.
-  const monthly = heatLeaves.map(({ l }) => query(cubes, meta, { ...base, leaf: l.id, from: 0, to: meta.months.length - 1 }, "m")!.byKey);
-  const sumYear = (k: number, y: string, maxMo: number) => {
-    let a = 0;
-    monthly[k].forEach((v, mi) => {
-      const ym = meta.months[mi];
-      if (ym.slice(0, 4) === y && Number(ym.slice(5)) <= maxMo) a += val(v, m);
-    });
-    return a;
-  };
-  const yearVals = heatLeaves.map((_, k) => years.map((y) => sumYear(k, y, 12)));
-  const yoy = heatLeaves.map((_, k) =>
-    years.map((y, j) => {
-      if (j === 0) return null;
-      const lim = y === lastY ? endMo : 12;
-      const prevV = sumYear(k, years[j - 1], lim);
-      return prevV ? sumYear(k, y, lim) / prevV - 1 : null;
-    }),
+function Spark({ values }: { values: number[] }) {
+  const lo = Math.min(...values),
+    hi = Math.max(...values);
+  const x = (i: number) => 3 + (values.length === 1 ? 0.5 : i / (values.length - 1)) * 119;
+  const y = (v: number) => (lo === hi ? 17 : 29 - ((v - lo) * 24) / (hi - lo));
+  return (
+    <svg className="spark" viewBox="0 0 125 34" aria-hidden>
+      <path
+        d={values.map((v, i) => (i ? "L" : "M") + x(i) + " " + y(v)).join(" ")}
+        fill="none"
+        stroke="var(--evergreen)"
+        strokeWidth="1.6"
+      />
+      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r={2.5} fill="var(--evergreen)" />
+    </svg>
   );
-  const heatRows = heatLeaves.map(({ l }, k) => ({
-    id: l.id,
-    label: l.name,
-    values: st.heat === "level" ? yearVals[k] : yoy[k],
-  }));
-  const lastYearPartial = meta.dataEnd.slice(5) !== "12";
+}
 
+export function Industries(props: Props) {
+  const { data, st, set, l, previous } = props,
+    { meta } = data,
+    { f } = st,
+    m = f.measure;
+  const [dialog, open] = useState<"residual" | "trend" | null>(null);
+  const branch = meta.branches.find((b) => b.id === f.branch),
+    leaf = meta.leaves.find((x) => x.id === f.leaf);
+  const before = prior(f);
+  const parts = leaf ? splitLeaf(data, f, l) : partition(data, f, "leaf");
+  const old =
+    before && previous ? (leaf ? splitLeaf(data, before, previous) : partition(data, before, "leaf")) : null;
+  const z = l.cur.total;
+  function choose(row: Slice) {
+    if (row.residual) return open("residual");
+    if (leaf) return set({ v: "deals", seg: row.id === "all" ? null : row.id });
+    if (branch) set({ l: row.id });
+    else set({ b: row.id });
+  }
+  function body() {
+    if (!parts) {
+      if (!leaf) return <p>Choose one filter in addition to industry to see this breakdown.</p>;
+      if (l.issues.length || !data.deals)
+        return (
+          <>
+            {l.issues.length > 0 && <p>Segment totals withheld until row coverage reconciles.</p>}
+            <RowStatus data={data} l={l} />
+            <Audit l={l} data={data} />
+          </>
+        );
+      return null;
+    }
+    if (!balanced(parts, l)) return <p role="alert">Industry totals differ from this selection. Check Methods.</p>;
+    if (!z.n) return <p>No deals in this selection.</p>;
+    const list = parts
+      .map((r, i) => ({ ...r, color: colors[r.residual || r.id === "U" ? 7 : i % 7] }))
+      .sort((a, b) => Number(!!a.residual) - Number(!!b.residual) || b.total[m] - a.total[m]);
+    return (
+      <>
+        <div className="stack" aria-hidden>
+          {list
+            .filter((r) => r.total[m] > 0)
+            .map((r) => (
+              <div
+                key={r.id}
+                className={r.residual ? "hatch" : ""}
+                style={{ backgroundColor: r.color, flex: r.total[m] }}
+                title={r.name}
+                onClick={() => choose(r)}
+              >
+                {r.total[m] / z[m] > 0.135 && (
+                  <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
+                )}
+              </div>
+            ))}
+        </div>
+        <div className={"ranks " + (m === "n" ? "count" : "cap")}>
+          <div className="irank captions">
+            <span>{leaf ? "Segment" : branch ? "Sub-industry" : "Industry"}</span>
+            <span className="tr">
+              {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} trend
+            </span>
+            <span>Capital</span>
+            <span>Deals</span>
+            <span>Share</span>
+            <span>Change</span>
+            <span />
+          </div>
+          {list.map((r) => (
+            <button key={r.id} className={"irank " + (r.residual ? "resid" : "")} onClick={() => choose(r)}>
+              <span>
+                <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
+                {r.name}
+                {r.residual && <small>Aggregate only</small>}
+              </span>
+              <span className="tr">
+                <Spark values={r.trend.map((x) => x[m])} />
+              </span>
+              <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
+              <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
+              <span>{share(r.total[m], z[m])}</span>
+              <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
+              <Icon name={r.residual ? "info" : "right"} />
+            </button>
+          ))}
+        </div>
+        <div className="explain">
+          <span>
+            Share of {m === "cap" ? "capital" : "deals"}
+            {before ? " · Change from " + rangeText(meta, before) : ""}. Each trend uses its own scale.
+          </span>
+          <button className="txt" onClick={() => open("trend")}>
+            View trend data
+          </button>
+        </div>
+        {dialog && (
+          <Dialog title={dialog === "trend" ? "Trend data" : "Aggregate remainder"} close={() => open(null)}>
+            {dialog === "trend" ? (
+              <div className="wrap" role="region" tabIndex={0} aria-label="Period values">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Period</th>
+                      <th>Category</th>
+                      <th>Capital ($M)</th>
+                      <th>Deals</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {l.series.map(({ p }, i) =>
+                      list.map((r) => (
+                        <tr key={p.key + r.id}>
+                          <th>
+                            {p.label}
+                            {p.partial ? " · Partial" : ""}
+                            {p.preliminary ? " · Preliminary" : ""}
+                          </th>
+                          <td>{r.name}</td>
+                          <td>{+r.trend[i].cap.toFixed(9)}</td>
+                          <td>{fmtN(r.trend[i].n)}</td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <>
+                <Audit data={data} l={l} />
+                <p>No individual records are available below {fmtCap(meta.dealFloor)}.</p>
+              </>
+            )}
+          </Dialog>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      <div className={s.section}>
-        <ChartFrame
-          title={drill ? `${branchName}: leaves by ${m === "cap" ? "capital" : "deal count"}` : `Industry branches by ${m === "cap" ? "capital" : "deal count"}`}
-          subtitle={`${scopeText}. ${rt}. Share of ${drill ? branchName : "total"}. ${drill ? "" : "Click a branch for its leaves."}`}
-          actions={
-            drill ? (
-              <button className={s.reset} onClick={() => set({ b: null, l: null })}>
-                All branches
-              </button>
-            ) : undefined
-          }
-          foot="Classification uses PitchBook's primary industry code, mapped to one leaf each (see Methods). Company attributes are current, not as of the deal date."
-          table={{ columns: ["Segment", m === "cap" ? "Capital ($M)" : "Deals", "Share"], rows: items.map((x) => [x.label, m === "cap" ? x.value.toFixed(1) : fmtN(x.value), `${((x.value / (denom || 1)) * 100).toFixed(1)}%`]) }}
-        >
-          <p className={s.coverage} style={{ marginBottom: 10 }}>
-            <span className={ok ? s.badge : `${s.badge} ${s.badgeFlag}`}>
-              {ok ? "✓" : "!"} Reconciles: {items.length} segments sum to {fmt(sumSegs)}; {drill ? "branch" : "total"} {fmt(denom)}; difference {m === "cap" ? fmtCap(diff) : fmtN(diff)}
-            </span>
-          </p>
-          <RankedBars
-            items={items.map((x) => ({ ...x, share: x.value / (denom || 1) }))}
-            fmt={fmt}
-            onSelect={(id) => (drill ? set({ l: f.leaf === id ? null : id }) : set({ b: id, l: null }))}
-            selectHint={drill ? "Click to filter to this leaf" : "Click to open this branch"}
-          />
-        </ChartFrame>
+      {branch && (
+        <div className="trail">
+          <button onClick={() => set({ b: null, l: null })}>All industries</button>
+          {leaf && (
+            <>
+              <Icon name="right" />
+              <button onClick={() => set({ b: branch.id, l: null })}>{branch.name}</button>
+            </>
+          )}
+        </div>
+      )}
+      <div className="row titleline">
+        <h1>{leaf?.name ?? branch?.name ?? "Industries"}</h1>
+        <div className="tabs miniTabs">
+          {["cap", "n"].map((k) => (
+            <button key={k} aria-pressed={m === k} onClick={() => set({ ms: k })}>
+              {k === "cap" ? "Capital" : "Deals"}
+            </button>
+          ))}
+        </div>
       </div>
-
-      <div className={s.section}>
-        <ChartFrame title={`${drill ? "Leaves" : "Branches"} over time`} subtitle={`${m === "cap" ? "Capital, $" : "Deals"} by ${f.gran}. Shared scale. ${rt}.`}>
-          <SmallMultiples items={multiples} labels={labels} fmt={fmt} onSelect={(id) => (drill ? set({ l: id }) : set({ b: id }))} />
-        </ChartFrame>
+      <div className="summary">
+        <b>{fmtCap(z.cap)}</b> across <b>{fmtN(z.n)} deals</b>
+        {branch && " · " + share(z[m], l.global[m]) + " of global " + (m === "cap" ? "capital" : "deals")}
       </div>
-
-      <div className={s.section}>
-        <ChartFrame
-          title={`${drill ? branchName + " leaves" : "All leaves"} by year`}
-          subtitle={`${st.heat === "level" ? (m === "cap" ? "Capital invested" : "Deal count") : "Change against the prior calendar year"}. ${filterText(meta, base)}. All years since 2019.${lastYearPartial ? ` ${lastY} covers ${endMo} months${st.heat === "change" ? " and is compared with the same months of the prior year" : ""}.` : ""}`}
-          actions={
-            <Seg
-              label="Show"
-              value={st.heat}
-              options={[
-                ["level", "Level"],
-                ["change", "Year-on-year change"],
-              ]}
-              onChange={(v) => set({ heat: v === "change" ? v : null })}
-            />
-          }
-          table={{ columns: ["Leaf", ...years], rows: heatRows.map((r) => [r.label, ...r.values.map((v) => (v === null ? "" : st.heat === "change" ? `${(v * 100).toFixed(0)}%` : m === "cap" ? v.toFixed(0) : fmtN(v)))]) }}
-        >
-          <Heatmap rows={heatRows} cols={years} mode={st.heat} fmt={fmt} onSelectRow={(id) => set({ b: meta.leaves.find((l) => l.id === id)!.branch, l: id })} />
-        </ChartFrame>
-      </div>
+      {body()}
+      {branch && <DealPreview {...props} />}
     </>
   );
 }

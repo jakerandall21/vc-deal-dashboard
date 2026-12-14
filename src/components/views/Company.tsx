@@ -1,0 +1,188 @@
+import { Fragment, type ReactNode } from "react";
+import { fmtCap } from "@/lib/format";
+import { monthLabel } from "@/lib/query";
+import { classify, segments, software, tags } from "@/lib/classification";
+import type { Deal } from "@/lib/types";
+import { totalRows } from "@/lib/ledger";
+import { Icon, type Props } from "../Atlas";
+
+// Neutral geometric identifiers, never fetched company logos.
+export function Mark({ deal }: { deal: Deal }) {
+  const n = Array.from(deal.companyId || deal.id).reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 0);
+  const color = ["#005846", "#c74c32", "#2c6693", "#856096", "#207c75", "#b06233", "#404a8b"][n % 7];
+  return (
+    <svg className="mark" viewBox="0 0 36 36" fill={color} aria-hidden>
+      {n % 4 === 0 ? (
+        Array.from({ length: 12 }, (_, i) => (
+          <rect key={i} x={16} y={1} width={4} height={15} rx={1} transform={`rotate(${30 * i} 18 18)`} />
+        ))
+      ) : n % 4 === 1 ? (
+        <path d="M1 32 11 4h6L7 32zm10 0L21 4h6L17 32zm10 0L31 4l4 13-6 15Z" />
+      ) : n % 4 === 2 ? (
+        <path d="M2 18Q2 2 18 2H34Q34 18 18 18ZM2 34Q2 18 18 18H34Q34 34 18 34Z" />
+      ) : (
+        <path d="M18 0 36 18 18 36 0 18ZM7 18l11 11 11-11L18 7Z" fillRule="evenodd" />
+      )}
+    </svg>
+  );
+}
+function pairs(items: Record<string, ReactNode>) {
+  return (
+    <dl>
+      {Object.entries(items).map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value || "Not supplied"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+function website(raw: string | null) {
+  if (!raw) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(raw) ? raw : "https://" + raw);
+    return (
+      <a href={url.href} target="_blank" rel="noreferrer">
+        {url.hostname}
+      </a>
+    );
+  } catch {
+    return null;
+  }
+}
+export function Company({ props, deal, list, all }: { props: Props; deal: Deal; list: Deal[]; all: Deal[] }) {
+  const { data, st, set } = props,
+    { meta } = data;
+  const same = (d: Deal) => (deal.companyId ? d.companyId === deal.companyId : d.id === deal.id);
+  const history = (data.deals ?? []).filter(same).sort((a, b) => b.date.localeCompare(a.date));
+  const inScope = all.filter(same),
+    selected = totalRows(inScope);
+  const r = history.find((d) => d.id === st.round) ?? deal;
+  const max = Math.max(...history.map((d) => d.size));
+  const i = list.findIndex((d) => d.id === deal.id);
+  const prev = list
+      .slice(0, i)
+      .reverse()
+      .find((d) => !same(d)),
+    next = list.slice(i + 1).find((d) => !same(d));
+  const leaf = meta.leaves[r.leaf],
+    soft = software(meta, leaf.id),
+    rule = classify(r);
+  const back = st.origin === "industries" ? "industries" : st.origin === "overview" ? "overview" : "deals";
+  return (
+    <>
+      {st.round && st.round !== r.id && (
+        <p role="alert">That round is unavailable for this company. Showing the selected deal.</p>
+      )}
+      <div className="profilebar">
+        <button onClick={() => set({ deal: null, origin: null, ...(back === "deals" ? {} : { v: back }) })}>
+          <Icon name="left" />
+          Back to {back}
+        </button>
+        <div>
+          <button aria-label="Previous company" disabled={!prev} onClick={() => set({ deal: prev?.id }, true)}>
+            <Icon name="left" />
+          </button>
+          <button aria-label="Next company" disabled={!next} onClick={() => set({ deal: next?.id }, true)}>
+            <Icon name="arrow" />
+          </button>
+        </div>
+      </div>
+      <section className="identity">
+        <Mark deal={deal} />
+        <div>
+          <h1>{deal.company}</h1>
+          {deal.desc && <p>{deal.desc}</p>}
+        </div>
+      </section>
+      <div className="profilecols">
+        <section className="roundhero" aria-live="polite">
+          <div className="roundname">
+            <h2>{r.series || r.type}</h2>
+            <span>{r.date}</span>
+          </div>
+          <div className="amount">{fmtCap(r.size)}</div>
+          {r.est && <p>PitchBook estimate</p>}
+          {!inScope.some((d) => d.id === r.id) && <div className="outside">Outside the selected scope</div>}
+          {pairs({
+            Stage: r.stage === null ? r.type : meta.stages[r.stage].name,
+            "Post-money": r.post !== null ? fmtCap(r.post) : null,
+            "Lead investors": r.leads,
+            "All investors": r.investors,
+          })}
+        </section>
+        <section className="history">
+          <div className="row">
+            <h2>Funding history</h2>
+            <span>{fmtCap(totalRows(history).cap)} recorded</span>
+          </div>
+          <p>
+            All {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])}
+          </p>
+          <div className="events">
+            {history.map((d) => (
+              <button key={d.id} aria-pressed={d.id === r.id} onClick={() => set({ round: d.id }, true)}>
+                <span>{monthLabel(meta.months[d.m])}</span>
+                <b>{d.series || d.type}</b>
+                <i>
+                  <u style={{ width: (100 * d.size) / max + "%" }} />
+                </i>
+                <strong>
+                  {fmtCap(d.size)}
+                  {d.est && <small>Estimated</small>}
+                </strong>
+              </button>
+            ))}
+          </div>
+          <div className="historyfoot">
+            {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"} within the selection
+          </div>
+        </section>
+      </div>
+      <section className="about">
+        <h2>Company profile</h2>
+        {pairs({
+          Headquarters: [deal.city, deal.country].filter(Boolean).join(", "),
+          Founded: deal.founded,
+          Industry: meta.branches.find((b) => b.id === leaf.branch)?.name,
+          "Sub-industry": leaf.name,
+          ...(soft ? { Segment: segments.find((s) => s.id === rule.id)?.name } : {}),
+          Themes:
+            tags(r)
+              .map((t) => t.name)
+              .join(" · ") || "No matches",
+          Website: website(deal.website),
+        })}
+      </section>
+      <details className="source">
+        <summary>Round details and classification</summary>
+        <p>{r.synopsis}</p>
+        <dl>
+          {Object.entries({
+            "PitchBook deal": r.id,
+            Company: r.companyId,
+            Type: r.type,
+            "Size ($M)": r.size,
+            "Pre-money ($M)": r.pre,
+            "Raised to date ($M, all rounds)": r.raisedToDate,
+            Code: r.code,
+            Rule: meta.codeMap.find((c) => c.code === r.code)?.rule,
+            Verticals: r.verticals,
+            "Emerging spaces": r.spaces,
+            Keywords: r.keywords,
+            "Segment match": soft ? rule.term : null,
+          }).map(
+            ([k, v]) =>
+              v != null && (
+                <Fragment key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </Fragment>
+              ),
+          )}
+        </dl>
+      </details>
+    </>
+  );
+}

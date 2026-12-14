@@ -1,0 +1,175 @@
+import type { ReactNode } from "react";
+import type { Data, Ledger } from "@/lib/ledger";
+import { exact } from "@/lib/ledger";
+import { fmtCap, fmtN } from "@/lib/format";
+import type { Setter, UrlState } from "./state";
+export type Props = { data: Data; st: UrlState; set: Setter; l: Ledger; previous: Ledger | null };
+export const colors = ["#005846", "#ff8264", "#a4d5bd", "#f3d694", "#62b2a5", "#ffc2a2", "#d0dfb0", "#d8dcd5"];
+const paths = {
+  right: "M9 6l6 6-6 6",
+  arrow: "M4 12h16m-6-6 6 6-6 6",
+  left: "M19 12H5l6-6m-6 6 6 6",
+  down: "M6 9l6 6 6-6",
+  export: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+  filters: "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z",
+  date: "M3 5h18v16H3zM3 10h18M8 3v4m8-4v4",
+  search: "M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0",
+  table: "M3 4h18v16H3zM3 10h18M3 15h18M10 4v16",
+  info: "M12 11v6m0-10v1m10 4a10 10 0 1 1-20 0 10 10 0 0 1 20 0",
+};
+export function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+export function Picker({
+  label,
+  value,
+  choices,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  choices: Record<string, string>;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <label className="f">
+      {choices[value]}
+      <Icon name="down" />
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+        {Object.entries(choices).map(([id, l]) => (
+          <option value={id} key={id}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+export function Change({
+  value,
+  old,
+  points = false,
+}: {
+  value: number | null;
+  old?: number | null;
+  points?: boolean;
+}) {
+  if (value == null || old == null || (!points && !old)) return <span aria-label="No comparison">—</span>;
+  const diff = 100 * (points ? value - old : value / old - 1);
+  return (
+    <span className={"diff " + (diff < 0 ? "neg" : "")}>
+      {diff > 0 ? "+" : ""}
+      {diff.toFixed(1)}
+      {points ? " pp" : "%"}
+    </span>
+  );
+}
+export const ratio = (x: number, y: number) => (y ? x / y : null);
+export const share = (x: number, y: number) => (y ? ((100 * x) / y).toFixed(1) + "%" : "—");
+export function RowStatus({ data, l }: { data: Data; l: Ledger }) {
+  if (l.below) return <p>Aggregate only. Individual rounds start at {fmtCap(data.meta.dealFloor)}.</p>;
+  if (data.rowError)
+    return (
+      <p role="alert">
+        {data.rowError}{" "}
+        <button className="txt" onClick={() => location.reload()}>
+          Retry
+        </button>
+      </p>
+    );
+  if (!data.deals) return <p role="status">Loading deal records…</p>;
+  return null;
+}
+export function Audit({ l, data }: { l: Ledger; data: Data }) {
+  const lines: [string, typeof l.global][] = [
+    ["Global", l.global],
+    ["Outside selection", { n: l.global.n - l.cur.total.n, cap: l.global.cap - l.cur.total.cap }],
+    ["Selected · " + l.cur.cube, l.cur.total],
+  ];
+  if (l.eligible && l.low) lines.push(["At or above floor", l.eligible], ["Deals under $100M", l.low]);
+  if (data.deals) lines.push(["Available records", l.recorded]);
+  return (
+    <>
+      <div className="wrap" role="region" tabIndex={0} aria-label="Reconciliation">
+        <table>
+          <thead>
+            <tr>
+              <th>Scope</th>
+              <th>Capital ($M)</th>
+              <th>Deals</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map(([label, z]) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                <td>{+z.cap.toFixed(9)}</td>
+                <td>{fmtN(z.n)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!l.eligible && (
+        <p>
+          Size cannot be added to this cut. The difference between the selected total and available records is
+          unverified.
+        </p>
+      )}
+      {l.issues.length > 0 && (
+        <p>
+          Observed {exact(l.recorded)}. {l.eligible && "Expected " + exact(l.eligible) + "."}
+        </p>
+      )}
+    </>
+  );
+}
+export function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  return (
+    <dialog
+      aria-label={title}
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      onCancel={close}
+    >
+      <div className="row">
+        <h2>{title}</h2>
+        <button className="icon" aria-label="Close" onClick={close}>
+          ×
+        </button>
+      </div>
+      {children}
+    </dialog>
+  );
+}
+export function download(rows: (string | number | null)[][], name: string) {
+  const lines = rows.map((row) =>
+    row
+      .map((x) => {
+        const text = String(x ?? "");
+        return (
+          '"' + (typeof x === "string" && /^[\s]*[=+@-]/.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"'
+        );
+      })
+      .join(","),
+  );
+  const url = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

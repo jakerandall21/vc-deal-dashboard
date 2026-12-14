@@ -1,210 +1,267 @@
-"use client";
-import type { Data } from "../Dashboard";
-import type { UrlState } from "../state";
-import { query, seriesByPeriod, supported, combinable } from "@/lib/query";
-import { fmtCap, fmtN, fmtPct, fmtDelta } from "@/lib/format";
-import { ChartFrame, Notice } from "../ChartFrame";
-import { TimeColumns } from "../charts/TimeColumns";
-import { TimeLine } from "../charts/TimeLine";
-import { StackedColumns } from "../charts/StackedColumns";
-import { SmallMultiples } from "../charts/SmallMultiples";
-import { RankedBars } from "../charts/RankedBars";
-import { Seg } from "../FilterBar";
-import { STAGE_COLOR, ACCENT, NEUTRAL } from "../colors";
-import { timeSeries, fmtFor, axisFor, unitFor, rangeText, filterText, periodToRange, priorRange, val, type Setter } from "./util";
-import s from "../dash.module.css";
+import type { ReactNode } from "react";
+import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
+import { monthLabel } from "@/lib/query";
+import { balanced, partition, prior, totalRows, rowScope, type Slice, type Ledger } from "@/lib/ledger";
+import { themes } from "@/lib/classification";
+import { Funding } from "../charts/Funding";
+import { mixKeys } from "../state";
+import { RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
+import { DealPreview } from "./Deals";
 
-export function Overview({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
-  const { meta, cubes } = data;
-  const f = st.f;
-  const cur = query(cubes, meta, f, null)!;
-  const pr = priorRange(f);
-  const prev = pr ? query(cubes, meta, f, null, pr) : null;
-  const ge100 = meta.bands.findIndex((b) => b.id === "ge100");
-  const big = f.band === null && combinable(f, "band") ? query(cubes, meta, { ...f, band: ge100 }, null) : null;
-  const bigPrev = big && pr ? query(cubes, meta, { ...f, band: ge100 }, null, pr) : null;
-  const rt = rangeText(meta, f);
-  const ft = filterText(meta, f);
-  const capSeries = timeSeries(meta, cubes, f, "cap")!;
-  const nSeries = timeSeries(meta, cubes, f, "n")!;
-  const m = f.measure;
-  const fmt = fmtFor(m);
+function tiles(
+  parts: Slice[],
+  props: Props,
+  select: (id: string) => void,
+  x = 0,
+  y = 0,
+  w = 100,
+  h = 100,
+): ReactNode {
+  if (!parts.length) return null;
+  const measure = props.st.f.measure;
+  const value = (d: Slice) => d.total[measure];
+  if (parts.length === 1) {
+    const r = parts[0],
+      i = paletteIndex(props, r.id),
+      q = share(value(r), props.l.cur.total[measure]);
+    // Tiny marks have the same action on their full-size adjacent list row.
+    if (w < 10 || h < 12)
+      return (
+        <div
+          key={r.id}
+          aria-hidden
+          className="tile"
+          style={{
+            left: x + "%",
+            top: y + "%",
+            width: w + "%",
+            height: h + "%",
+            padding: 0,
+            backgroundColor: colors[i],
+          }}
+        />
+      );
+    return (
+      <button
+        key={r.id}
+        style={{ left: x + "%", top: y + "%", width: w + "%", height: h + "%", backgroundColor: colors[i] }}
+        className={"tile " + (i === 0 ? "deep" : "")}
+        title={r.name + " · " + fmtMeasure(value(r), measure)}
+        aria-label={r.name + " " + q}
+        onClick={() => select(r.id)}
+      >
+        <span>{r.name}</span>
+        <strong>{q}</strong>
+      </button>
+    );
+  }
+  const total = parts.reduce((a, b) => a + value(b), 0);
+  let j = 1,
+    v = value(parts[0]);
+  while (j < parts.length - 1 && v + value(parts[j]) / 2 < total / 2) v += value(parts[j++]);
+  const f = v / total,
+    a = parts.slice(0, j),
+    b = parts.slice(j);
+  return w * 1.8 >= h ? (
+    <>
+      {tiles(a, props, select, x, y, w * f, h)}
+      {tiles(b, props, select, x + w * f, y, w * (1 - f), h)}
+    </>
+  ) : (
+    <>
+      {tiles(a, props, select, x, y, w, h * f)}
+      {tiles(b, props, select, x, y + h * f, w, h * (1 - f))}
+    </>
+  );
+}
+function paletteIndex({ data: { meta }, st: { f, mix } }: Props, id: string) {
+  const list =
+    mix === "stage"
+      ? meta.stages
+      : mix === "geo"
+        ? meta.geos
+        : mix === "band"
+          ? meta.bands
+          : f.branch
+            ? meta.leaves.filter((l) => l.branch === f.branch)
+            : meta.branches;
+  return id === "U"
+    ? 7
+    : Math.max(
+        0,
+        list.findIndex((x) => x.id === id),
+      ) % 7;
+}
+function Allocation(props: Props) {
+  const { data, st, set, l } = props,
+    { mix, f } = st,
+    m = f.measure;
+  const before = prior(f);
+  const controls = ["Industry", "Stage", "Geography", "Size", "Theme"];
+  function select(id: string) {
+    if (mix === "leaf") {
+      if (f.leaf) set({ v: "industries" });
+      else if (f.branch) set({ v: "industries", l: id });
+      else set({ v: "industries", b: id, l: null });
+    } else if (mix === "theme") set({ v: "deals", theme: id });
+    else
+      set({
+        [mix === "stage" ? "st" : mix]: f[mix] === null ? id : null,
+        theme: mix === "band" && id !== "ge100" ? null : st.theme,
+      });
+  }
+  function body() {
+    if (mix === "theme") {
+      if (l.below || !data.deals) return <RowStatus data={data} l={l} />;
+      const denominator = l.recorded[m];
+      if (!denominator) return <p>No eligible rounds.</p>;
+      return (
+        <>
+          <p>
+            Overlapping tags · Share of {fmtMeasure(denominator, m)} {m === "n" ? "deals" : "in capital"} in
+            available {fmtCap(data.meta.dealFloor)}+ records.
+          </p>
+          {themes.map((t) => {
+            const value = totalRows(rowScope(l.rows, t.id, null))[m],
+              q = share(value, denominator);
+            return (
+              <button className="band" key={t.id} onClick={() => select(t.id)}>
+                <span>{t.name}</span>
+                <i>
+                  <b style={{ width: q }} />
+                </i>
+                <strong>{fmtMeasure(value, m)}</strong>
+                {q}
+              </button>
+            );
+          })}
+        </>
+      );
+    }
 
-  const tiles = [
-    { label: "Deals", value: fmtN(cur.total.n), now: cur.total.n, before: prev?.total.n },
-    { label: "Capital invested", value: fmtCap(cur.total.cap), now: cur.total.cap, before: prev?.total.cap },
-    {
-      label: "Average deal size",
-      value: cur.total.n ? fmtCap(cur.total.cap / cur.total.n) : "n/a",
-      now: cur.total.n ? cur.total.cap / cur.total.n : NaN,
-      before: prev && prev.total.n ? prev.total.cap / prev.total.n : undefined,
-    },
-    {
-      label: "Capital in $100M+ deals",
-      value: big ? fmtPct(big.total.cap / (cur.total.cap || 1)) : "n/a",
-      now: big ? big.total.cap / (cur.total.cap || 1) : NaN,
-      before: bigPrev && prev ? bigPrev.total.cap / (prev.total.cap || 1) : undefined,
-      pts: true,
-    },
-  ];
-
-  const onPeriod = (key: string) => {
-    const [a, b] = periodToRange(meta, key, f.gran);
-    set({ from: a, to: b, g: f.gran === "year" ? "q" : f.gran === "quarter" ? "m" : "m" });
-  };
-
-  // Stage mix: one query per stage, grouped by month.
-  const stageOk = supported(f, "stage");
-  const stageData = stageOk
-    ? (() => {
-        const per = meta.stages.map((_, i) => seriesByPeriod(meta, f, query(cubes, meta, { ...f, stage: i }, "m")!.byKey));
-        return per[0].map((pt, k) => ({
-          key: pt.p.key,
-          label: pt.p.label,
-          partial: pt.p.partial,
-          prelim: pt.p.preliminary,
-          values: per.map((ser) => val(ser[k].v, m)),
-        }));
-      })()
-    : null;
-
-  const geoOk = supported(f, "geo");
-  const geoItems = geoOk
-    ? meta.geos.map((g, i) => {
-        const ser = seriesByPeriod(meta, f, query(cubes, meta, { ...f, geo: i }, "m")!.byKey);
-        return { id: g.id, name: g.name, color: ACCENT, values: ser.map((x) => val(x.v, m)), total: ser.reduce((a, x) => a + val(x.v, m), 0) };
-      })
-    : null;
-  const geoLabels = capSeries.map((d) => d.label);
-
-  const bandOk = supported(f, "band");
-  const bandRes = bandOk ? query(cubes, meta, f, "band") : null;
-  const bandTotal = bandRes ? val(bandRes.total, m) : 0;
-
-  const capDelta = prev ? cur.total.cap / prev.total.cap - 1 : NaN;
-  const lede = `${ft}: ${fmtCap(cur.total.cap)} across ${fmtN(cur.total.n)} deals, ${rt}.${
-    prev ? ` Capital is ${fmtDelta(capDelta)} and deal count ${fmtDelta(cur.total.n / prev.total.n - 1)} against the prior period of equal length.` : ""
-  }`;
-
+    const parts = partition(data, f, mix);
+    if (!parts) return <p>Industry supports one additional dimension. Clear a filter to see this breakdown.</p>;
+    if (!balanced(parts, l)) return <p role="alert">Breakdown differs from the cube. See Methods.</p>;
+    if (!l.cur.total[m]) return <p>No disclosed deals in this selection.</p>;
+    if (mix !== "band") parts.sort((a, b) => b.total[m] - a.total[m]);
+    const old = before ? partition(data, before, mix) : null;
+    return (
+      <>
+        {mix === "band" && st.theme && <p>Selecting a band under $100M clears the list theme.</p>}
+        <div className="split">
+          <div className="map">
+            {tiles(
+              parts.filter((r) => r.total[m] > 0),
+              props,
+              select,
+            )}
+          </div>
+          <div className="list">
+            <div className="item labels">
+              <span>Category</span>
+              <span>{m === "cap" ? "Capital" : "Deals"}</span>
+              <span>Share</span>
+              <span>Change</span>
+            </div>
+            {parts.map((r) => (
+              <button className="item" key={r.id} onClick={() => select(r.id)}>
+                <span>
+                  <i style={{ background: colors[paletteIndex(props, r.id)] }} />
+                  {r.name}
+                </span>
+                <b>{fmtMeasure(r.total[m], m)}</b>
+                <span>{share(r.total[m], l.cur.total[m])}</span>
+                <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
+              </button>
+            ))}
+          </div>
+        </div>
+      </>
+    );
+  }
+  return (
+    <section className="section">
+      <div className="row">
+        <h2>{m === "cap" ? "Capital allocation" : "Deal mix"}</h2>
+        <div className="tabs">
+          {mixKeys.map((key, i) => (
+            <button aria-pressed={mix === key} key={key} onClick={() => set({ mix: key })}>
+              {controls[i]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {body()}
+    </section>
+  );
+}
+export function Overview(props: Props) {
+  const { st, set, data, l, previous } = props,
+    { f } = st,
+    m = f.measure,
+    cur = l.cur.total,
+    old = previous?.cur.total;
+  const before = prior(f),
+    months = data.meta.months;
+  const avg = ratio(cur.cap, cur.n);
+  const big = (scope: Ledger | null) => (scope?.eligible ? ratio(scope.eligible.cap, scope.cur.total.cap) : null);
+  const portion = big(l);
   return (
     <>
-      <p className={s.lede}>{lede}</p>
-      <div className={s.tiles}>
-        {tiles.map((t) => {
-          const d = t.before !== undefined && isFinite(t.now) && t.before ? (t.pts ? t.now - t.before : t.now / t.before - 1) : NaN;
-          return (
-            <div key={t.label} className={s.tile}>
-              <p className={s.tileLabel}>{t.label}</p>
-              <div className={s.tileValue}>{t.value}</div>
-              <div className={s.tileDelta}>
-                {isFinite(d) ? (
-                  <>
-                    <span className={d > 0 ? s.up : d < 0 ? s.down : undefined}>
-                      {t.pts ? `${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d * 100).toFixed(1)} pts` : fmtDelta(d)}
-                    </span>{" "}
-                    vs prior {f.to - f.from + 1} months
-                  </>
-                ) : t.label.startsWith("Capital in") && !big ? (
-                  "Not available with this filter combination"
-                ) : (
-                  "No prior period in range"
-                )}
+      <section className="hero">
+        <div className="fact">
+          <h1>
+            <Picker
+              label="Primary measure"
+              value={m}
+              choices={{ cap: "Capital invested", n: "Deal count" }}
+              onChange={(ms) => set({ ms })}
+            />
+          </h1>
+          <div className="amount">{fmtMeasure(cur[m], m)}</div>
+          <div className="compare">
+            {before ? (
+              <>
+                <Change value={cur[m]} old={old?.[m]} />
+                <span>
+                  vs {monthLabel(months[before.from])} – {monthLabel(months[before.to])}
+                </span>
+              </>
+            ) : (
+              "No prior period"
+            )}
+          </div>
+          <div className="facts">
+            {m === "cap" ? (
+              <div>
+                <span>Deal count</span>
+                <strong>{fmtN(cur.n)}</strong>
+                <Change value={cur.n} old={old?.n} />
               </div>
+            ) : (
+              <div>
+                <span>Capital invested</span>
+                <strong>{fmtCap(cur.cap)}</strong>
+                <Change value={cur.cap} old={old?.cap} />
+              </div>
+            )}
+            <div>
+              <span>Average deal size</span>
+              <strong>{avg === null ? "—" : fmtCap(avg)}</strong>
+              <Change value={avg} old={old ? ratio(old.cap, old.n) : null} />
             </div>
-          );
-        })}
-      </div>
-
-      <div className={s.grid2}>
-        <ChartFrame
-          title={`Capital invested by ${f.gran}`}
-          subtitle={`${ft}. $B. ${rt}.`}
-          foot="Hatched columns are preliminary. * marks a partial period."
-          table={{ columns: ["Period", "Capital ($M)"], rows: capSeries.map((d) => [d.label, d.value.toFixed(1)]) }}
-          summary={`Capital by period: ${capSeries.map((d) => `${d.label} ${fmtCap(d.value)}`).join("; ")}`}
-        >
-          <TimeColumns id="cap" data={capSeries} color={ACCENT} fmt={fmtCap} axisFmt={axisFor("cap")} unit="$B" onSelect={onPeriod} />
-        </ChartFrame>
-        <ChartFrame
-          title={`Deal count by ${f.gran}`}
-          subtitle={`${ft}. Number of completed deals with a disclosed size. ${rt}.`}
-          foot="Lighter line segment is preliminary. * marks a partial period."
-          table={{ columns: ["Period", "Deals"], rows: nSeries.map((d) => [d.label, fmtN(d.value)]) }}
-        >
-          <TimeLine data={nSeries} color={NEUTRAL} fmt={fmtN} axisFmt={axisFor("n")} unit="Deals" />
-        </ChartFrame>
-      </div>
-
-      <div className={s.section}>
-        <ChartFrame
-          title={`Stage mix, ${m === "cap" ? "capital" : "deal count"} by ${f.gran}`}
-          subtitle={`${ft}. Stage is derived from PitchBook's deal type. ${rt}.`}
-          actions={
-            <Seg
-              label="Scale"
-              value={st.pct ? "pct" : "abs"}
-              options={[
-                ["abs", "Values"],
-                ["pct", "100%"],
-              ]}
-              onChange={(v) => set({ pct: v === "pct" ? 1 : null })}
-            />
-          }
-          table={
-            stageData
-              ? { columns: ["Period", ...meta.stages.map((x) => x.name)], rows: stageData.map((d) => [d.label, ...d.values.map((v) => (m === "cap" ? v.toFixed(1) : fmtN(v)))]) }
-              : undefined
-          }
-        >
-          {stageData ? (
-            <StackedColumns
-              series={meta.stages.map((x, i) => ({ id: x.id, name: x.name, color: STAGE_COLOR[i] }))}
-              data={stageData}
-              pct={st.pct}
-              fmt={fmt}
-              axisFmt={axisFor(m)}
-              unit={m === "cap" ? "$B" : "Deals"}
-              onSelectSeries={(i) => combinable(f, "stage") && set({ st: meta.stages[i].id })}
-            />
-          ) : (
-            <Notice>Stage cannot be combined with the current industry and {f.geo !== null ? "geography" : "deal size"} filters. Clear one of them to see the stage mix.</Notice>
-          )}
-        </ChartFrame>
-      </div>
-
-      <div className={s.grid2}>
-        <div className={s.section}>
-          <ChartFrame title={`Geography, ${m === "cap" ? "capital" : "deals"} by ${f.gran}`} subtitle={`${ft}. HQ of the company. Shared scale. ${rt}.`}>
-            {geoItems ? (
-              <SmallMultiples items={geoItems} labels={geoLabels} fmt={fmt} onSelect={(id) => combinable(f, "geo") && set({ geo: id })} />
-            ) : (
-              <Notice>Geography cannot be combined with the current industry and stage or size filters.</Notice>
-            )}
-          </ChartFrame>
+            <div>
+              <span>{fmtCap(data.meta.dealFloor)}+ capital share</span>
+              <strong>{portion === null ? "—" : share(portion, 1)}</strong>
+              <Change value={portion} old={big(previous)} points />
+            </div>
+            {!l.eligible && <small>Size split unavailable with these filters.</small>}
+          </div>
         </div>
-        <div className={s.section}>
-          <ChartFrame
-            title={`Deal size bands, share of ${m === "cap" ? "capital" : "deals"}`}
-            subtitle={`${ft}. ${rt}.`}
-            table={bandRes ? { columns: ["Band", unitFor(m)], rows: meta.bands.map((b, i) => [b.name, fmt(val(bandRes.byKey.get(i) ?? { n: 0, cap: 0 }, m))]) } : undefined}
-          >
-            {bandRes ? (
-              <RankedBars
-                labelWidth={120}
-                items={meta.bands.map((b, i) => {
-                  const v = val(bandRes.byKey.get(i) ?? { n: 0, cap: 0 }, m);
-                  return { id: b.id, label: b.name, value: v, share: v / (bandTotal || 1), color: ACCENT, muted: f.band !== null && f.band !== i };
-                })}
-                fmt={fmt}
-                onSelect={(id) => set({ band: id })}
-                selectHint="Click to filter to this band"
-              />
-            ) : (
-              <Notice>Deal size cannot be combined with the current industry and stage or geography filters.</Notice>
-            )}
-          </ChartFrame>
-        </div>
-      </div>
+        <Funding {...props} />
+      </section>
+      <Allocation {...props} />
+      <DealPreview {...props} />
     </>
   );
 }

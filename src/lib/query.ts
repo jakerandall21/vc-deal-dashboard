@@ -2,7 +2,7 @@ import type { Cubes, CubeColumns, Dim, Filters, Meta } from "./types";
 
 // Each cube is an exact PitchBook pivot at month grain. A query can use a cube only
 // when the cube carries every dimension the query filters on or breaks down by.
-const CUBE_DIMS: Record<keyof Cubes, Dim[]> = {
+export const CUBE_DIMS: Record<keyof Cubes, Dim[]> = {
   it: ["leaf", "stage"],
   ig: ["leaf", "geo"],
   is: ["leaf", "band"],

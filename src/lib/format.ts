@@ -1,14 +1,15 @@
-// Number formats per the plan: $B with one decimal at $1B and above, $M below;
-// counts with thousands separators; no em or en dashes anywhere in UI copy.
-const one = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// Number formats per the plan: $B with two decimals at $1B and above, $M below;
+// counts with thousands separators.
+
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 export function fmtCap(m: number): string {
   if (!isFinite(m)) return "n/a";
   const a = Math.abs(m);
   const sign = m < 0 && a >= 0.005 ? "−" : "";
-  if (a >= 1000) return `${sign}$${one.format(a / 1000)}B`;
-  if (a >= 100) return `${sign}$${a.toFixed(0)}M`;
+  if (a > 0 && a < 0.005) return "<$0.01M";
+  if (a >= 1000) return `${sign}$${(a / 1000).toFixed(2)}B`;
+  if (a >= 100) return `${sign}$${+a.toFixed(2)}M`;
   if (a >= 10) return `${sign}$${a.toFixed(1)}M`;
   return `${sign}$${a.toFixed(2)}M`;
 }

@@ -1,20 +1,19 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import type { Cubes, Deal, Meta } from "@/lib/types";
-import { useUrlState, type View } from "./state";
+import { auditCubes, ledger, prior, validateRows, type Data } from "@/lib/ledger";
+import type { Meta, Deal, Cubes } from "@/lib/types";
+import { monthLabel } from "@/lib/query";
+import { themes, segments } from "@/lib/classification";
+import { clear, pages, useUrlState, type Setter, type UrlState } from "./state";
 import { FilterBar } from "./FilterBar";
 import { Overview } from "./views/Overview";
 import { Industries } from "./views/Industries";
 import { Deals } from "./views/Deals";
 import { Methods } from "./views/Methods";
-import { monthLabel } from "@/lib/query";
-import s from "./dash.module.css";
-
-export interface Data {
-  meta: Meta;
-  cubes: Cubes;
-  deals: Deal[] | null;
-}
+import { Audit, Icon, download, type Props } from "./Atlas";
+import { filterText } from "./views/util";
+import { fmtCap, fmtN } from "@/lib/format";
 
 async function load<T>(name: string): Promise<T> {
   const r = await fetch(`/api/data/${name}`, { cache: "no-cache" });
@@ -26,80 +25,170 @@ async function load<T>(name: string): Promise<T> {
 }
 
 export function Dashboard() {
-  const [data, setData] = useState<Data | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [data, update] = useState<Data>(),
+    [failure, fail] = useState(false);
   useEffect(() => {
-    Promise.all([load<Meta>("meta.json"), load<Cubes>("cubes.json")])
-      .then(([meta, cubes]) => {
-        setData({ meta, cubes, deals: null });
-        load<Deal[]>("deals.json")
-          .then((deals) => setData((d) => (d ? { ...d, deals } : d)))
-          .catch(() => setData((d) => (d ? { ...d, deals: [] } : d)));
-      })
-      .catch((e) => setErr(String(e)));
+    let current = true;
+    async function start() {
+      const [meta, cubes] = await Promise.all([load<Meta>("meta.json"), load<Cubes>("cubes.json")]);
+      if (!current) return;
+      update({ meta, cubes, deals: null });
+      try {
+        const deals = validateRows(meta, await load<Deal[]>("deals.json"));
+        if (current) update({ meta, cubes, deals });
+      } catch {
+        if (current)
+          update({
+            meta,
+            cubes,
+            deals: null,
+            rowError: "Deal records are unavailable or failed validation. Cube totals remain available.",
+          });
+      }
+    }
+    start().catch(() => {
+      if (current) fail(true);
+    });
+    return () => {
+      current = false;
+    };
   }, []);
-  const [st, set] = useUrlState(data?.meta ?? null);
-  const chips = useMemo(() => {
-    if (!data || !st) return [];
-    const m = data.meta;
-    const out: { k: string[]; label: string }[] = [];
-    if (st.f.leaf) out.push({ k: ["l", "b"], label: m.leaves.find((l) => l.id === st.f.leaf)!.name });
-    else if (st.f.branch) out.push({ k: ["b"], label: m.branches.find((b) => b.id === st.f.branch)!.name });
-    if (st.f.stage !== null) out.push({ k: ["st"], label: m.stages[st.f.stage].name });
-    if (st.f.geo !== null) out.push({ k: ["geo"], label: m.geos[st.f.geo].name });
-    if (st.f.band !== null) out.push({ k: ["band"], label: m.bands[st.f.band].name });
-    return out;
-  }, [data, st]);
-
-  if (err) return <div className={s.page}><p className={s.loading}>Could not load data ({err}).</p></div>;
-  if (!data || !st) return <div className={s.page}><p className={s.loading}>Loading PitchBook data</p></div>;
-  const { meta } = data;
-  const tabs: [View, string][] = [
-    ["overview", "Overview"],
-    ["industries", "Industries"],
-    ["deals", "Deals"],
-    ["methods", "Methods"],
+  const [st, set] = useUrlState(data?.meta);
+  if (failure)
+    return (
+      <main role="alert">
+        Could not load market data. <button onClick={() => location.reload()}>Retry</button>
+      </main>
+    );
+  if (!data || !st) return <main role="status">Loading PitchBook data…</main>;
+  if (st.errors.length)
+    return (
+      <main>
+        <h1>Check this selection</h1>
+        <p role="alert">{st.errors.join(" ")}</p>
+        <Link href="/">Reset selection</Link>
+      </main>
+    );
+  return <Market data={data} st={st} set={set} />;
+}
+function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
+  const { meta, cubes } = data;
+  const run = useMemo(() => {
+    try {
+      return auditCubes({ meta, cubes });
+    } catch {
+      return null;
+    }
+  }, [meta, cubes]);
+  if (!run) return <main role="alert">Malformed market data. Check the source files before continuing.</main>;
+  return <Shell data={data} st={st} set={set} run={run} />;
+}
+function Shell({ data, st, set, run }: { data: Data; st: UrlState; set: Setter; run: string[] }) {
+  const { meta } = data,
+    { view, f } = st;
+  const l = useMemo(() => ledger(data, f), [data, f]);
+  const before = prior(f);
+  const previous = before ? ledger(data, before) : null;
+  const props: Props = { data, st, set, l, previous };
+  const chips = [
+    f.branch || f.leaf || f.band !== null || f.stage !== null || f.geo !== null ? filterText(meta, f) : null,
+    st.theme ? themes.find((t) => t.id === st.theme)?.name + " · list only" : null,
+    segments.find((t) => t.id === st.segment)?.name,
+  ].filter(Boolean);
+  const warnings = [
+    ...run,
+    ...l.issues,
+    ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
+  const prelim = meta.months[f.to] >= meta.preliminaryFrom;
+  const exportTotals = () =>
+    download(
+      [
+        ["Period", "Months", "Cube", "Capital ($M)", "Deal count", "Preliminary", "Partial", "Scope", "Run"],
+        ...l.series.map(({ p, v }) => [
+          p.label,
+          p.months.map((i) => meta.months[i]).join(" "),
+          l.cur.cube,
+          v.cap,
+          v.n,
+          p.preliminary ? "yes" : "no",
+          p.partial ? "yes" : "no",
+          filterText(meta, f),
+          meta.runId,
+        ]),
+      ],
+      "vc-totals",
+    );
   return (
-    <div className={s.page}>
-      <header className={s.mast}>
-        <div>
-          <p className={s.kicker}>Global venture capital</p>
-          <h1 className={s.h1}>Venture deal activity</h1>
-        </div>
-        <p className={s.source}>
-          Source: PitchBook Data, Inc. Data through {monthLabel(meta.dataEnd)}, pulled {meta.pulledOn}. Completed VC deals with a disclosed size.
-        </p>
-      </header>
-      <nav className={s.nav} aria-label="Views">
-        {tabs.map(([v, l]) => (
-          <button key={v} aria-current={st.view === v ? "page" : undefined} onClick={() => set({ v: v === "overview" ? null : v })}>
-            {l}
+    <>
+      <a href="#content" className="skip">
+        Skip to data
+      </a>
+      <header>
+        <div className="bar">
+          <button className="logo" onClick={() => set({ v: "overview" })}>
+            <svg viewBox="0 0 36 36" aria-hidden>
+              <circle cx="27" cy="8.8" r="8.7" fill="#ff7758" />
+              <path fill="#005846" d="M0 17A17 17 0 0 1 17 0v17ZM0 19.5h36a18 16.5 0 0 1-36 0" />
+            </svg>
+            Global VC
           </button>
-        ))}
-      </nav>
-      {st.view !== "methods" && <FilterBar meta={meta} f={st.f} set={set} />}
-      {st.view !== "methods" && chips.length > 0 && (
-        <div className={s.chips} aria-label="Active filters">
-          {chips.map((c) => (
-            <span key={c.label} className={s.chip}>
-              {c.label}
-              <button aria-label={`Remove ${c.label}`} onClick={() => set(Object.fromEntries(c.k.map((k) => [k, null])))}>
-                ×
+          <nav aria-label="Views">
+            {Object.entries(pages).map(([v, title]) => (
+              <button key={v} aria-current={v === view ? "page" : undefined} onClick={() => set({ v })}>
+                {title}
               </button>
-            </span>
-          ))}
+            ))}
+          </nav>
+          <FilterBar meta={meta} st={st} set={set} />
+        </div>
+      </header>
+      {(!!chips.length || prelim) && (
+        <div className="scope">
+          {!!chips.length && (
+            <>
+              <b>{chips.join(" · ")}</b>
+              <button className="txt" onClick={() => set(clear)}>
+                Clear ×
+              </button>
+            </>
+          )}
+          {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
+          <span>
+            Global · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
+          </span>
         </div>
       )}
-      <main>
-        {st.view === "overview" && <Overview data={data} st={st} set={set} />}
-        {st.view === "industries" && <Industries data={data} st={st} set={set} />}
-        {st.view === "deals" && <Deals data={data} st={st} set={set} />}
-        {st.view === "methods" && <Methods data={data} />}
+      <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
+        {warnings.length > 0 && (
+          <details className="warning">
+            <summary>Reconciliation warning · {warnings[0]}</summary>
+            {warnings.slice(1).map((t, i) => (
+              <p key={i}>{t}</p>
+            ))}
+            <Audit l={l} data={data} />
+          </details>
+        )}
+        {view === "overview" && <Overview {...props} />}
+        {view === "industries" && <Industries {...props} />}
+        {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
+        {view === "methods" && (
+          <>
+            <h1>Methods</h1>
+            <p>
+              {filterText(meta, f)} · {meta.runId}
+            </p>
+            <Audit l={l} data={data} />
+            <Methods data={data} />
+          </>
+        )}
+        <footer>
+          <span>PitchBook Data, Inc. · USD · Through {monthLabel(meta.dataEnd)} · Internal use only</span>
+          <button className="txt" onClick={exportTotals}>
+            <Icon name="export" /> Export market totals
+          </button>
+        </footer>
       </main>
-      <footer className={s.foot}>
-        Source: PitchBook Data, Inc. Universe: {meta.universe} Run {meta.runId}. Months from {monthLabel(meta.preliminaryFrom)} are preliminary. Internal use only.
-      </footer>
-    </div>
+    </>
   );
 }

@@ -1,0 +1,234 @@
+import { CUBE_DIMS as dimensions, query, supported, seriesByPeriod, type Agg } from "./query";
+import type { Cubes, Deal, Dim, Filters, Meta } from "./types";
+import { classify, segments, software, tags } from "./classification";
+
+export interface Data {
+  meta: Meta;
+  cubes: Cubes;
+  deals: Deal[] | null;
+  rowError?: string;
+}
+export const zero = { cap: 0, n: 0 };
+export function sum(xs: Iterable<Agg>): Agg {
+  const out = { ...zero };
+  for (const x of xs) {
+    out.n += x.n;
+    out.cap += x.cap;
+  }
+  return out;
+}
+export function totalRows(ds: Deal[]): Agg {
+  return { n: ds.length, cap: ds.reduce((t, d) => t + d.size, 0) };
+}
+export function minus(x: Agg, y: Agg) {
+  return { n: x.n - y.n, cap: x.cap - y.cap };
+}
+// Ignore only floating-point accumulation noise (one billionth of a million USD).
+export function equal(a: Agg, b: Agg) {
+  return a.n === b.n && Math.abs(a.cap - b.cap) < 1e-9;
+}
+export function exact(x: Agg) {
+  return `${x.cap < 0 ? "−" : ""}$${+Math.abs(x.cap).toFixed(9)}M · ${x.n.toLocaleString("en-US")} ${Math.abs(x.n) === 1 ? "deal" : "deals"}`;
+}
+export function prior(f: Filters): Filters | null {
+  const from = f.from - (f.to - f.from + 1);
+  return from < 0 ? null : { ...f, from, to: f.from - 1 };
+}
+export function globalCut(f: Filters): Filters {
+  return { ...f, leaf: null, branch: null, band: null, geo: null, stage: null };
+}
+
+// Compare all common monthly margins. Comparing only the grand totals would
+// miss equal and opposite changes in two leaves, months, stages or bands.
+export function auditCubes({ meta, cubes }: Pick<Data, "meta" | "cubes">) {
+  const sizes = {
+    leaf: meta.leaves.length,
+    stage: meta.stages.length,
+    band: meta.bands.length,
+    geo: meta.geos.length,
+  };
+  const baseline = new Map<string, { cube: string; values: Map<string, Agg> }>();
+  const issues: string[] = [];
+  for (const name of Object.keys(dimensions) as (keyof Cubes)[]) {
+    const c = cubes[name],
+      dims = dimensions[name];
+    const cols = [c.m, c.n, c.cap, ...dims.map((d) => c[d])];
+    if (cols.some((xs) => !xs || xs.length !== c.m.length)) throw Error("Incomplete cube " + name);
+    const groups = ["month" as const, ...dims];
+    const margins = groups.map(() => new Map<string, Agg>());
+    for (let j = 0; j < c.m.length; j++) {
+      if (
+        !Number.isInteger(c.m[j]) ||
+        !meta.months[c.m[j]] ||
+        !Number.isSafeInteger(c.n[j]) ||
+        c.n[j] < 0 ||
+        !Number.isFinite(c.cap[j]) ||
+        c.cap[j] < 0 ||
+        dims.some((d) => {
+          const i = c[d]![j];
+          return !Number.isInteger(i) || i < 0 || i >= sizes[d];
+        })
+      )
+        throw Error("Invalid cube cell in " + name);
+      groups.forEach((d, k) => {
+        const id = meta.months[c.m[j]] + (d === "month" ? "" : " / " + c[d]![j]);
+        const z = margins[k].get(id) ?? { ...zero };
+        z.cap += c.cap[j];
+        z.n += c.n[j];
+        margins[k].set(id, z);
+      });
+    }
+    const reported = meta.cubeTotals[name],
+      actual = sum(margins[0].values());
+    if (reported && !equal(actual, reported))
+      issues.push(`${name} differs from run total by ${exact(minus(actual, reported))}`);
+    groups.forEach((d, k) => {
+      const first = baseline.get(d),
+        values = margins[k];
+      if (!first) {
+        baseline.set(d, { cube: name, values });
+        return;
+      }
+      for (const id of new Set([...values.keys(), ...first.values.keys()])) {
+        const diff = minus(values.get(id) ?? zero, first.values.get(id) ?? zero);
+        if (!equal(diff, zero)) issues.push(`${name} minus ${first.cube}, ${d} ${id}: ${exact(diff)}`);
+      }
+    });
+  }
+  return issues;
+}
+export function validateRows(meta: Meta, rows: Deal[]) {
+  const ids = new Set<string>();
+  for (const d of rows) {
+    if (
+      !d.id ||
+      ids.has(d.id) ||
+      !Number.isFinite(d.size) ||
+      d.size < meta.dealFloor ||
+      !meta.leaves[d.leaf] ||
+      !meta.geos[d.geo] ||
+      !meta.months[d.m] ||
+      d.date.slice(0, 7) !== meta.months[d.m] ||
+      (d.stage !== null && !meta.stages[d.stage])
+    )
+      throw Error("Invalid or duplicate deal row");
+    ids.add(d.id);
+  }
+  return rows;
+}
+export function filterRows({ meta, deals }: Data, f: Filters) {
+  if (f.band !== null && meta.bands[f.band].id !== "ge100") return [];
+  return (deals ?? []).filter(
+    (d) =>
+      d.m >= f.from &&
+      d.m <= f.to &&
+      (!f.branch || meta.leaves[d.leaf].branch === f.branch) &&
+      (!f.leaf || meta.leaves[d.leaf].id === f.leaf) &&
+      (f.stage === null || d.stage === f.stage) &&
+      (f.geo === null || d.geo === f.geo),
+  );
+}
+export function rowScope(rows: Deal[], theme: string | null, segment: string | null) {
+  return rows.filter(
+    (d) => (!segment || classify(d).id === segment) && (!theme || tags(d).some((t) => t.id === theme)),
+  );
+}
+
+export function ledger(data: Data, f: Filters) {
+  const { cubes, meta } = data;
+  const cur = query(cubes, meta, f, "m");
+  if (!cur) throw Error("Unsupported scope");
+  const global = query(cubes, meta, globalCut(f), null)!.total;
+  const rows = filterRows(data, f),
+    recorded = totalRows(rows);
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  const bandOk = supported(f, "band") && floor >= 0 && meta.dealFloor === 100;
+  const below = f.band !== null && f.band !== floor;
+  const high = bandOk ? query(cubes, meta, { ...f, band: floor }, "m")! : null;
+  const eligible = high ? (below ? zero : high.total) : null;
+  const low = bandOk
+    ? sum([...query(cubes, meta, f, "band")!.byKey].filter(([i]) => i !== floor).map(([, v]) => v))
+    : null;
+  const issues: string[] = [];
+  const byMonth = new Map<number, Agg>();
+  for (const d of rows) {
+    const z = byMonth.get(d.m) ?? { ...zero };
+    z.n++;
+    z.cap += d.size;
+    byMonth.set(d.m, z);
+  }
+  if (!below && data.deals) {
+    for (let m = f.from; m <= f.to; m++) {
+      const actual = byMonth.get(m) ?? zero,
+        expected = (high ?? cur).byKey.get(m) ?? zero;
+      const diff = minus(actual, expected);
+      if (high ? !equal(diff, zero) : diff.n > 0 || diff.cap > 1e-9)
+        issues.push(`${meta.months[m]} · rows minus ${high ? "floor cube" : "selected total"}: ${exact(diff)}`);
+    }
+  }
+  if (eligible && low && !equal(sum([eligible, low]), cur.total))
+    issues.push("Size bands differ from the selected total.");
+  return { global, cur, rows, recorded, eligible, low, below, issues, series: seriesByPeriod(meta, f, cur.byKey) };
+}
+export type Ledger = ReturnType<typeof ledger>;
+export interface Slice {
+  id: string;
+  name: string;
+  total: Agg;
+  trend: Agg[];
+  residual?: boolean;
+}
+export function partition(data: Data, f: Filters, dim: Dim): Slice[] | null {
+  const { meta, cubes } = data;
+  if (!supported(f, dim)) return null;
+  const labels =
+    dim === "leaf"
+      ? f.leaf
+        ? meta.leaves.filter((l) => l.id === f.leaf)
+        : f.branch
+          ? meta.leaves.filter((l) => l.branch === f.branch)
+          : meta.branches
+      : { stage: meta.stages, geo: meta.geos, band: meta.bands }[dim].filter(
+          (_, i) => f[dim] === null || i === f[dim],
+        );
+  return labels.map(({ id, name }) => {
+    const next =
+      dim === "leaf"
+        ? f.branch || f.leaf
+          ? { ...f, leaf: id }
+          : { ...f, branch: id }
+        : {
+            ...f,
+            [dim]: { stage: meta.stages, geo: meta.geos, band: meta.bands }[dim].findIndex((d) => d.id === id),
+          };
+    const res = query(cubes, meta, next, "m")!;
+    return { id, name, total: res.total, trend: seriesByPeriod(meta, f, res.byKey).map((d) => d.v) };
+  });
+}
+export function splitLeaf(data: Data, f: Filters, l: Ledger): Slice[] | null {
+  if (!f.leaf || l.issues.length || (!l.below && !data.deals)) return null;
+  const soft = software(data.meta, f.leaf);
+  const parts = (soft ? segments : [{ id: "all", name: "Qualifying rounds" }]).map(({ id, name }) => {
+    const rows = soft ? l.rows.filter((d) => classify(d).id === id) : l.rows;
+    const trend = l.series.map(({ p }) => totalRows(rows.filter((d) => p.months.includes(d.m))));
+    return { id, name, total: totalRows(rows), trend };
+  });
+  const residual = l.low ?? minus(l.cur.total, l.recorded);
+  const trend = l.series.map(({ v }, j) => minus(v, sum(parts.map((p) => p.trend[j]))));
+  return [
+    ...parts,
+    {
+      id: "residual",
+      name: l.low ? "Deals under $100M" : "Unverified remainder",
+      total: residual,
+      trend,
+      residual: true,
+    },
+  ];
+}
+export function balanced(parts: Slice[], l: Ledger) {
+  return (
+    equal(sum(parts.map((p) => p.total)), l.cur.total) &&
+    l.series.every(({ v }, j) => equal(sum(parts.map((p) => p.trend[j])), v))
+  );
+}

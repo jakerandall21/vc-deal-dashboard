@@ -1,10 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
-import type { Data } from "../Dashboard";
+import type { Data } from "@/lib/ledger";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
-import u from "../ui.module.css";
+
 import s from "../dash.module.css";
+import { segments, themes } from "@/lib/classification";
 
 const STATUS: Record<string, [string, string]> = {
   pass: ["Pass", s.pass],
@@ -27,7 +28,12 @@ export function Methods({ data }: { data: Data }) {
   const codes = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return meta.codeMap
-      .filter((c) => !needle || c.code.toLowerCase().includes(needle) || (leafName.get(c.leaf) ?? "").toLowerCase().includes(needle))
+      .filter(
+        (c) =>
+          !needle ||
+          c.code.toLowerCase().includes(needle) ||
+          (leafName.get(c.leaf) ?? "").toLowerCase().includes(needle),
+      )
       .sort((a, b) => b.cap - a.cap);
   }, [meta.codeMap, q, leafName]);
   const nPass = meta.checks.filter((c) => c.status === "pass").length;
@@ -38,7 +44,7 @@ export function Methods({ data }: { data: Data }) {
         <h3>Run</h3>
         <dl className={s.kv}>
           <dt>Source</dt>
-          <dd>PitchBook, working copy &ldquo;Dashboard Deals - Claude&rdquo;</dd>
+          <dd>PitchBook</dd>
           <dt>Run</dt>
           <dd>{meta.runId}</dd>
           <dt>Pulled on</dt>
@@ -46,10 +52,13 @@ export function Methods({ data }: { data: Data }) {
           <dt>Data through</dt>
           <dd>{monthLabel(meta.dataEnd)}</dd>
           <dt>Preliminary from</dt>
-          <dd>{monthLabel(meta.preliminaryFrom)} (hatched in charts; PitchBook keeps adding deals to recent months)</dd>
+          <dd>
+            {monthLabel(meta.preliminaryFrom)} (hatched in charts; PitchBook keeps adding deals to recent months)
+          </dd>
           <dt>Deal rows</dt>
           <dd>
-            {deals ? `${fmtN(deals.length)} deals` : "loading"}, complete at or above {fmtCap(meta.dealFloor)}
+            {deals ? `${fmtN(deals.length)} deals` : (data.rowError ?? "loading")}, row threshold{" "}
+            {fmtCap(meta.dealFloor)}
           </dd>
         </dl>
 
@@ -73,16 +82,29 @@ export function Methods({ data }: { data: Data }) {
 
         <h3>How totals are built</h3>
         <p>
-          Every total comes from PitchBook pivot tables at month grain, not from summing deal rows. PitchBook limits how many
-          cells one pivot can return, so the data is held as four exact cubes rather than one: industry by stage, industry by
-          geography, industry by deal size band, and stage by geography by band. Each chart reads the one cube that holds all
-          of its active filters.
+          Market totals come from monthly PitchBook pivots. Each chart uses one cube that supports all its filters.
+          Atlas checks monthly capital and counts across all four cubes and their shared dimensions. Where size is
+          available, Atlas also checks the recorded rounds against the $100M+ band each month. An industry filtered
+          by stage or geography has no size breakdown. Its remainder may include missing large rounds, so Atlas
+          labels it unverified. Prior periods use the same number of months immediately before the selection.
         </p>
         <ul>
-          <li>Industry can be combined with one of stage, geography or size band at a time. Stage, geography and band can be combined freely when no industry is chosen.</li>
-          <li>Filters that cannot be combined are disabled, with the reason on hover. Nothing is estimated to fill the gap.</li>
-          <li>United States comes from a separate pivot filtered to US headquarters. Rest of world is all other regions outside Europe and Asia.</li>
-          <li>The $25M to $50M and $50M to $100M bands are differences between pivots pulled in the same session with deal size floors of $50M and $100M.</li>
+          <li>
+            Industry can be combined with one of stage, geography or size band at a time. Stage, geography and band
+            can be combined freely when no industry is chosen.
+          </li>
+          <li>
+            The filter form explains unsupported combinations before applying them. Missing intersections are never
+            estimated.
+          </li>
+          <li>
+            United States comes from a separate pivot filtered to US headquarters. Rest of world is all other
+            regions outside Europe and Asia.
+          </li>
+          <li>
+            The $25M to $50M and $50M to $100M bands are differences between pivots pulled in the same session with
+            deal size floors of $50M and $100M.
+          </li>
         </ul>
         <dl className={s.kv}>
           {Object.entries(meta.cubeTotals).map(([k, t]) => (
@@ -95,12 +117,30 @@ export function Methods({ data }: { data: Data }) {
           ))}
         </dl>
 
+        <h3>Software segments and themes</h3>
+        <p>
+          Atlas rules v1 use current company attributes. These are derived labels, separate from PitchBook’s
+          industry codes. Search verticals first, then emerging spaces, then keywords. The first matching software
+          rule wins. Other tagged and untagged rounds stay separate. Theme matches can overlap and affect only the
+          deal list. A dash indicates an unavailable value.
+        </p>
+        <details>
+          <summary>Matching rules</summary>
+          {[...segments, ...themes].map(
+            (r) =>
+              r.test && (
+                <p key={r.id}>
+                  <strong>{r.name}</strong> <code>{r.test.source}</code>
+                </p>
+              ),
+          )}
+        </details>
         <h3>Industry tree</h3>
         <p>
-          Each deal is placed in one leaf by its PitchBook primary industry code, so leaves add up to branches and branches add
-          up to the total. The tree has {meta.branches.filter((b) => b.id !== "U").length} branches and{" "}
-          {meta.leaves.filter((l) => l.id !== "U").length} leaves, plus Unclassified for deals with no industry code.
-          Themes such as AI or cybersecurity cut across the tree and are shown as overlays, not leaves.
+          Each deal is placed in one leaf by its PitchBook primary industry code, so leaves add up to branches and
+          branches add up to the total. The tree has {meta.branches.filter((b) => b.id !== "U").length} branches
+          and {meta.leaves.filter((l) => l.id !== "U").length} leaves, plus Unclassified for deals with no industry
+          code. Themes such as AI or cybersecurity cut across the tree and are shown as overlays.
         </p>
       </div>
 
@@ -108,12 +148,17 @@ export function Methods({ data }: { data: Data }) {
         <label className={s.sub}>
           Find a code or leaf
           <br />
-          <input className={s.search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Biotechnology" />
+          <input
+            className={s.search}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="e.g. Biotechnology"
+          />
         </label>
         <span className={s.sub}>{fmtN(codes.length)} codes</span>
       </div>
-      <div className={u.tableWrap}>
-        <table className={u.table}>
+      <div className={s.tableWrap} role="region" aria-label="Industry mapping" tabIndex={0}>
+        <table className={s.table}>
           <thead>
             <tr>
               <th>PitchBook industry code</th>
