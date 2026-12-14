@@ -10,3 +10,5 @@ export * from "./themes";
 export * from "./takeaways";
 export * from "./text";
 export type { Agg, Period } from "./query";
+export { fmtN } from "./format";
+export { monthLabel } from "./query";

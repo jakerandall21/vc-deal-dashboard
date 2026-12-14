@@ -1,3 +1,5 @@
+import { houseRuleViolations } from "../text";
+import { fmtN as fmtNV2, monthLabel as monthLabelV2 } from "../v2";
 import { describe, expect, it } from "vitest";
 import { close, fixture, st, tiny } from "./helpers";
 import { companiesCsv, companiesIn, companyDeals, companyProfile, csvCell, dealsCsv, dealsIn, topCompanies, topDeals } from "../companies";
@@ -66,8 +68,15 @@ describe("companies and deals", () => {
     expect(p.verticals).toContain(AI_VERTICAL);
     expect(p.investors[0]).toMatchObject({ name: "Lead Fund 01", rounds: 2, led: 2 });
     expect(p.branch).toEqual({ id: "1", name: "Software" });
+    expect(p.coverage).toMatchObject({ source: "rows", label: "$100M+ deals", rows: { cap: 520, n: 2 } });
+    expect(houseRuleViolations(p.coverage.text)).toEqual([]);
     expect(companyDeals(t, "c1").map((v) => v.anchor)).toEqual(["deal-d4", "deal-d5"]);
     expect(companyProfile(t, "nope")).toBeNull();
+  });
+
+  it("v2 re-exports the number and month formats", () => {
+    expect(fmtNV2(12345)).toBe("12,345");
+    expect(monthLabelV2("2024-03")).toMatch(/2024/);
   });
 
   it("CSV escapes quotes, commas and formula prefixes", () => {

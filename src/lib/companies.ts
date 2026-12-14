@@ -1,7 +1,7 @@
 import type { Deal } from "./types";
 import type { Agg } from "./query";
 import type { Dataset } from "./dataset";
-import { companyFacts, type Scope, type SegmentId } from "./scope";
+import { companyFacts, rowsLabel, type Scope, type SegmentId } from "./scope";
 import { matchingRows, rowsCoverage, scopeConstraint, type Coverage, type Unavailable } from "./resolve";
 import { capText } from "./text";
 import type { GlobalState } from "./urlState";
@@ -258,6 +258,8 @@ export interface CompanyProfile {
   raisedToDate: number | null;
   /** Investors across rounds, most rounds first, then by name. */
   investors: { name: string; rounds: number; led: number }[];
+  /** Row-sourced: every round shown is a deal row of the floor or more, whatever the period. */
+  coverage: Coverage;
 }
 
 function splitList(s: string | null | undefined): string[] {
@@ -284,6 +286,8 @@ export function companyProfile(ds: Dataset, companyId: string): CompanyProfile |
   }
   const leaf = meta.leaves[d.leaf];
   const branch = meta.branches[ds.branchOfLeaf[d.leaf]];
+  const total: Agg = { cap: rounds.reduce((a, r) => a + r.deal.size, 0), n: rounds.length };
+  const label = rowsLabel(meta.dealFloor);
   const site = d.website ? (/^https?:\/\//.test(d.website) ? d.website : `https://${d.website}`) : null;
   return {
     companyId,
@@ -304,9 +308,10 @@ export function companyProfile(ds: Dataset, companyId: string): CompanyProfile |
     keywords: splitList(d.keywords),
     segment: f.segment,
     rounds,
-    total: { cap: rounds.reduce((a, r) => a + r.deal.size, 0), n: rounds.length },
+    total,
     raisedToDate: d.raisedToDate,
     investors: [...inv.values()].sort((a, b) => b.rounds - a.rounds || b.led - a.led || a.name.localeCompare(b.name)),
+    coverage: { source: "rows", label, text: `${label}, every round of ${capText(meta.dealFloor)} or more`, rows: total },
   };
 }
 
