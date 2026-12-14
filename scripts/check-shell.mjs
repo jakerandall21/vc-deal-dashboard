@@ -163,7 +163,7 @@ check("drill All VC to branch to leaf to segment to company by clicking bars", p
 check("segment breadcrumb has four levels", crumbs === 4, `${crumbs}`);
 await go(page, leafPath);
 const residualBar = V(page, '[data-panel="composition"] [role="option"]', { hasText: "Deals under" });
-const residualLabel = (await residualBar.count()) === 1 ? await residualBar.getAttribute("aria-label") : "";
+const residualLabel = (await residualBar.count()) === 1 ? ((await residualBar.getAttribute("aria-label")) ?? (await residualBar.textContent()) ?? "") : "";
 check("residual bar is shown and says it is not drillable", /not available for drill-down/i.test(residualLabel ?? ""), residualLabel ?? "");
 const urlBeforeResidual = page.url();
 await residualBar.click();

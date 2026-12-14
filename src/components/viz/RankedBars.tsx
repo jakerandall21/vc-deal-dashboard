@@ -97,9 +97,11 @@ export function RankedBars(props: RankedBarsProps) {
   const tipAnchor = hover?.anchor ?? (kb.focused ? kbAnchor : null);
   const tip = tipIndex !== null ? items[tipIndex] : null;
 
-  const ariaLabel = (d: RankedItem) => {
-    const parts = [`${d.label}: ${valueText(d)}`];
-    if (shareText(d)) parts.push(`${shareText(d)} of total`);
+  // The option's name comes from its content, so the visible text is always part of the name
+  // (WCAG 2.5.3 Label in Name). This adds what the row does not show.
+  const hiddenSuffix = (d: RankedItem) => {
+    const parts: string[] = [];
+    if (shareText(d)) parts.push("of total");
     if (d.note) parts.push(d.note);
     if ((d.variant === "residual" || d.drillable === false) && onSelect) parts.push(residualNote);
     return parts.join(", ");
@@ -128,20 +130,20 @@ export function RankedBars(props: RankedBarsProps) {
               id={kb.markId(i)}
               role="option"
               aria-selected={kb.active === i}
-              aria-label={ariaLabel(d)}
               className={`${s.row} ${s[variant]} ${drillable(i) ? s.drillable : ""} ${kb.focused && kb.active === i ? s.active : ""}`}
               onPointerEnter={(e) => setHover({ i, anchor: anchorOf(e.currentTarget.querySelector(`.${s.bar}`))! })}
               onPointerDown={() => kb.setActive(i)}
               onClick={() => drillable(i) && onSelect?.(d.id)}
             >
-              <span className={s.name}>{d.label}</span>
+              <span className={s.name}>{d.label}</span>{" "}
               <span className={s.track}>
                 <span className={s.bar} style={{ "--viz-frac": frac } as CSSProperties} />
                 <span className={s.values}>
                   <span className={s.value}>{valueText(d)}</span>
-                  {shareText(d) && <span className={s.share}>{shareText(d)}</span>}
+                  {shareText(d) && <> <span className={s.share}>{shareText(d)}</span></>}
                 </span>
               </span>
+              {hiddenSuffix(d) && <span className={s.srOnly}> {hiddenSuffix(d)}</span>}
             </div>
           );
         })}

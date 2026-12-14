@@ -156,6 +156,19 @@ export function SlopeChart(props: SlopeChartProps) {
                     <circle className={`${s.dot} ${ctx ? s.dotContext : ""}`} cx={layout.x1} cy={yb} r={DOT_R} />
                     {Math.abs(layout.ly[i] - ya) > 2 && <path className={s.leader} d={`M${layout.x0 - DOT_R - 2},${ya}L${layout.x0 - 10},${layout.ly[i]}`} />}
                     {Math.abs(layout.ry[i] - yb) > 2 && <path className={s.leader} d={`M${layout.x1 + DOT_R + 2},${yb}L${layout.x1 + 10},${layout.ry[i]}`} />}
+                  </g>
+                  <line className={s.lineHit} x1={layout.x0} y1={ya} x2={layout.x1} y2={yb} />
+                  <rect className={s.hit} x={layout.x1 + 8} y={layout.ry[i] - lineH / 2} width={Math.max(0, Math.min(W - layout.x1 - 8, measure(layout.rightText[i]) + 8))} height={lineH} />
+                </g>
+              );
+            })}
+            {/* End labels sit outside the options, so each option's name (which starts with the
+                series name) is not contradicted by text inside it. The hit areas above cover them. */}
+            <g aria-hidden="true" pointerEvents="none">
+              {items.map((d, i) => {
+                const strong = d.variant === "focus" || tipItem === i;
+                return (
+                  <g key={d.id}>
                     <text className={`${s.seriesLabel} ${strong ? s.endLabelStrong : ""}`} x={layout.x0 - 12} y={layout.ly[i]} dy="0.32em" textAnchor="end">
                       {layout.leftText[i]}
                     </text>
@@ -163,11 +176,9 @@ export function SlopeChart(props: SlopeChartProps) {
                       {layout.rightText[i]}
                     </text>
                   </g>
-                  <line className={s.lineHit} x1={layout.x0} y1={ya} x2={layout.x1} y2={yb} />
-                  <rect className={s.hit} x={layout.x1 + 8} y={layout.ry[i] - lineH / 2} width={Math.max(0, Math.min(W - layout.x1 - 8, measure(layout.rightText[i]) + 8))} height={lineH} />
-                </g>
-              );
-            })}
+                );
+              })}
+            </g>
           </svg>
         )}
       </div>

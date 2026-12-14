@@ -6,7 +6,7 @@
  *
  * Uses the globally installed Playwright (never installed by this repo). Asserts:
  *  - each chart contributes exactly one tab stop (static count and a real Tab walk)
- *  - arrow keys change aria-activedescendant to a mark with an id, a role and an aria-label
+ *  - arrow keys change aria-activedescendant to a mark with an id, a role and an accessible name
  *  - Enter fires the drill handler on a drillable mark
  *  - "View as table" renders a <table> with <caption> and scoped headers
  *  - no rendered text under 12px; text contrast at least 4.5:1
@@ -137,9 +137,9 @@ async function open(width, theme) {
     check(moved, `chart ${i} (${kind}) arrow keys change aria-activedescendant (${a0} -> ${a1} -> ${a2})`);
     const mark = await page.evaluate((id) => {
       const e = id && document.getElementById(id);
-      return e ? { role: e.getAttribute("role"), label: e.getAttribute("aria-label") } : null;
+      return e ? { role: e.getAttribute("role"), label: e.getAttribute("aria-label") ?? e.textContent.replace(/\s+/g, " ").trim() } : null;
     }, a2);
-    check(!!mark && !!mark.role && !!mark.label, `chart ${i} active mark has role and aria-label (${mark?.role}: ${mark?.label?.slice(0, 60)})`);
+    check(!!mark && !!mark.role && !!mark.label, `chart ${i} active mark has role and name (${mark?.role}: ${mark?.label?.slice(0, 60)})`);
     if (role === "grid") {
       await page.keyboard.press("ArrowDown");
       const a3 = await container.getAttribute("aria-activedescendant");
