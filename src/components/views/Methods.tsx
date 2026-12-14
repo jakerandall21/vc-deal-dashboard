@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { exact, sum, type Data, type auditCoverage } from "@/lib/ledger";
-import { fmtCap, fmtN } from "@/lib/format";
+import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
 import { lenses, scenarioChecks } from "@/lib/surface";
 import type { Filters } from "@/lib/types";
 import { rangeText } from "./util";
@@ -17,10 +17,10 @@ const STATUS: Record<string, [string, string]> = {
 };
 
 const CUBE_NAME: Record<string, string> = {
-  it: "Industry by stage",
-  ig: "Industry by geography",
-  is: "Industry by size band",
-  tgs: "Stage by geography by band",
+  it: "Industry by Stage",
+  ig: "Industry by Geography",
+  is: "Industry by Size Band",
+  tgs: "Stage by Geography by Band",
 };
 
 export function Methods({
@@ -58,18 +58,16 @@ export function Methods({
         <h3>Run</h3>
         <dl className={s.kv}>
           <dt>Source</dt>
-          <dd>{meta.runId === "SYNTHETIC" ? "Synthetic demo" : "PitchBook"}</dd>
+          <dd>{meta.runId === "SYNTHETIC" ? "Synthetic Demo" : "PitchBook"}</dd>
           <dt>Run</dt>
           <dd>{meta.runId}</dd>
-          <dt>Pulled on</dt>
+          <dt>Pulled On</dt>
           <dd>{meta.pulledOn}</dd>
-          <dt>Data through</dt>
+          <dt>Data Through</dt>
           <dd>{monthLabel(meta.dataEnd)}</dd>
-          <dt>Preliminary from</dt>
-          <dd>
-            {monthLabel(meta.preliminaryFrom)} (hatched in charts; PitchBook keeps adding deals to recent months)
-          </dd>
-          <dt>Deal rows</dt>
+          <dt>Preliminary From</dt>
+          <dd>{monthLabel(meta.preliminaryFrom)} · Recent months may change as PitchBook adds deals.</dd>
+          <dt>Deal Rows</dt>
           <dd>
             {deals ? `${fmtN(deals.length)} deals` : (data.rowError ?? "loading")}, row threshold{" "}
             {fmtCap(meta.dealFloor)}
@@ -79,15 +77,15 @@ export function Methods({
         <h3>Universe</h3>
         <p>{meta.universe}</p>
 
-        <h3>Snapshot checks</h3>
+        <h3>Snapshot Checks</h3>
         <dl className={s.kv}>
-          <dt>Monthly cube totals</dt>
+          <dt>Monthly Cube Totals</dt>
           <dd>
             {cubeIssues
               ? fmtN(cubeIssues) + " discrepancies"
               : "Capital and deal counts agree across all four cubes."}
           </dd>
-          <dt>$100M+ coverage</dt>
+          <dt>$100M+ Coverage</dt>
           <dd>
             {!deals
               ? "Awaiting valid records"
@@ -100,7 +98,7 @@ export function Methods({
         </dl>
         {gaps.length > 0 && (
           <>
-            <h3>Missing stages · {exact(sum(gaps.map((g) => g.difference)))}</h3>
+            <h3>Missing Stages · {exact(sum(gaps.map((g) => g.difference)))}</h3>
             <p>
               These rounds count toward global and industry totals. In each month and region below, the amount and
               count without a mapped stage exactly match the shortfall in the indicated stage. Atlas keeps the cube
@@ -119,7 +117,7 @@ export function Methods({
         {deals && !cubeIssues && !issues.length && !meta.checks.some((c) => c.status === "fail") && (
           <Scenarios data={data} f={f} key={JSON.stringify(f)} />
         )}
-        <h3>Source checks</h3>
+        <h3>Source Checks</h3>
         <p>
           {meta.checks.length
             ? nPass + " of " + meta.checks.length + " checks pass."
@@ -136,14 +134,15 @@ export function Methods({
           ))}
         </ul>
 
-        <h3>How totals are built</h3>
+        <h3>How Totals Are Built</h3>
         <p>
           Market totals come from monthly PitchBook pivots. Each chart uses one cube that supports all its filters.
           Atlas checks monthly capital and counts across all four cubes and their shared dimensions. Where size is
           available, Atlas also checks the recorded rounds against the $100M+ band each month. An industry filtered
           by stage or geography has no size breakdown. Its remainder may include missing large rounds, so Atlas
           labels it unverified. Comparisons use equal-length, non-overlapping periods. The default is the
-          immediately preceding period.
+          immediately preceding period. In Overview, each bar compares the same number of months at the same
+          position in each range. Partial quarters and years may start in different calendar months.
         </p>
         <ul>
           <li>
@@ -174,11 +173,11 @@ export function Methods({
           ))}
         </dl>
 
-        <h3>Market analysis</h3>
+        <h3>Market Analysis</h3>
         <p>
           Exclusions apply worldwide before filters. Each period ranks its own $100M+ rounds by size, then latest
           date, then deal ID. Top 10 and 50 stop at the last available record. Thresholds include the stated
-          amount. The source snapshot stays intact. Adjusted global less the amount outside the selection equals
+          amount. The source snapshot stays intact. Adjusted Global less the amount outside the selection equals
           the adjusted selection.
         </p>
         <p>
@@ -188,12 +187,12 @@ export function Methods({
           ranking.
         </p>
         <p>
-          Share change is the selected share minus the prior share in percentage points. Relative change is the
+          Share Change is the selected share minus the prior share in percentage points. Relative Change is the
           selected share divided by the prior share, minus one. Growth uses the same formula for capital and deal
           count. A zero prior value has no growth rate. Aggregate remainders stay separate from classified
           companies.
         </p>
-        <h3>Software segments and themes</h3>
+        <h3>Software Segments and Themes</h3>
         <p>
           Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate from
           PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and the
@@ -202,7 +201,7 @@ export function Methods({
           separate. Theme matches can overlap and affect only the deal list. A dash indicates an unavailable value.
         </p>
         <details>
-          <summary>Matching rules</summary>
+          <summary>Matching Rules</summary>
           {[...segments, ...themes].map(
             (r) =>
               r.test && (
@@ -212,7 +211,7 @@ export function Methods({
               ),
           )}
         </details>
-        <h3>Industry tree</h3>
+        <h3>Industry Tree</h3>
         <p>
           Each deal is placed in one leaf by its PitchBook primary industry code, so leaves add up to branches and
           branches add up to the total. The tree has {meta.branches.filter((b) => b.id !== "U").length} branches
@@ -223,7 +222,7 @@ export function Methods({
 
       <div className={s.tableTools} style={{ marginTop: 12 }}>
         <label className={s.sub}>
-          Find a code or leaf
+          Find a Code or Leaf
           <br />
           <input
             className={s.search}
@@ -234,11 +233,11 @@ export function Methods({
         </label>
         <span className={s.sub}>{fmtN(codes.length)} codes</span>
       </div>
-      <div className={s.tableWrap} role="region" aria-label="Industry mapping" tabIndex={0}>
+      <div className={s.tableWrap} role="region" aria-label="Industry Mapping" tabIndex={0}>
         <table className={s.table}>
           <thead>
             <tr>
-              <th>PitchBook industry code</th>
+              <th>PitchBook Industry Code</th>
               <th>Leaf</th>
               <th>Branch</th>
               <th>Rule</th>
@@ -282,28 +281,28 @@ function Scenarios({ data, f }: { data: Data; f: Filters }) {
   const [rows, setRows] = useState<ReturnType<typeof scenarioChecks>>();
   return (
     <>
-      <h3>Exclusion checks</h3>
+      <h3>Exclusion Checks</h3>
       <p>
         Check every round selection against the worldwide total for each period. Tests cover monthly industry,
         geography, size and available stage breakdowns, software segments, and both concentration rankings.
       </p>
       {!rows ? (
         <button className="btn" onClick={() => setRows(scenarioChecks(data, f))}>
-          Check all exclusions
+          Check All Exclusions
         </button>
       ) : (
         <>
           <p role="status">
             {rows.filter((r) => !r.issues.length).length} of {rows.length} scenarios reconcile.
           </p>
-          <div className="wrap" tabIndex={0} role="region" aria-label="Scenario checks">
+          <div className="wrap" tabIndex={0} role="region" aria-label="Scenario Checks">
             <table>
               <thead>
                 <tr>
                   <th>Scenario</th>
                   <th>Removed ($M)</th>
                   <th>Net ($M)</th>
-                  <th>Net deals</th>
+                  <th>Net Deals</th>
                   <th>Result</th>
                 </tr>
               </thead>
@@ -315,8 +314,8 @@ function Scenarios({ data, f }: { data: Data; f: Filters }) {
                       <br />
                       {rangeText(data.meta, window)}
                     </th>
-                    <td>{removed.cap}</td>
-                    <td>{net.cap}</td>
+                    <td>{fmtMillions(removed.cap)}</td>
+                    <td>{fmtMillions(net.cap)}</td>
                     <td>{fmtN(net.n)}</td>
                     <td>
                       {issues.length ? issues.join(", ") : stageMissing ? "Pass · stage unavailable" : "Pass"}

@@ -203,12 +203,28 @@ nav [aria-current]:after {
 }
 .scope .active-cut {
   display: flex;
-  gap: 12px;
+  gap: 8px;
+  padding: 6px 0;
+  flex-wrap: wrap;
   align-items: center;
   flex-basis: 100%;
 }
-.scope .active-cut button {
-  flex-shrink: 0;
+.cut {
+  background: #e3efe7;
+  color: var(--evergreen);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 13px;
+  text-align: left;
+}
+.cut i {
+  font-size: 18px;
+  font-style: normal;
+  line-height: 1;
+}
+.cut:hover {
+  background: #d1e6db;
+  text-decoration: none;
 }
 .scope:has(.active-cut) {
   row-gap: 0;
@@ -247,7 +263,7 @@ h2 {
   grid-template-columns: 33fr 60fr;
   gap: 7%;
   align-items: stretch;
-  padding: 49px 0 38px;
+  padding: 38px 0 34px;
 }
 .fact {
   display: flex;
@@ -294,6 +310,13 @@ h2 {
 }
 .neg {
   color: var(--bad);
+}
+.compare b {
+  font-weight: 550;
+  color: var(--ink);
+}
+.compare small {
+  margin: 3px 0 0;
 }
 .compare .diff {
   font-size: 17px;
@@ -366,8 +389,11 @@ svg text {
   stroke-width: 5px;
 }
 .hit {
-  cursor: zoom-in;
+  cursor: pointer;
   fill: transparent;
+}
+.hit:focus:not(:focus-visible) {
+  outline: none;
 }
 .hit:hover,
 .hit:focus-visible {
@@ -438,6 +464,12 @@ svg text {
   color: inherit;
   text-decoration: none;
   filter: brightness(0.96);
+}
+.tile[data-highlight],
+.stack > div[data-highlight] {
+  box-shadow:
+    inset 0 0 0 2px var(--paper),
+    inset 0 0 0 4px var(--ink);
 }
 .tile.deep:focus-visible {
   outline-color: white;
@@ -529,6 +561,8 @@ svg text {
 .item b {
   font-weight: 550;
 }
+.item[data-highlight],
+.irank[data-highlight],
 .item:hover:not(.labels) {
   background: var(--soft);
   text-decoration: none;
@@ -665,6 +699,35 @@ dialog {
   width: min(94%, 540px);
   max-height: 88dvh;
 }
+dialog:has(.period-table) {
+  width: min(94%, 860px);
+}
+.period-table tbody th {
+  white-space: normal;
+  min-width: 118px;
+}
+.period-table button:enabled {
+  color: var(--evergreen);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--control);
+  text-underline-offset: 4px;
+}
+.period-table tbody tr:hover {
+  background: var(--soft);
+}
+.selected-total td,
+.selected-total th {
+  color: var(--ink);
+  background: #e3efe7;
+  font-weight: 600;
+}
+.selected-total th {
+  padding-left: 8px;
+}
+.selected-total td:last-child {
+  padding-right: 8px;
+}
 dialog::backdrop {
   background: #0b241e55;
 }
@@ -673,6 +736,78 @@ dialog label {
   margin: 14px 0;
   gap: 4px;
   font-size: 14px;
+}
+dialog label,
+dialog label select {
+  min-width: 0;
+}
+.presets,
+.date-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.presets {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 20px;
+}
+.presets button {
+  border: 1px solid var(--line);
+  font-size: 13px;
+  min-height: 38px;
+  padding: 4px;
+  border-radius: 9px;
+  font-weight: 500;
+}
+.presets button:hover:not(:disabled) {
+  background: var(--soft);
+  text-decoration: none;
+}
+.presets button[aria-pressed="true"],
+.presets button[aria-pressed="true"]:hover:not(:disabled) {
+  color: white;
+  background: var(--evergreen);
+}
+.date-fields label {
+  margin-bottom: 0;
+}
+.form-error {
+  font-size: 14px;
+  color: var(--bad);
+  margin: 10px 0;
+}
+dialog form label {
+  margin: 10px 0;
+}
+dialog form {
+  font-weight: 400;
+}
+dialog form .small {
+  margin: 10px 0;
+}
+dialog form .primary:disabled {
+  background: var(--soft);
+  border-color: var(--line);
+  color: var(--muted);
+  opacity: 1;
+}
+.form-actions {
+  margin-top: 14px;
+}
+.form-actions .primary {
+  margin-left: auto;
+}
+@media (max-width: 480px) {
+  .presets {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  dialog {
+    padding: 17px;
+  }
+  dialog label select {
+    font-size: 16px;
+    padding: 10px 4px;
+  }
 }
 dialog label select {
   width: 100%;
@@ -2138,19 +2273,117 @@ dd {
 header .tools dialog {
   white-space: normal;
 }
-#graph {
-  position: relative;
+.chart-key,
+.chart-key span,
+.inspect,
+.inspect-actions,
+.inspect [role="status"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
-.readout {
-  position: absolute;
-  top: 0;
-  background: white;
-  border: 1px solid var(--line);
+.chart-key,
+.inspect {
   font-size: 13px;
-  box-shadow: 0 4px 16px #001b1311;
-  padding: 8px;
-  border-radius: 6px;
-  pointer-events: none;
+  color: var(--muted);
+}
+.chart-key {
+  margin-top: 4px;
+  gap: 0 16px;
+}
+.chart-key span {
+  gap: 6px;
+}
+.chart-key i {
+  width: 13px;
+  height: 13px;
+  display: inline-grid;
+  place-content: center;
+  font-style: normal;
+  line-height: 1;
+  border: 1px solid var(--control);
+  border-radius: 3px;
+}
+.chart-key span i {
+  background: repeating-linear-gradient(125deg, var(--evergreen) 0 3px, var(--paper) 3px 5px);
+}
+.chart-key button[aria-pressed="true"] i {
+  background: var(--evergreen);
+  color: white;
+  border-color: var(--evergreen);
+}
+.chart-key button[aria-pressed="true"]::after {
+  content: "";
+  width: 15px;
+  border-top: 2px solid var(--ink);
+}
+.inspect {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 10px 0 2px;
+  gap: 4px;
+}
+.inspect strong,
+.inspect b {
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 550;
+}
+.inspect [role="status"] {
+  gap: 2px 10px;
+}
+.inspect [role="status"] small {
+  flex-basis: 100%;
+  min-height: 19px;
+}
+.inspect-actions {
+  min-height: 32px;
+  gap: 10px;
+}
+.inspect-actions button {
+  font-size: 13px;
+  gap: 4px;
+}
+.inspect-actions .inspect-open {
+  padding: 0 10px;
+  border-radius: 18px;
+  background: #e3efe7;
+  font-weight: 550;
+}
+.inspect-actions svg {
+  width: 16px;
+}
+.time {
+  container-type: inline-size;
+}
+@container (max-width:520px) {
+  .inspect [role="status"] {
+    width: 100%;
+  }
+  .inspect-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .charthead {
+    flex-wrap: wrap;
+  }
+}
+.dealrow mark {
+  background: #ffe2cc;
+  color: inherit;
+  border-radius: 3px;
+}
+.dealrow b small {
+  margin-top: 3px;
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.dealrow:has(mark) {
+  padding-block: 9px;
+}
+.dealrow:focus {
+  background: var(--soft);
 }
 .warning {
   margin: 20px 0;

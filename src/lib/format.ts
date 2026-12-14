@@ -3,6 +3,20 @@
 
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
+const millions = new Intl.NumberFormat("en-US", { maximumFractionDigits: 9 });
+export function fmtMillions(m: number) {
+  return millions.format(m);
+}
+
+// Only apply to category labels. Preserve spelling inside acronyms and brands.
+export function categoryTitle(name: string) {
+  return name.replace(/\b[a-zA-Z][a-zA-Z0-9]*\b/g, (word, at) =>
+    at && /^(a|an|and|as|at|by|for|in|of|on|or|the|to|under|with)$/.test(word)
+      ? word
+      : word[0].toUpperCase() + word.slice(1),
+  );
+}
+
 export function fmtCap(m: number): string {
   if (!isFinite(m)) return "n/a";
   const a = Math.abs(m);

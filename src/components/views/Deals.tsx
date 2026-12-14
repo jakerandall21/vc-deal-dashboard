@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { rowScope, totalRows } from "@/lib/ledger";
@@ -17,18 +17,18 @@ function exportRows(ds: Deal[], { data: { meta }, st }: Props, offset: number) {
       [
         "Rank",
         "Company",
-        "Deal date",
-        "Deal size ($M)",
-        "Size estimated",
-        "Deal type",
+        "Deal Date",
+        "Deal Size ($M)",
+        "Size Estimated",
+        "Deal Type",
         "Series",
         "Post-money ($M)",
-        "Lead investors",
+        "Lead Investors",
         "Leaf",
-        "HQ country",
-        "PitchBook deal ID",
+        "HQ Country",
+        "PitchBook Deal ID",
         "Run",
-        "Round selection",
+        "Round Selection",
       ],
       ...ds.map((d, i) => [
         offset + i + 1,
@@ -50,7 +50,30 @@ function exportRows(ds: Deal[], { data: { meta }, st }: Props, offset: number) {
     "top-deals-" + meta.runId,
   );
 }
-function Rounds({ items, props, offset = 0 }: { items: Deal[]; props: Props; offset?: number }) {
+function matchText(value: string, needle: string) {
+  const start = needle ? value.toLowerCase().indexOf(needle) : -1;
+  if (start < 0) return value;
+  const end = start + needle.length;
+  return (
+    <>
+      {value.slice(0, start)}
+      <mark>{value.slice(start, end)}</mark>
+      {value.slice(end)}
+    </>
+  );
+}
+
+function Rounds({
+  items,
+  props,
+  offset = 0,
+  needle = "",
+}: {
+  items: Deal[];
+  props: Props;
+  offset?: number;
+  needle?: string;
+}) {
   const {
     data: { meta },
     set,
@@ -70,17 +93,33 @@ function Rounds({ items, props, offset = 0 }: { items: Deal[]; props: Props; off
       </div>
       {items.map((d, i) => {
         const leaf = meta.leaves[d.leaf];
+        const investor =
+          needle && !d.company.toLowerCase().includes(needle)
+            ? [d.leads, d.investors].find((s) => s?.toLowerCase().includes(needle))
+            : null;
+        const start = Math.max(0, (investor?.toLowerCase().indexOf(needle) ?? 0) - 18);
+        const end = start + needle.length + 40;
         return (
           <button
             className="dealrow"
             key={d.id}
+            data-deal={d.id}
             title={d.company}
             onClick={() => set(st.view === "deals" ? { deal: d.id } : { v: "deals", deal: d.id, origin: st.view })}
           >
             <span>{offset + i + 1}</span>
             <span>
               <Mark deal={d} />
-              <b>{d.company}</b>
+              <b>
+                {matchText(d.company, needle)}
+                {investor && (
+                  <small>
+                    Investor · {start > 0 ? "…" : ""}
+                    {matchText(investor.slice(start, end), needle)}
+                    {end < investor.length ? "…" : ""}
+                  </small>
+                )}
+              </b>
             </span>
             <span>{meta.branches.find((b) => b.id === leaf.branch)?.name}</span>
             <span>{d.stage === null ? d.type : meta.stages[d.stage].name}</span>
@@ -103,10 +142,10 @@ export function DealPreview(props: Props) {
   return (
     <section className="section deals short">
       <div className="row">
-        <h2>Largest rounds</h2>
+        <h2>Largest Rounds</h2>
         {ds.length > 0 && (
           <button className="txt" onClick={() => set({ v: "deals" })}>
-            All {fmtN(ds.length)} rounds <Icon name="arrow" />
+            All {fmtN(ds.length)} Rounds <Icon name="arrow" />
           </button>
         )}
       </div>
@@ -123,6 +162,18 @@ export function Deals(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
   const [search, setSearch] = useState("");
+  const lastDeal = useRef<string | null>(null);
+  useEffect(() => {
+    if (st.deal) lastDeal.current = st.deal;
+    else if (lastDeal.current) {
+      const row = document.querySelector<HTMLButtonElement>('[data-deal="' + CSS.escape(lastDeal.current) + '"]');
+      if (row) {
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: "center" });
+      }
+      lastDeal.current = null;
+    }
+  }, [st.deal]);
   const all = rows(props),
     total = totalRows(all);
   const needle = search.trim().toLowerCase();
@@ -146,7 +197,7 @@ export function Deals(props: Props) {
     ) : (
       <>
         <p role="alert">This deal is outside the selected scope.</p>
-        <button onClick={() => set({ deal: null })}>Back to deals</button>
+        <button onClick={() => set({ deal: null })}>Back to Deals</button>
       </>
     );
   return (
@@ -197,7 +248,7 @@ export function Deals(props: Props) {
                 <i style={{ width: (100 * total.cap) / l.cur.total.cap + "%" }} />
               </div>
             )}
-            <small>Share of selected capital</small>
+            <small>Share of Selected Capital</small>
           </div>
         )}
       </div>
@@ -208,8 +259,8 @@ export function Deals(props: Props) {
               <Icon name="search" />
               <input
                 type="search"
-                aria-label="Search company or investor"
-                placeholder="Search company or investor"
+                aria-label="Search Company or Investor"
+                placeholder="Search Company or Investor"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -219,16 +270,16 @@ export function Deals(props: Props) {
             </label>
             <div>
               <Picker
-                label="Sort deals"
+                label="Sort Deals"
                 value={st.sort}
-                choices={{ size: "Largest first", latest: "Latest first", company: "Company A–Z" }}
+                choices={{ size: "Largest First", latest: "Latest First", company: "Company A–Z" }}
                 onChange={(sort) => set({ sort })}
               />
               <button
                 disabled={!visible.length}
                 className="download"
-                title="Export visible rows"
-                aria-label="Export visible rows"
+                title="Export Visible Rows"
+                aria-label="Export Visible Rows"
                 onClick={() => exportRows(visible, props, offset)}
               >
                 <Icon name="export" />
@@ -237,13 +288,21 @@ export function Deals(props: Props) {
           </div>
           {needle && (
             <p role="status">
-              {fmtN(matches.length)} matches · {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} listed
+              {fmtN(matches.length)} {matches.length === 1 ? "match" : "matches"} ·{" "}
+              {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} listed
             </p>
           )}
           {visible.length ? (
-            <Rounds props={props} offset={offset} items={visible} />
+            <Rounds props={props} offset={offset} items={visible} needle={needle} />
           ) : (
-            <p>No matching rounds. {search && <button onClick={() => setSearch("")}>Clear search</button>}</p>
+            <p>
+              No matching rounds.{" "}
+              {search && (
+                <button className="txt" onClick={() => setSearch("")}>
+                  Clear Search
+                </button>
+              )}
+            </p>
           )}
           <div className="row pager">
             <span>
@@ -251,9 +310,9 @@ export function Deals(props: Props) {
               {fmtN(matches.length)} rounds
             </span>
             <Picker
-              label="Rows per page"
+              label="Rows Per Page"
               value={String(st.topN)}
-              choices={Object.fromEntries([10, 25, 50, 100].map((n) => [n, n + " rows"]))}
+              choices={Object.fromEntries([10, 25, 50, 100].map((n) => [n, n + " Rows"]))}
               onChange={(n) => set({ n })}
             />
             <div>

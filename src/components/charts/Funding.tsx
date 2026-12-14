@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { scaleLinear } from "d3-scale";
-import { fmtMeasure, fmtN } from "@/lib/format";
-import { exact } from "@/lib/ledger";
+import { fmtMeasure, fmtN, fmtMillions } from "@/lib/format";
+import { comparisonSeries, exact } from "@/lib/ledger";
 import { monthLabel } from "@/lib/query";
 import { useWidth } from "../useSize";
-import { Dialog, Picker, Icon, type Props } from "../Atlas";
+import { Change, Dialog, Picker, Icon, type Props } from "../Atlas";
 
-export function Funding({ data, st, set, l }: Props) {
+export function Funding({ data, st, set, l, previous }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
+  const [pin, select] = useState<number | null>(null);
+  const [compare, toggle] = useState(false);
   const [hover, show] = useState<number | null>(null),
     [table, open] = useState(false);
   const { f } = st,
@@ -18,13 +20,18 @@ export function Funding({ data, st, set, l }: Props) {
   const peak = Math.max(...values),
     idx = values.indexOf(peak),
     n = series.length;
-  const h = width < 480 ? 169 : 236,
+  const old = comparisonSeries(f, series, previous);
+  const active = pin ?? hover ?? n - 1;
+  const current = series[active],
+    baseline = old[active];
+  const ceiling = compare ? Math.max(peak, ...old.map((d) => d.v[f.measure])) : peak;
+  const h = width < 480 ? 155 : 205,
     left = width < 470 ? 43 : 57,
     dx = (width - left - 8) / n,
     bw = Math.min(82, dx * 0.69);
   const x = (i: number) => left + dx * (i + 0.5);
   const y = scaleLinear()
-    .domain([0, peak || 1])
+    .domain([0, ceiling || 1])
     .nice(4)
     .range([h + 31, 31]);
   const ticks = y.ticks(4).filter((v) => cap || Number.isInteger(v));
@@ -34,35 +41,66 @@ export function Funding({ data, st, set, l }: Props) {
     [series[i].p.partial ? "Partial" : "", series[i].p.preliminary ? "Preliminary" : ""]
       .filter(Boolean)
       .join(" · ");
+  const rerank = (st.lens === "top10" || st.lens === "top50") && n > 1;
+  const warning = rerank && (
+    <small>Opening a period recalculates the global top {st.lens.slice(3)} for that range.</small>
+  );
+  const range = (a: number, b: number) => monthLabel(months[a]) + (a === b ? "" : " – " + monthLabel(months[b]));
+  const label = (i: number) => {
+    const m = series[i].p.months;
+    return range(m[0], m[m.length - 1]);
+  };
+  const action =
+    n > 1
+      ? "Open " + (f.gran === "year" ? "Year" : f.gran === "quarter" ? "Quarter" : "Month")
+      : f.gran === "year"
+        ? "View Quarters"
+        : "View Months";
+  const canDrill = n > 1 || f.gran !== "month";
   function drill(i: number) {
     const selected = series[i].p.months;
     set({
       from: months[selected[0]],
       to: months[selected[selected.length - 1]],
+      compare: old[i] ? months[old[i].from] : null,
       g: f.gran === "year" ? "q" : "m",
     });
   }
   return (
     <div ref={ref} className="time">
       <div className="charthead">
-        <h2>{cap ? "Capital by period" : "Deals by period"}</h2>
+        <h2>{cap ? "Capital by Period" : "Deals by Period"}</h2>
         <div className="tools">
           <Picker
-            label="Time grouping"
+            label="Time Grouping"
             value={f.gran[0]}
             choices={{ m: "Monthly", q: "Quarterly", y: "Yearly" }}
             onChange={(g) => set({ g })}
           />
-          <button className="grid" aria-label="View data table" onClick={() => open(true)}>
+          <button className="grid" aria-label="View Data Table" onClick={() => open(true)}>
             <Icon name="table" />
           </button>
         </div>
+      </div>
+      <div className="chart-key">
+        {old.length > 0 && (
+          <button type="button" aria-pressed={compare} onClick={() => toggle(!compare)}>
+            <i aria-hidden>{compare ? "✓" : ""}</i>Prior Period
+          </button>
+        )}
+        {series.some((d) => d.p.preliminary) && (
+          <span>
+            <i aria-hidden />
+            Preliminary
+          </span>
+        )}
+        {series.some((d) => d.p.partial) && <span>* Partial Period</span>}
       </div>
       <div id="graph">
         <svg
           viewBox={`0 0 ${width} ${h + 66}`}
           role="group"
-          aria-label="Explore periods with the arrow keys. Enter to drill down."
+          aria-label="Use arrow keys to inspect periods. Enter pins a period. Escape releases it."
         >
           <defs>
             <pattern
@@ -79,7 +117,7 @@ export function Funding({ data, st, set, l }: Props) {
             <g key={v}>
               <path d={`M${left} ${y(v)}H${width - 8}`} stroke="#d9dfd9" />
               <text x={left - 9} y={y(v) + 4} textAnchor="end">
-                {cap ? (peak >= 1000 ? `$${+(v / 1000).toFixed(3)}B` : `$${v}M`) : fmtN(v)}
+                {cap ? (ceiling >= 1000 ? `$${+(v / 1000).toFixed(3)}B` : `$${v}M`) : fmtN(v)}
               </text>
             </g>
           ))}
@@ -93,8 +131,24 @@ export function Funding({ data, st, set, l }: Props) {
             };
             return (
               <g key={p.key}>
+                {active === i && (
+                  <rect
+                    x={x(i) - Math.min(dx, 106) / 2}
+                    y={24}
+                    width={Math.min(dx, 106)}
+                    height={h + 7}
+                    rx={4}
+                    fill="#e2ede5"
+                  />
+                )}
                 <rect {...shape} fill={i === idx ? "#f87958" : "#005846"} />
                 {p.preliminary && <rect {...shape} fill="url(#hatching)" />}
+                {compare && old[i] && (
+                  <g transform={`translate(${x(i)}, ${y(old[i].v[f.measure])})`} aria-hidden>
+                    <path d={`M${-bw / 2},0h${bw}`} stroke="var(--paper)" strokeWidth="5" />
+                    <path d={`M${-bw / 2},0h${bw}`} stroke="var(--ink)" strokeWidth="2" />
+                  </g>
+                )}
                 {i % step === 0 && (
                   <text x={Math.min(width - (year ? 16 : 34), x(i))} y={h + 56} textAnchor="middle">
                     {year ? p.label.split(" ")[0] : p.label}
@@ -103,28 +157,39 @@ export function Funding({ data, st, set, l }: Props) {
                 )}
                 <rect
                   className="hit"
+                  aria-pressed={pin === i}
                   x={x(i) - dx / 2}
                   y={12}
                   width={dx}
                   height={h + 19}
                   role="button"
-                  aria-label={`${p.label} ${exact(series[i].v)} ${flags(i)}`}
-                  tabIndex={i === 0 ? 0 : -1}
-                  onPointerEnter={() => show(i)}
+                  aria-label={
+                    label(i) +
+                    " · " +
+                    exact(series[i].v) +
+                    " " +
+                    flags(i) +
+                    (old[i] ? " vs " + range(old[i].from, old[i].to) + " · " + exact(old[i].v) : "")
+                  }
+                  tabIndex={i === (pin ?? n - 1) ? 0 : -1}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== "touch") show(i);
+                  }}
                   onPointerLeave={() => show(null)}
                   onFocus={() => show(i)}
                   onBlur={() => show(null)}
-                  onClick={() => drill(i)}
+                  onClick={() => select(pin === i ? null : i)}
                   onKeyDown={(e) => {
-                    if (e.key === "Escape") show(null);
+                    if (e.key === "Escape") select(null);
                     if (["Enter", " "].includes(e.key)) {
                       e.preventDefault();
-                      drill(i);
+                      select(pin === i ? null : i);
                     }
                     const j = (
                       { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: n - 1 } as Record<string, number>
                     )[e.key];
-                    if (j !== undefined) {
+                    if (j !== undefined && j >= 0 && j < n) {
+                      select(j);
                       e.preventDefault();
                       e.currentTarget.ownerSVGElement?.querySelectorAll<SVGRectElement>(".hit")[j]?.focus();
                     }
@@ -139,32 +204,70 @@ export function Funding({ data, st, set, l }: Props) {
               pointerEvents="none"
               textAnchor="middle"
               x={Math.min(width - 52, Math.max(left + 42, x(idx)))}
-              y={y(peak) - 10}
+              y={
+                Math.min(
+                  y(peak),
+                  ...(compare
+                    ? old.filter((_, i) => Math.abs(x(i) - x(idx)) < 110).map((d) => y(d.v[f.measure]))
+                    : []),
+                ) - 10
+              }
             >
-              {width > 470 ? "Peak · " : ""}
-              {fmtMeasure(peak, f.measure)}
+              Peak · {fmtMeasure(peak, f.measure)}
             </text>
           )}
         </svg>
-        {hover !== null && series[hover] && (
-          <div className="readout" role="status">
-            {series[hover].p.label} · {exact(series[hover].v)} {flags(hover)}
-          </div>
-        )}
       </div>
-      <small>
-        {series.some((d) => d.p.partial) && "* Partial period. "}
-        {series.some((d) => d.p.preliminary) && "Hatched bars · Preliminary data"}
-      </small>
+      <div className="inspect">
+        <div role="status">
+          <strong>{label(active)}</strong>
+          <b>{fmtMeasure(current.v[f.measure], f.measure)}</b>
+          <span>
+            {cap ? fmtN(current.v.n) + (current.v.n === 1 ? " deal" : " deals") : fmtMeasure(current.v.cap, "cap")}
+          </span>
+          {baseline && <Change value={values[active]} old={baseline.v[f.measure]} />}
+          <small>
+            {baseline &&
+              "vs " + range(baseline.from, baseline.to) + " · " + fmtMeasure(baseline.v[f.measure], f.measure)}
+            {baseline && flags(active) && " · "}
+            {flags(active)}
+          </small>
+        </div>
+        <div className="inspect-actions">
+          {pin !== null && (
+            <button className="txt" onClick={() => select(null)}>
+              Unpin
+            </button>
+          )}
+          {canDrill &&
+            (pin !== null || n === 1 ? (
+              <button className="txt inspect-open" onClick={() => drill(active)}>
+                {action}
+                <Icon name="arrow" />
+              </button>
+            ) : (
+              <small>Select a Bar to Pin</small>
+            ))}
+        </div>
+      </div>
+      {warning}
       {table && (
-        <Dialog title="Capital and deal count" close={() => open(false)}>
-          <div className="wrap" role="region" tabIndex={0} aria-label="Funding by period">
-            <table>
+        <Dialog title="Capital and Deal Count" close={() => open(false)}>
+          {warning}
+          <div className="wrap" role="region" tabIndex={0} aria-label="Funding by Period">
+            <table className="period-table">
               <thead>
                 <tr>
                   <th>Period</th>
                   <th>Capital ($M)</th>
                   <th>Deals</th>
+                  {!!old.length && (
+                    <>
+                      <th>Prior Period</th>
+                      <th>Prior ($M)</th>
+                      <th>Prior Deals</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -172,6 +275,7 @@ export function Funding({ data, st, set, l }: Props) {
                   <tr key={p.key}>
                     <th scope="row">
                       <button
+                        disabled={!canDrill}
                         onClick={() => {
                           open(false);
                           drill(i);
@@ -179,13 +283,18 @@ export function Funding({ data, st, set, l }: Props) {
                       >
                         {p.label}
                       </button>
-                      <small>
-                        {monthLabel(months[p.months[0]])} to {monthLabel(months[p.months[p.months.length - 1]])}{" "}
-                        {flags(i)}
-                      </small>
+                      {p.months.length > 1 && <small>{label(i)}</small>}
+                      {flags(i) && <small>{flags(i)}</small>}
                     </th>
-                    <td>{+v.cap.toFixed(9)}</td>
+                    <td>{fmtMillions(v.cap)}</td>
                     <td>{fmtN(v.n)}</td>
+                    {old[i] && (
+                      <>
+                        <td>{range(old[i].from, old[i].to)}</td>
+                        <td>{fmtMillions(old[i].v.cap)}</td>
+                        <td>{fmtN(old[i].v.n)}</td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>

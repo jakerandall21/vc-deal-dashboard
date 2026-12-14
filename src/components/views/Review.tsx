@@ -33,18 +33,18 @@ export function Review({ l, review }: Props) {
         segments
       </span>
       <button className="txt" onClick={() => open(true)}>
-        Review classifications →
+        Review Classifications →
       </button>
       {opened && (
-        <Dialog title="Software classification" close={() => open(false)}>
+        <Dialog title="Software Classification" close={() => open(false)}>
           <p>
             Changes apply to software rounds with the same company ID in both periods. Rounds without an ID are
             edited individually. Reloading clears changes.
           </p>
           <input
             className="reviewSearch"
-            aria-label="Find software company"
-            placeholder="Search companies"
+            aria-label="Find Software Company"
+            placeholder="Search Companies"
             type="search"
             value={search}
             onChange={(e) => {
@@ -62,12 +62,12 @@ export function Review({ l, review }: Props) {
                   {d.company} · {fmtCap(cap)}
                 </b>
                 <p>
-                  {d.reviewedSegment ? "Manual review · " : ""}
+                  {d.reviewedSegment ? "Manual Review · " : ""}
                   {rule.source}
                   {rule.term ? " · " + rule.term : ""} · {ds.length} {ds.length === 1 ? "round" : "rounds"}
                 </p>
                 <details>
-                  <summary>Classification details</summary>
+                  <summary>Classification Details</summary>
                   <p>{d.desc}</p>
                   <p>{[d.verticals, d.spaces, d.keywords].filter(Boolean).join(" · ")}</p>
                 </details>
@@ -87,7 +87,7 @@ export function Review({ l, review }: Props) {
             ))}
             {list.length > count && (
               <button className="txt" onClick={() => more(count + 15)}>
-                Show more
+                Show More
               </button>
             )}
           </div>

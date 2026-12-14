@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { software } from "@/lib/classification";
-import { fmtCap, fmtN } from "@/lib/format";
+import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
 import { balanced, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
 import { Icon, Change, Dialog, RowStatus, share, colors, Audit, type Props } from "../Atlas";
+import { useHighlight } from "../useHighlight";
 import { DealPreview } from "./Deals";
 import { Review } from "./Review";
 import { rangeText } from "./util";
@@ -44,6 +45,7 @@ export function Industries(props: Props) {
     if (branch) set({ l: row.id });
     else set({ b: row.id });
   }
+  const highlight = useHighlight();
   function body() {
     if (!parts) {
       if (!leaf) return <p>Choose one filter in addition to industry to see this breakdown.</p>;
@@ -71,9 +73,10 @@ export function Industries(props: Props) {
             .map((r) => (
               <div
                 key={r.id}
+                {...highlight(r.id)}
                 className={r.residual ? "hatch" : ""}
                 style={{ backgroundColor: r.color, flex: r.total[m] }}
-                title={r.name}
+                title={r.name + " · " + share(r.total[m], z[m])}
                 onClick={() => choose(r)}
               >
                 {r.total[m] / z[m] > 0.135 && (
@@ -85,10 +88,10 @@ export function Industries(props: Props) {
         <div className={"ranks " + (m === "n" ? "count" : "cap")}>
           <div className="irank captions">
             <span>
-              {leaf ? (software(meta, leaf.id) ? "Segment" : "Coverage") : branch ? "Sub-industry" : "Industry"}
+              {leaf ? (software(meta, leaf.id) ? "Segment" : "Coverage") : branch ? "Sub-Industry" : "Industry"}
             </span>
             <span className="tr">
-              {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} trend
+              {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} Trend
             </span>
             <span>Capital</span>
             <span>Deals</span>
@@ -99,11 +102,16 @@ export function Industries(props: Props) {
           {list
             .filter((r) => !leaf || r.total.n || r.residual || old?.some((x) => x.id === r.id && x.total.n))
             .map((r) => (
-              <button key={r.id} className={"irank " + (r.residual ? "resid" : "")} onClick={() => choose(r)}>
+              <button
+                key={r.id}
+                {...highlight(r.id)}
+                className={"irank " + (r.residual ? "resid" : "")}
+                onClick={() => choose(r)}
+              >
                 <span>
                   <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
                   {r.name}
-                  {r.residual && <small>Aggregate only</small>}
+                  {r.residual && <small>Aggregate Only</small>}
                 </span>
                 <span className="tr">
                   <Spark values={r.trend.map((x) => x[m])} />
@@ -122,13 +130,13 @@ export function Industries(props: Props) {
             {before ? " · Change vs " + rangeText(meta, before) : " · No prior period"} · Trends scaled separately
           </span>
           <button className="txt" onClick={() => open("trend")}>
-            View trend data
+            View Trend Data
           </button>
         </div>
         {dialog && (
-          <Dialog title={dialog === "trend" ? "Trend data" : "Aggregate remainder"} close={() => open(null)}>
+          <Dialog title={dialog === "trend" ? "Trend Data" : "Aggregate Remainder"} close={() => open(null)}>
             {dialog === "trend" ? (
-              <div className="wrap" role="region" tabIndex={0} aria-label="Period values">
+              <div className="wrap" role="region" tabIndex={0} aria-label="Period Values">
                 <table>
                   <thead>
                     <tr>
@@ -148,7 +156,7 @@ export function Industries(props: Props) {
                             {p.preliminary ? " · Preliminary" : ""}
                           </th>
                           <td>{r.name}</td>
-                          <td>{+r.trend[i].cap.toFixed(9)}</td>
+                          <td>{fmtMillions(r.trend[i].cap)}</td>
                           <td>{fmtN(r.trend[i].n)}</td>
                         </tr>
                       )),
@@ -171,7 +179,7 @@ export function Industries(props: Props) {
     <>
       {branch && (
         <div className="trail">
-          <button onClick={() => set({ b: null, l: null })}>All industries</button>
+          <button onClick={() => set({ b: null, l: null })}>All Industries</button>
           {leaf && (
             <>
               <Icon name="right" />

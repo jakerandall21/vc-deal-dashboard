@@ -1,5 +1,6 @@
 import { CUBE_DIMS as dimensions, addCap, query, supported, seriesByPeriod, type Agg } from "./query";
 import type { Cubes, Deal, Dim, Filters, Meta } from "./types";
+import { fmtMillions } from "./format";
 import { classify, segments, software, tags } from "./classification";
 
 export interface Data {
@@ -30,7 +31,7 @@ export function equal(a: Agg, b: Agg) {
   return a.n === b.n && Math.abs(a.cap - b.cap) < 1e-9;
 }
 export function exact(x: Agg) {
-  return `${x.cap < 0 ? "−" : ""}$${+Math.abs(x.cap).toFixed(9)}M · ${x.n.toLocaleString("en-US")} ${Math.abs(x.n) === 1 ? "deal" : "deals"}`;
+  return `${x.cap < 0 ? "−" : ""}$${fmtMillions(Math.abs(x.cap))}M · ${x.n.toLocaleString("en-US")} ${Math.abs(x.n) === 1 ? "deal" : "deals"}`;
 }
 export function prior(f: Filters): Filters | null {
   const from = f.compareFrom ?? f.from - (f.to - f.from + 1);
@@ -241,6 +242,21 @@ export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
   };
 }
 export type Ledger = ReturnType<typeof ledger>;
+// Re-bucket the comparison by position in the selected window. Calendar
+// quarters (especially partial ones) need not line up in the two windows.
+export function comparisonSeries(f: Filters, series: Ledger["series"], previous: Ledger | null) {
+  const before = prior(f);
+  if (!before || !previous) return [];
+  return series.map(({ p }) => {
+    const indices = p.months.map((i) => before.from + i - f.from);
+    return {
+      from: indices[0],
+      to: indices[indices.length - 1],
+      v: sum(indices.map((i) => previous.cur.byKey.get(i) ?? zero)),
+    };
+  });
+}
+
 export interface Slice {
   id: string;
   name: string;
@@ -284,7 +300,7 @@ export function splitLeaf(data: Data, f: Filters, l: Ledger): Slice[] | null {
     if (!grouped.has(id)) grouped.set(id, []);
     grouped.get(id)!.push(d);
   }
-  const parts = (soft ? segments : [{ id: "all", name: "Qualifying rounds" }]).map(({ id, name }) => {
+  const parts = (soft ? segments : [{ id: "all", name: "Qualifying Rounds" }]).map(({ id, name }) => {
     const rows = grouped.get(id) ?? [];
     const trend = l.series.map(({ p }) => totalRows(rows.filter((d) => p.months.includes(d.m))));
     return { id, name, total: totalRows(rows), trend };
@@ -295,7 +311,7 @@ export function splitLeaf(data: Data, f: Filters, l: Ledger): Slice[] | null {
     ...parts,
     {
       id: "residual",
-      name: l.low ? "Deals under $100M" : "Unverified remainder",
+      name: l.low ? "Deals under $100M" : "Unverified Remainder",
       total: residual,
       trend,
       residual: true,

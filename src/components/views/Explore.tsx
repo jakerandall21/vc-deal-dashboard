@@ -2,13 +2,13 @@ import { useState, useEffect, useRef } from "react";
 import { type Props, Picker, share, Icon, Change, RowStatus, download } from "../Atlas";
 import { prior, sum, equal, minus } from "@/lib/ledger";
 import { concentration, movement, type Point, type Movement, lenses } from "@/lib/surface";
-import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
+import { fmtMillions, fmtCap, fmtN, fmtMeasure } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { software } from "@/lib/classification";
 import { rangeText, filterText } from "./util";
 import styles from "./Explore.module.css";
 
-const charts = { concentration: "Concentration", migration: "Share change", momentum: "Growth" };
+const charts = { concentration: "Concentration", migration: "Share Change", momentum: "Growth" };
 const pct = (v: number | null, unit = "%") =>
   v === null ? "—" : (v > 0 ? "+" : "") + (100 * v).toFixed(1) + unit;
 function Windows({ st, set, data }: Props) {
@@ -30,14 +30,14 @@ function Windows({ st, set, data }: Props) {
       <div className={styles.legend}>
         <strong>
           <i />
-          {rangeText(meta, { ...f, from: end - len + 1, to: end })}
+          {rangeText(meta, f)}
         </strong>
         {ago && (
           <>
             <span>vs</span>
             <Picker
-              label="Compare with"
-              value={String(end - len + 1 - lag)}
+              label="Compare With"
+              value={String(ago.from)}
               choices={Object.fromEntries(
                 ms
                   .slice(0, f.from - len + 1)
@@ -50,7 +50,7 @@ function Windows({ st, set, data }: Props) {
       </div>
       {ago && ms.length > lag + len && (
         <div className={styles.slider}>
-          <button aria-label="Previous month" disabled={f.from === lag} onClick={() => shift(f.to - 1)}>
+          <button aria-label="Previous Month" disabled={f.from === lag} onClick={() => shift(f.to - 1)}>
             <Icon name="left" />
           </button>
           <input
@@ -58,7 +58,7 @@ function Windows({ st, set, data }: Props) {
             min={lag + len - 1}
             max={ms.length - 1}
             value={end}
-            aria-label="Shift both periods"
+            aria-label="Shift Both Periods"
             aria-valuetext={monthLabel(ms[end])}
             onChange={(e) => {
               const v = +e.target.value;
@@ -71,7 +71,8 @@ function Windows({ st, set, data }: Props) {
               if (drag !== null) shift(drag);
             }}
           />
-          <button aria-label="Next month" disabled={f.to === ms.length - 1} onClick={() => shift(f.to + 1)}>
+          {drag !== null && <output>{monthLabel(ms[end])}</output>}
+          <button aria-label="Next Month" disabled={f.to === ms.length - 1} onClick={() => shift(f.to + 1)}>
             <Icon name="right" />
           </button>
         </div>
@@ -93,6 +94,11 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
   const { st, l, previous, set, data } = p,
     companies = st.companies;
   const [rank, select] = useState(Math.min(10, points.length));
+  function seek(e: React.PointerEvent<HTMLInputElement>) {
+    const box = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - box.left) / box.width;
+    select(Math.max(1, Math.min(points.length, Math.round(Math.expm1(Math.log1p(max) * x)))));
+  }
   const i = Math.min(rank, points.length) - 1,
     a = points[i],
     b = old[i];
@@ -107,7 +113,12 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
   const marks = [1, 5, 10, 50, 100].filter((k) => k <= points.length);
   const ticks = [0, ...[1, 10, 100, 1000].filter((k) => k < max && x(k) < 88), max];
   const cut = a.cumulative;
-  const rankLabel = a.rank === 1 ? (companies ? "Top company" : "Top round") : "Top " + fmtN(a.rank) + " " + unit;
+  const rankLabel =
+    a.rank === 1
+      ? companies
+        ? "Top Company"
+        : "Top Round"
+      : "Top " + fmtN(a.rank) + (companies ? " Companies" : " Rounds");
   const below = minus(l.cur.total, l.recorded);
   const rows = [...new Set([...marks, points.length, a.rank])].sort((a, b) => a - b);
   return (
@@ -116,7 +127,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
         <div>
           <h2>{rankLabel}</h2>
           <div className={styles.big}>{share(cut.cap, total)}</div>
-          <p>Share of selected capital</p>
+          <p>Share of Selected Capital</p>
           <div className={styles.pair}>
             <b>{fmtCap(cut.cap)}</b>
             <span>of {fmtCap(total)}</span>
@@ -137,15 +148,15 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
               onClick={() => select(points.length)}
               aria-pressed={a.rank === points.length && !marks.includes(points.length)}
             >
-              All ranked
+              All Ranked
             </button>
           </div>
         </div>
         <div>
           <div className={styles.top}>
-            <h3>Cumulative capital share</h3>
+            <h3>Cumulative Capital Share</h3>
             <Picker
-              label="Rank by"
+              label="Rank By"
               value={companies ? "companies" : "rounds"}
               choices={{ rounds: "Rounds", companies: "Companies" }}
               onChange={(unit) => set({ unit })}
@@ -200,43 +211,22 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
               min={1}
               max={points.length}
               value={a.rank}
-              aria-label="Inspect top ranks"
+              aria-label="Inspect Top Ranks"
               aria-valuetext={"Top " + a.rank + " · " + share(cut.cap, total)}
-              onKeyDown={(e) => {
-                if (["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown", "Home", "End"].includes(e.key)) {
-                  e.preventDefault();
-                  select(
-                    e.key === "Home"
-                      ? 1
-                      : e.key === "End"
-                        ? points.length
-                        : Math.max(1, Math.min(points.length, a.rank + (/Right|Up/.test(e.key) ? 1 : -1))),
-                  );
-                }
-              }}
-              onChange={() => {}}
-              onPointerMove={(e) => {
-                const box = e.currentTarget.getBoundingClientRect();
-                select(
-                  Math.min(
-                    points.length,
-                    Math.max(1, Math.round(Math.expm1((Math.log1p(max) * (e.clientX - box.left)) / box.width))),
-                  ),
-                );
-              }}
+              onChange={(e) => select(+e.target.value)}
               onPointerDown={(e) => {
-                const box = e.currentTarget.getBoundingClientRect();
-                select(
-                  Math.min(
-                    points.length,
-                    Math.max(1, Math.round(Math.expm1((Math.log1p(max) * (e.clientX - box.left)) / box.width))),
-                  ),
-                );
+                e.preventDefault();
+                e.currentTarget.focus({ preventScroll: true });
+                e.currentTarget.setPointerCapture(e.pointerId);
+                seek(e);
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e);
               }}
             />
           </div>
           <div className={styles.key}>
-            Rank · log scale {old.length > 0 && <span>Dashed line · prior period</span>}
+            Drag to Select Rank · Log Scale {old.length > 0 && <span>Dashed Line · Prior Period</span>}
           </div>
         </div>
       </div>
@@ -248,7 +238,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
           {fmtCap(a.cap)} · {a.n} {a.n === 1 ? "round" : "rounds"}
         </span>
         <button className="txt" onClick={() => set({ v: "deals", deal: a.id, theme: null, origin: "explore" })}>
-          View company <Icon name="arrow" />
+          View Company <Icon name="arrow" />
         </button>
       </div>
       <p>
@@ -257,12 +247,12 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
         {below.n > 0 && (
           <>
             <br />
-            Under $100M · {fmtCap(below.cap)} · {fmtN(below.n)} {below.n === 1 ? "deal" : "deals"} · Aggregate only
+            Under $100M · {fmtCap(below.cap)} · {fmtN(below.n)} {below.n === 1 ? "deal" : "deals"} · Aggregate Only
           </>
         )}
       </p>
       <details className="source">
-        <summary>Rank data</summary>
+        <summary>Rank Data</summary>
         <button
           className="txt"
           onClick={() =>
@@ -279,7 +269,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
                   "Capital ($M)",
                   "Cumulative ($M)",
                   "Denominator ($M)",
-                  "Reference deal",
+                  "Reference Deal",
                 ],
                 ...[points, old].flatMap((ps, i) =>
                   ps.map((row) => [
@@ -301,23 +291,23 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
             )
           }
         >
-          Export all ranks
+          Export All Ranks
         </button>
-        <div className="wrap" role="region" tabIndex={0} aria-label="Cumulative capital">
+        <div className="wrap" role="region" tabIndex={0} aria-label="Cumulative Capital">
           <table>
             <thead>
               <tr>
                 <th>Top</th>
                 <th>Capital ($M)</th>
                 <th>Share</th>
-                <th>Prior share</th>
+                <th>Prior Share</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((k) => (
                 <tr key={k}>
                   <th>{fmtN(k)}</th>
-                  <td>{points[k - 1].cumulative.cap}</td>
+                  <td>{fmtMillions(points[k - 1].cumulative.cap)}</td>
                   <td>{share(points[k - 1].cumulative.cap, total)}</td>
                   <td>
                     {old[k - 1] && previous ? share(old[k - 1].cumulative.cap, previous.cur.total.cap) : "—"}
@@ -352,20 +342,20 @@ function Migration({ p, items, open }: ChartProps) {
     <>
       <div className={styles.intro}>
         <div>
-          <h2>{m === "cap" ? "Share of capital" : "Share of deals"}</h2>
-          <p>○ Prior period &nbsp; ● Selected period</p>
+          <h2>{m === "cap" ? "Share of Capital" : "Share of Deals"}</h2>
+          <p>○ Prior Period &nbsp; ● Selected Period</p>
         </div>
         <div className={styles.options}>
           <Picker
-            label="Share measure"
+            label="Share Measure"
             value={m}
             choices={{ cap: "Capital", n: "Deals" }}
             onChange={(ms) => set({ ms })}
           />
           <Picker
-            label="Share change"
+            label="Share Change"
             value={st.relative ? "relative" : "points"}
-            choices={{ points: "Percentage points", relative: "Relative change" }}
+            choices={{ points: "Percentage Points", relative: "Relative Change" }}
             onChange={(x) => set({ relative: x === "relative" ? 1 : null })}
           />
         </div>
@@ -401,7 +391,7 @@ function Migration({ p, items, open }: ChartProps) {
         ))}
       </div>
       <p>
-        {m === "n" ? "Total deals" : "Total capital"} · {fmtMeasure(before, m)} prior · {fmtMeasure(after, m)}{" "}
+        {m === "n" ? "Total Deals" : "Total Capital"} · {fmtMeasure(before, m)} prior · {fmtMeasure(after, m)}{" "}
         selected
         {st.relative && " · A dash indicates zero prior share."}
       </p>
@@ -464,8 +454,8 @@ function BubblePlot({
           {v}
         </small>
       ))}
-      <span className={styles.axisY}>Capital growth ↑</span>
-      <span className={styles.axisX}>Deal count growth →</span>
+      <span className={styles.axisY}>Capital Growth ↑</span>
+      <span className={styles.axisX}>Deal Count Growth →</span>
       <small style={{ top: "8%", left: "50%" }}>{pct(my)}</small>
       <small style={{ bottom: "8%", left: "50%" }}>{pct(-my)}</small>
       <small style={{ top: "50%", left: "1%" }}>{pct(-mx)}</small>
@@ -520,7 +510,7 @@ function Momentum({ items, p, open }: ChartProps) {
     <>
       <div className={styles.intro}>
         <div>
-          <h2>Capital and deal count growth</h2>
+          <h2>Capital and Deal Count Growth</h2>
           <p>Circle area represents capital in the selected period.</p>
         </div>
       </div>
@@ -536,13 +526,13 @@ function Momentum({ items, p, open }: ChartProps) {
             onChange={pick}
           />
           <div aria-live="polite">
-            <h2>Period change</h2>
+            <h2>Period Change</h2>
             <div className={styles.pair}>
-              <span>Capital growth</span>
+              <span>Capital Growth</span>
               <b>{pct(current.y)}</b>
             </div>
             <div className={styles.pair}>
-              <span>Deal count growth</span>
+              <span>Deal Count Growth</span>
               <b>{pct(current.x)}</b>
             </div>
             <p>
@@ -551,7 +541,7 @@ function Momentum({ items, p, open }: ChartProps) {
               Selected · {fmtCap(current.now.cap)} · {fmtN(current.now.n)} deals
             </p>
             <button className="txt" onClick={() => open(current)}>
-              {p.st.f.leaf ? "View deals" : "View breakdown"} <Icon name="arrow" />
+              {p.st.f.leaf ? "View Deals" : "View Breakdown"} <Icon name="arrow" />
             </button>
           </div>
         </div>
@@ -573,7 +563,7 @@ function Compare(p: Props) {
       <p>
         No equal-length prior period. Select a shorter or later period.{" "}
         <button className="txt" onClick={() => set({ from: null, to: null })}>
-          Trailing 12 months
+          Trailing 12 Months
         </button>
       </p>
     );
@@ -600,7 +590,7 @@ function Compare(p: Props) {
         <summary>
           Period totals · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
         </summary>
-        <div className="wrap" role="region" tabIndex={0} aria-label="Period comparison">
+        <div className="wrap" role="region" tabIndex={0} aria-label="Period Comparison">
           <table>
             <thead>
               <tr>
@@ -609,8 +599,8 @@ function Compare(p: Props) {
                   "Prior ($M)",
                   "Selected ($M)",
                   "Growth",
-                  "Prior deals",
-                  "Selected deals",
+                  "Prior Deals",
+                  "Selected Deals",
                   "Growth",
                   "Direction",
                 ].map((v, i) => (
@@ -624,8 +614,8 @@ function Compare(p: Props) {
                   <th scope="row">
                     <button onClick={() => open(d)}>{d.name}</button>
                   </th>
-                  <td>{d.was.cap}</td>
-                  <td>{d.now.cap}</td>
+                  <td>{fmtMillions(d.was.cap)}</td>
+                  <td>{fmtMillions(d.now.cap)}</td>
                   <td>{pct(d.y)}</td>
                   <td>{fmtN(d.was.n)}</td>
                   <td>{fmtN(d.now.n)}</td>
@@ -635,8 +625,8 @@ function Compare(p: Props) {
               ))}
               <tr>
                 <th>Total</th>
-                <td>{previous.cur.total.cap}</td>
-                <td>{l.cur.total.cap}</td>
+                <td>{fmtMillions(previous.cur.total.cap)}</td>
+                <td>{fmtMillions(l.cur.total.cap)}</td>
                 <td>
                   <Change old={previous.cur.total.cap} value={l.cur.total.cap} />
                 </td>
@@ -664,13 +654,13 @@ export function Explore(p: Props) {
     if (message) return message;
     const points = concentration(l, st.companies),
       old = previous ? concentration(previous, st.companies) : [];
-    return <Curve points={points} old={old} p={p} />;
+    return <Curve key={String(st.companies)} points={points} old={old} p={p} />;
   }
   return (
     <div className={styles.page}>
       <div className={styles.heading}>
         <div>
-          <h1>Market analysis</h1>
+          <h1>Market Analysis</h1>
           <p>{filterText(data.meta, st.f)}</p>
         </div>
         <div className={"tabs " + styles.tabs}>

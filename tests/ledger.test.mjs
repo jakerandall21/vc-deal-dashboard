@@ -11,8 +11,10 @@ import {
   auditCubes,
   auditCoverage,
   prior,
+  comparisonSeries,
 } from "../work/atlas-test/ledger.js";
-import { query } from "../work/atlas-test/query.js";
+import { categoryTitle,fmtMillions } from "../work/atlas-test/format.js";
+import { query, seriesByPeriod } from "../work/atlas-test/query.js";
 import { classify, tags } from "../work/atlas-test/classification.js";
 
 const f = {
@@ -132,7 +134,7 @@ test("both measures balance, including unclassified, exact threshold, themes and
   assert.equal(ledger(data, { ...software, stage: 1 }).eligible, null);
   assert.equal(
     splitLeaf(data, { ...software, geo: 0 }, ledger(data, { ...software, geo: 0 })).at(-1).name,
-    "Unverified remainder",
+    "Unverified Remainder",
   );
 });
 test("missing rows, duplicate IDs, invalid floor and stage gaps cannot inflate the residual", () => {
@@ -390,4 +392,24 @@ test("Methods rebuilds every scenario for both windows and flags missing records
   assert.ok(report.every((r) => !r.issues.length));
   data.deals.pop();
   assert.ok(scenarioChecks(data, cut).some((r) => r.issues.length));
+});
+
+test("partial quarters compare the same month offsets, including empty months", () => {
+  const meta = {months: Array.from({length:12},(_,i)=> "2025-"+String(i+1).padStart(2,"0")),preliminaryFrom:"2025-11"};
+  const current = {...f,from:7,to:10,compareFrom:0};
+  const series = seriesByPeriod(meta,current,new Map());
+  const byKey = new Map([[0,{cap:0.1,n:1}],[1,{cap:0.2,n:1}],[3,{cap:50,n:3}]]);
+  const compared = comparisonSeries(current,series,{cur:{byKey}});
+  assert.deepEqual(compared, [
+    {from:0,to:1,v:{cap:0.3,n:2}},
+    {from:2,to:3,v:{cap:50,n:3}},
+  ]);
+  assert.deepEqual(sum(compared.map(d=>d.v)),sum(byKey.values()));
+  assert.deepEqual(comparisonSeries(current,series,null),[]);
+});
+
+test("category titles preserve VC terms and audit cells preserve precision", () => {
+  assert.equal(categoryTitle("Business & productivity software"), "Business & Productivity Software");
+  assert.equal(categoryTitle("Pre-seed and B2B SaaS"), "Pre-Seed and B2B SaaS");
+  assert.equal(fmtMillions(123456.123456789),"123,456.123456789");
 });

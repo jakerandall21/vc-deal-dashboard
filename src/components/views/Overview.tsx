@@ -15,12 +15,14 @@ import { themes } from "@/lib/classification";
 import { Funding } from "../charts/Funding";
 import { mixKeys } from "../state";
 import { RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
+import { useHighlight } from "../useHighlight";
 import { DealPreview } from "./Deals";
 
 function tiles(
   parts: Slice[],
   props: Props,
   select: (id: string) => void,
+  highlight: ReturnType<typeof useHighlight>,
   x = 0,
   y = 0,
   w = 100,
@@ -38,6 +40,7 @@ function tiles(
       return (
         <div
           key={r.id}
+          {...highlight(r.id)}
           aria-hidden
           className="tile"
           style={{
@@ -53,6 +56,7 @@ function tiles(
     return (
       <button
         key={r.id}
+        {...highlight(r.id)}
         style={{ left: x + "%", top: y + "%", width: w + "%", height: h + "%", backgroundColor: colors[i] }}
         className={"tile " + (i === 0 ? "deep" : "")}
         title={r.name + " · " + fmtMeasure(value(r), measure)}
@@ -73,13 +77,13 @@ function tiles(
     b = parts.slice(j);
   return w * 1.8 >= h ? (
     <>
-      {tiles(a, props, select, x, y, w * f, h)}
-      {tiles(b, props, select, x + w * f, y, w * (1 - f), h)}
+      {tiles(a, props, select, highlight, x, y, w * f, h)}
+      {tiles(b, props, select, highlight, x + w * f, y, w * (1 - f), h)}
     </>
   ) : (
     <>
-      {tiles(a, props, select, x, y, w, h * f)}
-      {tiles(b, props, select, x, y + h * f, w, h * (1 - f))}
+      {tiles(a, props, select, highlight, x, y, w, h * f)}
+      {tiles(b, props, select, highlight, x, y + h * f, w, h * (1 - f))}
     </>
   );
 }
@@ -119,6 +123,7 @@ function Allocation(props: Props) {
         theme: mix === "band" && id !== "ge100" ? null : st.theme,
       });
   }
+  const highlight = useHighlight();
   function body() {
     if (mix === "theme") {
       if (l.below || !data.deals) return <RowStatus data={data} l={l} />;
@@ -149,7 +154,7 @@ function Allocation(props: Props) {
     }
 
     if (mix === "stage" && (unknownStage(data, f) || (before && unknownStage(data, before))))
-      return <p>An excluded round has no mapped stage. Restore all rounds to compare stages.</p>;
+      return <p>An excluded round has no mapped stage. Restore All Rounds to compare stages.</p>;
     const parts = partition(data, f, mix);
     if (!parts) return <p>Use industry with one filter only — stage, geography or size.</p>;
     if (!balanced(parts, l)) return <p role="alert">Breakdown differs from the cube. See Methods.</p>;
@@ -165,6 +170,7 @@ function Allocation(props: Props) {
               parts.filter((r) => r.total[m] > 0),
               props,
               select,
+              highlight,
             )}
           </div>
           <div className="list">
@@ -175,7 +181,7 @@ function Allocation(props: Props) {
               <span>Change</span>
             </div>
             {parts.map((r) => (
-              <button className="item" key={r.id} onClick={() => select(r.id)}>
+              <button className="item" key={r.id} {...highlight(r.id)} onClick={() => select(r.id)}>
                 <span>
                   <i style={{ background: colors[paletteIndex(props, r.id)] }} />
                   {r.name}
@@ -193,7 +199,7 @@ function Allocation(props: Props) {
   return (
     <section className="section">
       <div className="row">
-        <h2>{m === "cap" ? "Capital allocation" : "Deal mix"}</h2>
+        <h2>{m === "cap" ? "Capital Allocation" : "Deal Mix"}</h2>
         <div className="tabs">
           {mixKeys.map((key, i) => (
             <button aria-pressed={mix === key} key={key} onClick={() => set({ mix: key })}>
@@ -222,9 +228,9 @@ export function Overview(props: Props) {
         <div className="fact">
           <h1>
             <Picker
-              label="Primary measure"
+              label="Primary Measure"
               value={m}
-              choices={{ cap: "Capital invested", n: "Deal count" }}
+              choices={{ cap: "Capital Invested", n: "Deal Count" }}
               onChange={(ms) => set({ ms })}
             />
           </h1>
@@ -233,7 +239,10 @@ export function Overview(props: Props) {
             {before ? (
               <>
                 <Change value={cur[m]} old={old?.[m]} />
-                <span>vs {rangeText(data.meta, before)}</span>
+                <span>
+                  vs {old && <b>{fmtMeasure(old[m], m)}</b>}
+                  <small>{rangeText(data.meta, before)}</small>
+                </span>
               </>
             ) : (
               "No prior period available"
@@ -242,31 +251,31 @@ export function Overview(props: Props) {
           <div className="facts">
             {m === "cap" ? (
               <div>
-                <span>Deal count</span>
+                <span>Deal Count</span>
                 <strong>{fmtN(cur.n)}</strong>
                 <Change value={cur.n} old={old?.n} />
               </div>
             ) : (
               <div>
-                <span>Capital invested</span>
+                <span>Capital Invested</span>
                 <strong>{fmtCap(cur.cap)}</strong>
                 <Change value={cur.cap} old={old?.cap} />
               </div>
             )}
             <div>
-              <span>Average deal size</span>
+              <span>Average Deal Size</span>
               <strong>{avg === null ? "—" : fmtCap(avg)}</strong>
               <Change value={avg} old={old ? ratio(old.cap, old.n) : null} />
             </div>
             <div>
-              <span>{fmtCap(data.meta.dealFloor)}+ capital share</span>
+              <span>{fmtCap(data.meta.dealFloor)}+ Capital Share</span>
               <strong>{portion === null ? "—" : share(portion, 1)}</strong>
               <Change value={portion} old={big(previous)} points />
             </div>
             {!l.eligible && <small>Size split unavailable with these filters.</small>}
           </div>
         </div>
-        <Funding {...props} />
+        <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
       <Allocation {...props} />
       <DealPreview {...props} />

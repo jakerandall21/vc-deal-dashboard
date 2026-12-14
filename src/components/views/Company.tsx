@@ -4,6 +4,7 @@ import { monthLabel } from "@/lib/query";
 import { classify, segments, software, tags } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { totalRows } from "@/lib/ledger";
+import { pages } from "../state";
 import { Icon, type Props } from "../Atlas";
 
 // Neutral geometric identifiers, never fetched company logos.
@@ -83,15 +84,23 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         <p role="alert">That round is unavailable for this company. Showing the selected deal.</p>
       )}
       <div className="profilebar">
-        <button onClick={() => set({ deal: null, origin: null, ...(back === "deals" ? {} : { v: back }) })}>
+        <button
+          onClick={() =>
+            set({
+              deal: null,
+              origin: null,
+              ...(back === "deals" ? { page: i >= st.topN ? Math.floor(i / st.topN) + 1 : null } : { v: back }),
+            })
+          }
+        >
           <Icon name="left" />
-          Back to {back === "explore" ? "Analysis" : back}
+          Back to {pages[back]}
         </button>
         <div>
-          <button aria-label="Previous company" disabled={!prev} onClick={() => set({ deal: prev?.id }, true)}>
+          <button aria-label="Previous Company" disabled={!prev} onClick={() => set({ deal: prev?.id }, true)}>
             <Icon name="left" />
           </button>
-          <button aria-label="Next company" disabled={!next} onClick={() => set({ deal: next?.id }, true)}>
+          <button aria-label="Next Company" disabled={!next} onClick={() => set({ deal: next?.id }, true)}>
             <Icon name="arrow" />
           </button>
         </div>
@@ -110,18 +119,18 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             <span>{fmtDate(r.date)}</span>
           </div>
           <div className="amount">{fmtCap(r.size)}</div>
-          {r.est && <p className="estimate">Estimated round size</p>}
-          {!inScope.some((d) => d.id === r.id) && <div className="outside">Outside the selected scope</div>}
+          {r.est && <p className="estimate">Estimated Round Size</p>}
+          {!inScope.some((d) => d.id === r.id) && <div className="outside">Outside the Selected Scope</div>}
           {pairs({
             Stage: r.stage === null ? r.type : meta.stages[r.stage].name,
-            "Post-money": r.post !== null ? fmtCap(r.post) : null,
-            "Lead investors": r.leads,
-            "All investors": r.investors,
+            "Post-Money": r.post !== null ? fmtCap(r.post) : null,
+            "Lead Investors": r.leads,
+            "All Investors": r.investors,
           })}
         </section>
         <section className="history">
           <div className="row">
-            <h2>Funding history</h2>
+            <h2>Funding History</h2>
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
@@ -148,12 +157,12 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         </section>
       </div>
       <section className="about">
-        <h2>Company profile</h2>
+        <h2>Company Profile</h2>
         {pairs({
           Headquarters: [deal.city, deal.country].filter(Boolean).join(", "),
           Founded: deal.founded,
           Industry: meta.branches.find((b) => b.id === leaf.branch)?.name,
-          "Sub-industry": leaf.name,
+          "Sub-Industry": leaf.name,
           ...(soft ? { Segment: segments.find((s) => s.id === rule.id)?.name } : {}),
           Themes:
             tags(r)
@@ -163,22 +172,22 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         })}
       </section>
       <details className="source">
-        <summary>Round details and classification</summary>
+        <summary>Round Details and Classification</summary>
         <p>{r.synopsis}</p>
         <dl>
           {Object.entries({
-            "PitchBook deal": r.id,
+            "PitchBook Deal": r.id,
             Company: r.companyId,
             Type: r.type,
             "Size ($M)": r.size,
-            "Pre-money ($M)": r.pre,
-            "Raised to date ($M, all rounds)": r.raisedToDate,
+            "Pre-Money ($M)": r.pre,
+            "Raised to Date ($M, All Rounds)": r.raisedToDate,
             Code: r.code,
             Rule: meta.codeMap.find((c) => c.code === r.code)?.rule,
             Verticals: r.verticals,
-            "Emerging spaces": r.spaces,
+            "Emerging Spaces": r.spaces,
             Keywords: r.keywords,
-            "Segment evidence": soft ? [rule.source, rule.term].filter(Boolean).join(" · ") : null,
+            "Segment Evidence": soft ? [rule.source, rule.term].filter(Boolean).join(" · ") : null,
           }).map(
             ([k, v]) =>
               v != null && (

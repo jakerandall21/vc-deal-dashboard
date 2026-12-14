@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { Data, Ledger } from "@/lib/ledger";
 import { exact, minus } from "@/lib/ledger";
-import { fmtCap, fmtN } from "@/lib/format";
+import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
 import type { Setter, UrlState } from "./state";
 export type Props = {
   data: Data;
@@ -110,19 +110,19 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
   const lines: [string, typeof l.global][] = [
     ...(data.removed
       ? ([
-          ["Source · global", l.rawGlobal],
-          ["Removed globally", l.removed],
-          ["Adjusted global", l.global],
-          ["Selection before exclusions", l.rawSelected],
-          ["Removed from selection", l.removedHere],
+          ["Source · Global", l.rawGlobal],
+          ["Removed Globally", l.removed],
+          ["Adjusted Global", l.global],
+          ["Selection Before Exclusions", l.rawSelected],
+          ["Removed from Selection", l.removedHere],
         ] as [string, typeof l.global][])
       : [["Global", l.global] as [string, typeof l.global]]),
-    ["Outside selection", minus(l.global, l.cur.total)],
+    ["Outside Selection", minus(l.global, l.cur.total)],
     ["Selected · " + l.cur.cube, l.cur.total],
   ];
   if (l.eligible && l.low) lines.push(["Deals of $100M+", l.eligible], ["Deals under $100M", l.low]);
-  if (data.deals) lines.push(["Available records", l.recorded]);
-  if (l.stageGap.n) lines.push(["Stage difference · aggregate only", l.stageGap]);
+  if (data.deals) lines.push(["Available Records", l.recorded]);
+  if (l.stageGap.n) lines.push(["Stage Difference · Aggregate Only", l.stageGap]);
   return (
     <>
       <div className="wrap" role="region" tabIndex={0} aria-label="Reconciliation">
@@ -136,9 +136,9 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
           </thead>
           <tbody>
             {lines.map(([label, z]) => (
-              <tr key={label}>
+              <tr key={label} className={z === l.cur.total ? "selected-total" : undefined}>
                 <th scope="row">{label}</th>
-                <td>{+z.cap.toFixed(9)}</td>
+                <td>{fmtMillions(z.cap)}</td>
                 <td>{fmtN(z.n)}</td>
               </tr>
             ))}
@@ -147,7 +147,7 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
       </div>
       {l.removedRows.length > 0 && (
         <details className="source">
-          <summary>Excluded worldwide · {fmtN(l.removed.n)} rounds</summary>
+          <summary>Excluded Worldwide · {fmtN(l.removed.n)} rounds</summary>
           <button
             className="txt"
             onClick={() =>
@@ -160,9 +160,9 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
               )
             }
           >
-            Export exclusions
+            Export Exclusions
           </button>
-          <div className="wrap" style={{ maxHeight: 360 }} tabIndex={0} role="region" aria-label="Excluded rounds">
+          <div className="wrap" style={{ maxHeight: 360 }} tabIndex={0} role="region" aria-label="Excluded Rounds">
             <table>
               <thead>
                 <tr>
@@ -177,7 +177,7 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
                   <tr key={d.id}>
                     <th scope="row">{d.company}</th>
                     <td>{d.date}</td>
-                    <td>{d.size}</td>
+                    <td>{fmtMillions(d.size)}</td>
                     <td>{d.id}</td>
                   </tr>
                 ))}

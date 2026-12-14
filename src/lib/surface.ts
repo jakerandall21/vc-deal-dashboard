@@ -18,9 +18,9 @@ import type { Agg } from "./query";
 import { addCap } from "./query";
 
 export const lenses = {
-  all: "All rounds",
-  top10: "Exclude global top 10",
-  top50: "Exclude global top 50",
+  all: "All Rounds",
+  top10: "Exclude Global Top 10",
+  top50: "Exclude Global Top 50",
   b1: "Exclude $1B+",
   m500: "Exclude $500M+",
   m100: "Exclude $100M+",

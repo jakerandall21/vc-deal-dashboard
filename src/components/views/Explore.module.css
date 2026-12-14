@@ -81,7 +81,20 @@
 .top :global(.f) {
   color: var(--muted);
 }
+.slider output {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: white;
+  background: var(--evergreen);
+  padding: 3px 10px;
+  border-radius: 6px;
+  pointer-events: none;
+}
 .slider {
+  position: relative;
   gap: 6px;
   flex-wrap: nowrap;
 }
@@ -161,6 +174,7 @@
 .seek {
   opacity: 0;
   cursor: crosshair;
+  touch-action: pan-y;
 }
 .curve:focus-within {
   outline: 2px solid var(--evergreen);

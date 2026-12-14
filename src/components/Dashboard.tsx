@@ -14,7 +14,7 @@ import {
 import type { Meta, Deal, Cubes } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
 import { themes, segments, reviewKey } from "@/lib/classification";
-import { clear, pages, useUrlState, type Setter, type UrlState } from "./state";
+import { clear, pages, useUrlState, type Patch, type Setter, type UrlState } from "./state";
 import { FilterBar } from "./FilterBar";
 import { Overview } from "./views/Overview";
 import { Industries } from "./views/Industries";
@@ -24,7 +24,7 @@ import { Explore } from "./views/Explore";
 import { lenses, project, auditProjection } from "@/lib/surface";
 import { Audit, Icon, Picker, download, type Props } from "./Atlas";
 import { filterText } from "./views/util";
-import { fmtCap, fmtDate, fmtN } from "@/lib/format";
+import { categoryTitle, fmtCap, fmtDate, fmtN } from "@/lib/format";
 
 async function load<T>(name: string): Promise<T> {
   const r = await fetch(`/api/data/${name}`, { cache: "no-cache" });
@@ -41,8 +41,17 @@ export function Dashboard() {
   useEffect(() => {
     let current = true;
     async function start() {
-      const [meta, cubes] = await Promise.all([load<Meta>("meta.json"), load<Cubes>("cubes.json")]);
+      const [source, cubes] = await Promise.all([load<Meta>("meta.json"), load<Cubes>("cubes.json")]);
       if (!current) return;
+      const labels = <T extends { name: string }>(xs: T[]) =>
+        xs.map((x) => ({ ...x, name: categoryTitle(x.name) }));
+      const meta = {
+        ...source,
+        leaves: labels(source.leaves),
+        branches: labels(source.branches),
+        geos: labels(source.geos),
+        stages: labels(source.stages),
+      };
       update({ meta, cubes, deals: null });
       try {
         const deals = validateRows(meta, await load<Deal[]>("deals.json"));
@@ -75,9 +84,9 @@ export function Dashboard() {
   if (st.errors.length)
     return (
       <main>
-        <h1>Check this selection</h1>
+        <h1>Check This Selection</h1>
         <p role="alert">{st.errors.join(" ")}</p>
-        <Link href="/">Reset selection</Link>
+        <Link href="/">Reset Selection</Link>
       </main>
     );
   return <Market data={data} st={st} set={set} />;
@@ -125,18 +134,18 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
         <h1>{lenses[st.lens]}</h1>
         <p role="status">
           {stageBlocked
-            ? "An excluded round has no mapped stage in one of these periods. Clear stage to keep this exclusion."
+            ? "An excluded round has no mapped stage in one of these periods. Clear Stage to keep this exclusion."
             : locked
               ? "Exclusions require a reconciled snapshot. Check Methods."
               : (data.rowError ?? "Checking individual rounds…")}
         </p>
         {stageBlocked && (
           <button className="btn primary" onClick={() => set({ st: null })}>
-            Clear stage
+            Clear Stage
           </button>
         )}{" "}
         <button className="btn" onClick={() => set({ ex: null })}>
-          Restore all rounds
+          Restore All Rounds
         </button>
       </main>
     );
@@ -179,11 +188,17 @@ function Shell({
   const before = prior(f);
   const previous = before ? ledger(data, before, coverage.gaps) : null;
 
-  const chips = [
-    f.branch || f.leaf || f.band !== null || f.stage !== null || f.geo !== null ? filterText(meta, f) : null,
-    st.theme ? themes.find((t) => t.id === st.theme)?.name + " · list only" : null,
-    segments.find((t) => t.id === st.segment)?.name,
-  ].filter(Boolean);
+  const chips: { label: string; clear: Patch }[] = [];
+  const industry = f.leaf
+    ? meta.leaves.find((x) => x.id === f.leaf)
+    : meta.branches.find((x) => x.id === f.branch);
+  if (industry) chips.push({ label: industry.name, clear: { l: null, b: null, seg: null } });
+  if (f.stage !== null) chips.push({ label: meta.stages[f.stage].name, clear: { st: null } });
+  if (f.geo !== null) chips.push({ label: meta.geos[f.geo].name, clear: { geo: null } });
+  if (f.band !== null) chips.push({ label: meta.bands[f.band].name, clear: { band: null } });
+  if (st.theme)
+    chips.push({ label: themes.find((t) => t.id === st.theme)!.name + " · Rounds Only", clear: { theme: null } });
+  if (st.segment) chips.push({ label: segments.find((t) => t.id === st.segment)!.name, clear: { seg: null } });
   const demo = meta.runId === "SYNTHETIC";
   const warnings = [
     ...run,
@@ -198,7 +213,7 @@ function Shell({
       <main role="alert">
         Adjusted totals withheld. {warnings[0]}{" "}
         <button className="txt" onClick={() => set({ ex: null, v: "methods" })}>
-          See source checks
+          See Source Checks
         </button>
       </main>
     );
@@ -211,12 +226,12 @@ function Shell({
           "Months",
           "Cube",
           "Capital ($M)",
-          "Deal count",
+          "Deal Count",
           "Preliminary",
           "Partial",
           "Scope",
           "Run",
-          "Round selection",
+          "Round Selection",
         ],
         ...l.series.map(({ p, v }) => [
           p.label,
@@ -261,27 +276,27 @@ function Shell({
         <button
           className={"provenance" + (demo ? " demo" : "")}
           onClick={() => set({ v: "methods" })}
-          title="Source and reconciliation"
+          title="Source and Reconciliation"
         >
-          {demo ? "Synthetic demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
+          {demo ? "Synthetic Demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
         </button>
         {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
         <Picker
-          label="Round selection"
+          label="Round Selection"
           value={st.lens}
           choices={lenses}
           onChange={(ex) => set({ ex: ex === "all" ? null : ex })}
         />
-        {reviews > 0 && <small>Manual classifications · {reviews} this session</small>}
+        {reviews > 0 && <small>Manual Classifications · {reviews} this session</small>}
         {(!!chips.length || view !== "overview") && (
           <span>
-            {st.lens === "all" ? "Global" : "Adjusted global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
+            {st.lens === "all" ? "Global" : "Adjusted Global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
           </span>
         )}
         {st.lens !== "all" && (
           <div className="lensnote">
             <b>
-              Global exclusions · {fmtCap(l.removed.cap)} · {fmtN(l.removed.n)}{" "}
+              Global Exclusions · {fmtCap(l.removed.cap)} · {fmtN(l.removed.n)}{" "}
               {l.removed.n === 1 ? "round" : "rounds"}
             </b>
             <span>
@@ -294,17 +309,29 @@ function Shell({
         )}
         {!!chips.length && (
           <div className="active-cut">
-            <b>{chips.join(" · ")}</b>
-            <button className="txt" onClick={() => set(clear)}>
-              Clear ×
-            </button>
+            {chips.map(({ label, clear: patch }) => (
+              <button
+                key={Object.keys(patch)[0]}
+                className="cut"
+                aria-label={"Remove " + label}
+                onClick={() => set(patch)}
+              >
+                {label}
+                <i aria-hidden>×</i>
+              </button>
+            ))}
+            {chips.length > 1 && (
+              <button className="txt" onClick={() => set(clear)}>
+                Clear All Filters
+              </button>
+            )}
           </div>
         )}
       </div>
       <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
         {l.stageGap.n > 0 && (
           <p className="warning">
-            <strong>Stage difference · {exact(l.stageGap)}</strong>
+            <strong>Stage Difference · {exact(l.stageGap)}</strong>
             <br />
             The stage total includes this amount. The matching records lack a mapped stage and are excluded from
             the filtered list.{" "}
@@ -317,7 +344,7 @@ function Shell({
         )}
         {warnings.length > 0 && (
           <details className="warning">
-            <summary>Reconciliation warning · {warnings[0]}</summary>
+            <summary>Reconciliation Warning · {warnings[0]}</summary>
             {warnings.slice(1, 21).map((t, i) => (
               <p key={i}>{t}</p>
             ))}
@@ -334,7 +361,7 @@ function Shell({
             <Audit l={l} data={data} />
           </details>
         )}
-        {view === "explore" && <Explore {...props} key={JSON.stringify([f, st.chart, st.lens, st.companies])} />}
+        {view === "explore" && <Explore {...props} />}
         {view === "overview" && <Overview {...props} />}
         {view === "industries" && <Industries {...props} />}
         {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
@@ -345,10 +372,10 @@ function Shell({
               {filterText(meta, f)} · {meta.runId}
             </p>
             <Audit l={l} data={data} />
-            {previous && st.lens !== "all" && (
+            {previous && (
               <details className="source">
                 <summary>
-                  Prior period · {monthLabel(meta.months[before!.from])} – {monthLabel(meta.months[before!.to])}
+                  Prior Period · {monthLabel(meta.months[before!.from])} – {monthLabel(meta.months[before!.to])}
                 </summary>
                 <Audit l={previous} data={data} />
               </details>
@@ -358,11 +385,11 @@ function Shell({
         )}
         <footer>
           <span>
-            {demo ? "Synthetic demo" : "PitchBook Data, Inc."} · USD · Through {monthLabel(meta.dataEnd)} ·
+            {demo ? "Synthetic Demo" : "PitchBook Data, Inc."} · USD · Through {monthLabel(meta.dataEnd)} ·
             Internal use only
           </span>
           <button className="txt" onClick={exportTotals}>
-            <Icon name="export" /> Export market totals
+            <Icon name="export" /> Export Market Totals
           </button>
         </footer>
       </main>
