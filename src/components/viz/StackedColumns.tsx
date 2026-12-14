@@ -49,7 +49,6 @@ export interface StackedColumnsProps {
 const PRELIM_NOTE = "Preliminary: figures for this period are still being added";
 const PARTIAL_NOTE = "Partial period: the data does not cover the whole period";
 const BAR_MAX = 24;
-const GAP = 2; // surface gap between stacked segments
 
 export function StackedColumns(props: StackedColumnsProps) {
   const {
@@ -228,9 +227,9 @@ export function StackedColumns(props: StackedColumnsProps) {
                   <g key={d.key}>
                     {series.map((sr, j) => {
                       const sg = layout.segs[i][j];
-                      const h = sg.y1 - sg.y0 - (j < topJ ? GAP : 0);
+                      const h = sg.y1 - sg.y0 - (j < topJ ? metrics.barGap : 0);
                       if (h <= 0.5) return null;
-                      const p = j === topJ ? columnPath(x, sg.y0, layout.barW, sg.y1 - sg.y0, 4) : `M${x},${sg.y0 + GAP}h${layout.barW}v${h}h${-layout.barW}Z`;
+                      const p = j === topJ ? columnPath(x, sg.y0, layout.barW, sg.y1 - sg.y0, metrics.barRadius) : `M${x},${sg.y0 + metrics.barGap}h${layout.barW}v${h}h${-layout.barW}Z`;
                       return (
                         <g key={sr.key}>
                           <path className={fillClass(j)} d={p} />

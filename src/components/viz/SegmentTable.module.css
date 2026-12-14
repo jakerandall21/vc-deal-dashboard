@@ -25,7 +25,7 @@
 .table th,
 .table td {
   padding: var(--space-1) var(--space-2);
-  border-block-end: 1px solid var(--rule);
+  border-block-end: var(--rule-weight) solid var(--rule);
   text-align: start;
   vertical-align: middle;
 }
@@ -63,7 +63,7 @@
   cursor: pointer;
 }
 .sortBtn:hover { color: var(--ink-1); background: var(--surface-sunken); }
-.sortBtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sortBtn:focus-visible { outline: var(--focus-ring-weight) solid var(--focus); outline-offset: 1px; }
 
 .sortIcon {
   font-size: var(--fs-12);
@@ -80,7 +80,7 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.link:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.link:focus-visible { outline: var(--focus-ring-weight) solid var(--focus); outline-offset: 1px; }
 
 .barCell { min-inline-size: calc(var(--viz-inline-bar-width) + 5rem); }
 .barWrap {

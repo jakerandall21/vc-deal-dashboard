@@ -212,7 +212,7 @@ export function TimeColumns(props: TimeColumnsProps) {
                 const x = layout.cx(i) - layout.barW / 2;
                 const yTop = layout.y(Math.max(0, d.value));
                 const h = layout.baseY - yTop;
-                const path = columnPath(x, yTop, layout.barW, h, 4);
+                const path = columnPath(x, yTop, layout.barW, h, metrics.barRadius);
                 return (
                   <g key={d.key}>
                     <path className={s.mark} d={path} />

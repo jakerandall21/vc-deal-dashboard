@@ -1,11 +1,11 @@
 .root {
   --viz-cell-min: 1.75rem;
   --viz-cell-height: 2rem;
-  --viz-cell-gap: 2px;
+  --viz-cell-gap: var(--bar-gap);
   /* Cell inks: strongest bins carry the on-accent ink, the rest the main ink. Both reach
      4.5:1 on their fills in light and dark themes with the provisional tokens. */
-  --viz-heat-ink-strong: var(--ink-on-accent);
-  --viz-heat-ink: var(--ink-1);
+  --viz-heat-ink-strong: var(--ink-on-div-strong);
+  --viz-heat-ink: var(--ink-on-div);
   position: relative;
   container-type: inline-size;
   min-inline-size: 0;
@@ -31,7 +31,7 @@
   outline: none;
 }
 .grid:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -72,14 +72,14 @@
   color: var(--viz-heat-ink);
 }
 .drillable { cursor: pointer; }
-.cell:hover { box-shadow: inset 0 0 0 2px var(--ink-1); }
+.cell:hover { box-shadow: inset 0 0 0 var(--focus-ring-weight) var(--ink-1); }
 
 .active {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: 1px;
-  box-shadow: inset 0 0 0 2px var(--surface);
+  box-shadow: inset 0 0 0 var(--focus-ring-weight) var(--surface);
   position: relative;
-  z-index: 1;
+  z-index: var(--z-raised);
 }
 
 .bn3 { background: var(--div-neg-3); color: var(--viz-heat-ink-strong); }
@@ -91,7 +91,7 @@
 .bp3 { background: var(--div-pos-3); color: var(--viz-heat-ink-strong); }
 .missing {
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--control-border);
+  box-shadow: inset 0 0 0 var(--rule-weight) var(--control-border);
   color: var(--ink-2);
 }
 
@@ -134,7 +134,7 @@
 }
 
 @media (forced-colors: active) {
-  .cell { border: 1px solid CanvasText; }
+  .cell { border: var(--rule-weight) solid CanvasText; }
   .active { outline-color: Highlight; }
 }
 

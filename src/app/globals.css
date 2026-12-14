@@ -87,7 +87,7 @@ caption {
 }
 
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: 2px;
   border-radius: var(--radius-1);
 }
@@ -113,11 +113,11 @@ caption {
   position: absolute;
   left: var(--space-2);
   top: var(--space-2);
-  z-index: 100;
+  z-index: var(--z-skip);
   padding: var(--space-2) var(--space-4);
   background: var(--surface-raised);
   color: var(--ink-1);
-  border: 2px solid var(--focus);
+  border: var(--focus-ring-weight) solid var(--focus);
   border-radius: var(--radius-2);
   transform: translateY(-200%);
 }
@@ -144,7 +144,7 @@ caption {
 
 @media (forced-colors: active) {
   :focus-visible {
-    outline: 2px solid CanvasText;
+    outline: var(--focus-ring-weight) solid CanvasText;
   }
 
   .skip-link {
@@ -154,7 +154,7 @@ caption {
   button,
   select,
   input {
-    border: 1px solid ButtonText;
+    border: var(--rule-weight) solid ButtonText;
   }
 
   [aria-current="page"],

@@ -1,7 +1,7 @@
 .root {
   --viz-bar-thickness: var(--space-4);
   --viz-row-gap: var(--space-1);
-  --viz-texture-pitch: 5px;
+  --viz-texture-pitch: var(--texture-pitch);
   position: relative;
   container-type: inline-size;
   min-inline-size: 0;
@@ -18,7 +18,7 @@
   outline: none;
 }
 .list:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: var(--space-1);
 }
 
@@ -44,9 +44,9 @@
 .drillable { cursor: pointer; }
 
 .active {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: 0;
-  box-shadow: inset 0 0 0 2px var(--surface);
+  box-shadow: inset 0 0 0 var(--focus-ring-weight) var(--surface);
 }
 
 .name {
@@ -73,7 +73,7 @@
   inline-size: calc((100% - var(--viz-room)) * var(--viz-frac));
   min-inline-size: 2px;
   block-size: var(--viz-bar-thickness);
-  border-radius: 0 var(--radius-2) var(--radius-2) 0;
+  border-radius: 0 var(--bar-radius) var(--bar-radius) 0;
   background: var(--accent);
 }
 .context .bar { background: var(--context); }
@@ -83,7 +83,7 @@
     var(--context) 0 1px,
     transparent 1px var(--viz-texture-pitch)
   );
-  box-shadow: inset 0 0 0 1.5px var(--context);
+  box-shadow: inset 0 0 0 var(--mark-outline-weight) var(--context);
 }
 
 .values {
@@ -118,7 +118,7 @@
   .context .bar { background: GrayText; }
   .residual .bar {
     background: repeating-linear-gradient(-45deg, CanvasText 0 1px, transparent 1px var(--viz-texture-pitch));
-    box-shadow: inset 0 0 0 1.5px CanvasText;
+    box-shadow: inset 0 0 0 var(--mark-outline-weight) CanvasText;
   }
   .active { outline-color: Highlight; }
 }

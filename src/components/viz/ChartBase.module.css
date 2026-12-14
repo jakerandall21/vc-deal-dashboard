@@ -4,11 +4,11 @@
  * only, and exist so the design pass can retune them in one place.
  */
 .root {
-  --viz-rule-weight: 1px;
-  --viz-line-weight: 2px;
-  --viz-line-focus-weight: 3px;
-  --viz-ring-weight: 2px;
-  --viz-texture-weight: 2px;
+  --viz-rule-weight: var(--rule-weight);
+  --viz-line-weight: var(--line-weight);
+  --viz-line-focus-weight: var(--line-weight-focus);
+  --viz-ring-weight: var(--focus-ring-weight);
+  --viz-texture-weight: var(--texture-weight);
   --viz-leader: var(--ink-3);
   --viz-hover-band: var(--surface-sunken);
   position: relative;
@@ -25,7 +25,7 @@
   outline: none;
 }
 .focusable:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: var(--space-1);
 }
 

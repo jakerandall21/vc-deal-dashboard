@@ -53,7 +53,7 @@
   gap: var(--space-2);
   min-block-size: var(--target-min);
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--ink-1);
@@ -63,12 +63,12 @@
   cursor: pointer;
 }
 .toggle:hover { background: var(--surface-sunken); }
-.toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.toggle:focus-visible { outline: var(--focus-ring-weight) solid var(--focus); outline-offset: 2px; }
 
 .toggleBox {
   inline-size: var(--space-3);
   block-size: var(--space-3);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-1);
   background: var(--surface-raised);
 }
@@ -108,7 +108,7 @@
   overflow-x: auto;
   border-radius: var(--radius-2);
 }
-.tableWrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tableWrap:focus-visible { outline: var(--focus-ring-weight) solid var(--focus); outline-offset: 2px; }
 
 .table {
   inline-size: 100%;
@@ -127,7 +127,7 @@
 .table th,
 .table td {
   padding: var(--space-1) var(--space-2);
-  border-block-end: 1px solid var(--rule);
+  border-block-end: var(--rule-weight) solid var(--rule);
   text-align: start;
   vertical-align: baseline;
 }
@@ -159,7 +159,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.action:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.action:focus-visible { outline: var(--focus-ring-weight) solid var(--focus); outline-offset: 1px; }
 
 @media (forced-colors: active) {
   .toggle[aria-pressed="true"] .toggleBox { forced-color-adjust: none; background: Highlight; border-color: Highlight; }

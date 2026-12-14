@@ -60,7 +60,7 @@
 }
 
 .panel {
-  border-top: 1px solid var(--rule-strong);
+  border-top: var(--rule-weight) solid var(--rule-strong);
   padding-top: var(--space-3);
   display: grid;
   gap: var(--space-3);
@@ -105,7 +105,7 @@
 
 .warning {
   color: var(--ink-1);
-  border-left: 3px solid var(--rule-strong);
+  border-left: var(--rule-weight-heavy) solid var(--rule-strong);
   padding-left: var(--space-2);
 }
 
@@ -116,15 +116,15 @@
 .unavailable {
   font-size: var(--fs-15);
   color: var(--ink-2);
-  border-left: 3px solid var(--rule);
+  border-left: var(--rule-weight-heavy) solid var(--rule);
   padding-left: var(--space-2);
 }
 
 .caveat {
   font-size: var(--fs-15);
   color: var(--ink-1);
-  border-top: 1px solid var(--rule-strong);
-  border-bottom: 1px solid var(--rule-strong);
+  border-top: var(--rule-weight) solid var(--rule-strong);
+  border-bottom: var(--rule-weight) solid var(--rule-strong);
   padding: var(--space-3) 0;
   max-width: 60rem;
 }
@@ -172,8 +172,8 @@
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-8);
   padding: var(--space-3) 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  border-top: var(--rule-weight) solid var(--rule);
+  border-bottom: var(--rule-weight) solid var(--rule);
 }
 
 .stats > div {
@@ -266,7 +266,7 @@
 .card {
   display: grid;
   gap: var(--space-3);
-  border-top: 1px solid var(--rule-strong);
+  border-top: var(--rule-weight) solid var(--rule-strong);
   padding-top: var(--space-3);
   align-content: start;
 }
@@ -299,7 +299,7 @@
   justify-content: center;
   min-height: var(--target-min);
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--ink-1);
@@ -329,7 +329,7 @@
   min-height: calc(var(--target-min) + var(--space-2));
   width: min(22rem, 100%);
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--ink-1);
@@ -339,7 +339,7 @@
 .tabs {
   display: inline-flex;
   flex-wrap: wrap;
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   overflow: hidden;
 }
@@ -355,7 +355,7 @@
 }
 
 .tabs a + a {
-  border-left: 1px solid var(--control-border);
+  border-left: var(--rule-weight) solid var(--control-border);
 }
 
 .tabs a[aria-current="page"] {
@@ -382,6 +382,6 @@
 
 @media (forced-colors: active) {
   .tabs a[aria-current="page"] {
-    border: 2px solid Highlight;
+    border: var(--focus-ring-weight) solid Highlight;
   }
 }

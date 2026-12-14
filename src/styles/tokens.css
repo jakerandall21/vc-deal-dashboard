@@ -75,6 +75,32 @@
   --radius-1: 2px;
   --radius-2: 4px;
   --target-min: 24px;
+
+  /* Rule and line weights */
+  --rule-weight: 1px;
+  --rule-weight-strong: 2px;
+  --rule-weight-heavy: 3px;
+  --focus-ring-weight: 2px;
+  --line-weight: 2px;
+  --line-weight-focus: 3px;
+  --spark-weight: 1.5px;
+  --mark-outline-weight: 1.5px;
+  --texture-weight: 2px;
+  --texture-pitch: 5px;
+
+  /* Data marks: column and bar corners, gap between stacked parts and heatmap cells */
+  --bar-radius: 4px;
+  --bar-gap: 2px;
+
+  /* Ink on diverging fills: the strongest bins carry the on-accent ink, the rest the main ink */
+  --ink-on-div-strong: var(--ink-on-accent);
+  --ink-on-div: var(--ink-1);
+
+  /* Stacking levels */
+  --z-sticky: 1;
+  --z-raised: 1;
+  --z-tooltip: 2;
+  --z-skip: 100;
 }
 
 @media (prefers-color-scheme: dark) {

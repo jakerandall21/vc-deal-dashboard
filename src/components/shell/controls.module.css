@@ -4,8 +4,8 @@
   display: grid;
   gap: var(--space-3);
   padding: var(--space-3) 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  border-top: var(--rule-weight) solid var(--rule);
+  border-bottom: var(--rule-weight) solid var(--rule);
 }
 
 .row {
@@ -27,7 +27,7 @@
   min-height: calc(var(--target-min) + var(--space-2));
   max-width: 100%;
   padding: 0 var(--space-2);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--ink-1);
@@ -51,7 +51,7 @@
 .seg {
   display: inline-flex;
   flex-wrap: wrap;
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   overflow: hidden;
   background: var(--surface-raised);
@@ -69,7 +69,7 @@
 }
 
 .seg label + label {
-  border-left: 1px solid var(--control-border);
+  border-left: var(--rule-weight) solid var(--control-border);
 }
 
 /* The radio stays in the accessibility tree and keyboard order; it is visually replaced by the label state. */
@@ -88,7 +88,7 @@
 }
 
 .seg label:has(input:focus-visible) {
-  outline: 2px solid var(--focus);
+  outline: var(--focus-ring-weight) solid var(--focus);
   outline-offset: -4px;
 }
 
@@ -127,7 +127,7 @@
   gap: var(--space-2);
   min-height: var(--target-min);
   padding: 0 var(--space-2) 0 var(--space-3);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: calc(var(--target-min) / 2);
   background: var(--surface-sunken);
   color: var(--ink-1);
@@ -161,7 +161,7 @@
   }
 
   .seg label:has(input:checked) {
-    outline: 2px solid Highlight;
+    outline: var(--focus-ring-weight) solid Highlight;
     outline-offset: -2px;
   }
 }

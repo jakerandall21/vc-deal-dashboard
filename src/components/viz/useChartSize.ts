@@ -15,9 +15,13 @@ export interface ChartMetrics {
   /** px size of the value text token (--fs-13) */
   valuePx: number;
   family: string;
+  /** px corner radius of columns (--bar-radius) */
+  barRadius: number;
+  /** px gap between stacked parts (--bar-gap) */
+  barGap: number;
 }
 
-const FALLBACK: ChartMetrics = { labelPx: 12, valuePx: 13, family: "system-ui, sans-serif" };
+const FALLBACK: ChartMetrics = { labelPx: 12, valuePx: 13, family: "system-ui, sans-serif", barRadius: 4, barGap: 2 };
 
 let canvas: HTMLCanvasElement | null = null;
 function ctx(): CanvasRenderingContext2D | null {
@@ -39,7 +43,9 @@ function readMetrics(el: HTMLElement): ChartMetrics {
   const cs = getComputedStyle(el);
   const labelPx = resolveLength(cs.getPropertyValue("--fs-12"), el) ?? FALLBACK.labelPx;
   const valuePx = resolveLength(cs.getPropertyValue("--fs-13"), el) ?? FALLBACK.valuePx;
-  return { labelPx, valuePx, family: cs.fontFamily || FALLBACK.family };
+  const barRadius = resolveLength(cs.getPropertyValue("--bar-radius"), el) ?? FALLBACK.barRadius;
+  const barGap = resolveLength(cs.getPropertyValue("--bar-gap"), el) ?? FALLBACK.barGap;
+  return { labelPx, valuePx, family: cs.fontFamily || FALLBACK.family, barRadius, barGap };
 }
 
 export function useChartSize<T extends HTMLElement = HTMLDivElement>() {
@@ -56,7 +62,7 @@ export function useChartSize<T extends HTMLElement = HTMLDivElement>() {
       setWidth(Math.max(0, Math.floor(w)));
       setMetrics((m) => {
         const next = readMetrics(el);
-        return next.labelPx === m.labelPx && next.valuePx === m.valuePx && next.family === m.family ? m : next;
+        return next.labelPx === m.labelPx && next.valuePx === m.valuePx && next.family === m.family && next.barRadius === m.barRadius && next.barGap === m.barGap ? m : next;
       });
     };
     const ro = new ResizeObserver((entries) => update(entries[0].contentRect.width));

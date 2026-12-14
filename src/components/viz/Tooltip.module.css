@@ -1,15 +1,15 @@
 .tip {
   /* Derived from tokens: no shadow token exists yet. */
-  --viz-tip-shadow: 0 1px 3px color-mix(in srgb, var(--ink-1) 18%, transparent);
+  --viz-tip-shadow: 0 var(--rule-weight) 3px color-mix(in srgb, var(--ink-1) 18%, transparent);
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-tooltip);
   pointer-events: none;
   min-inline-size: 8rem;
   max-inline-size: min(18rem, 100%);
   padding: var(--space-2) var(--space-3);
   background: var(--surface-raised);
   color: var(--ink-1);
-  border: 1px solid var(--control-border);
+  border: var(--rule-weight) solid var(--control-border);
   border-radius: var(--radius-2);
   box-shadow: var(--viz-tip-shadow);
   font-family: var(--font-sans);

@@ -1,5 +1,5 @@
 .spark {
-  --viz-spark-weight: 1.5px;
+  --viz-spark-weight: var(--spark-weight);
   display: inline-block;
   vertical-align: middle;
   overflow: visible;
