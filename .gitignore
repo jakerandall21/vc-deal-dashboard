@@ -43,6 +43,9 @@ next-env.d.ts
 # PitchBook data never enters git
 /data/
 *.parquet
+*.xlsx
+*.xls
+*.xlsm
 
 # Local data key (the deployed copy is the Vercel env var DATA_KEY)
 .data-key

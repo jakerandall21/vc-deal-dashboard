@@ -955,3 +955,79 @@ test("overlapping evidence signals neither duplicate capital nor manufacture cov
   assert.equal(evidenceBook({ ...full, rows: full.rows.slice(1) }, data.meta, idx).valid, false);
   assert.equal(snap, JSON.stringify(data));
 });
+
+import { stageRefresh, differences } from "../scripts/refresh.mjs";
+function release() {
+  const prior = fixture();
+  Object.assign(prior.meta, { runId: "old", pulledOn: "2026-03-01", checks: [] });
+  const patch = {
+    base: "old",
+    meta: { ...prior.meta, runId: "next", pulledOn: "2026-04-01" },
+    cubes: prior.cubes,
+    upserts: [],
+  };
+  return { prior, patch };
+}
+
+test("a flat monthly total can hide opposite revisions and changed valuations", () => {
+  const { prior, patch } = release();
+  const [a, b] = prior.deals;
+  patch.upserts = [
+    { ...a, size: a.size - 10, pre: 400 },
+    { ...b, size: b.size + 10, investors: "New" },
+  ];
+  const { candidate, changes, rollback } = stageRefresh(prior, patch);
+  const v = versions(candidate, prior, null);
+  assert.deepEqual(v.runs[0].monthly, v.runs[1].monthly);
+  assert.equal(v.revisions.changed, 2);
+  assert.deepEqual(v.revisions.fields, { size: 2, pre: 1, investors: 1 });
+  assert.deepEqual(changes.revisions, v.revisions);
+  assert.deepEqual(rollback.restore, prior.deals.slice(0, 2));
+  candidate.meta = prior.meta;
+  assert.throws(() => versions(candidate, prior, null), /new run/);
+  assert.equal(prior.deals[0].size, 200);
+});
+
+test("staging rejects silent drops, partial rows, stale keys, duplicate IDs and shifted cells", () => {
+  const { prior, patch } = release();
+  const [a] = prior.deals;
+  for (const change of [
+    { base: "oldest" },
+    { upserts: [a, a] },
+    { upserts: [{ id: a.id, size: 200 }] },
+    { removals: [{ id: a.id }] },
+    { removals: [{ id: a.id, reason: "reviewed" }] },
+    { upserts: [{ ...a, leaf: 1 }] },
+    { upserts: [{ ...a, date: "2026-02-12" }] },
+    { upserts: [a], removals: [{ id: a.id, reason: "reviewed" }] },
+  ]) {
+    assert.throws(() => stageRefresh(prior, { ...patch, ...change }));
+  }
+  const { changes, rollback } = stageRefresh(prior, {
+    ...patch,
+    upserts: [{ ...a, id: "other" }],
+    removals: [{ id: a.id, reason: "replacement ID" }],
+  });
+  assert.deepEqual(changes.added, ["other"]);
+  assert.equal(changes.revisions.missing, 1);
+  assert.deepEqual(rollback.discard, ["other"]);
+  const next = structuredClone(prior);
+  next.deals.reverse();
+  assert.equal(differences(prior, next).revisions.changed, 0);
+});
+
+test("a staging candidate must match all monthly controls and cannot redefine a dimension", () => {
+  const { prior, patch } = release();
+  const damaged = structuredClone(patch);
+  damaged.cubes.ig.cap[0]++;
+  assert.throws(() => stageRefresh(prior, damaged), /disagree/);
+  const moved = structuredClone(patch);
+  moved.meta.leaves.reverse();
+  assert.throws(() => stageRefresh(prior, moved), /Dimension/);
+  const next = structuredClone(prior);
+  next.meta.leaves.reverse();
+  next.deals.forEach((d) => {
+    d.leaf = 2 - d.leaf;
+  });
+  assert.equal(differences(prior, next).revisions.changed, 0);
+});

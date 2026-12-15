@@ -70,3 +70,25 @@ Download [SEC Form D quarterly ZIPs](https://www.sec.gov/data-research/sec-marke
 Form D matching uses the entire snapshot in memory. A normalized name must map to one issuer. First sale must be within 14 days for city alone or 45 days for amount alone. Matching city and size allow 90 days. A legal name variant needs both city and amount within 30 days. Competing matches are withheld on either side. Unmatched rounds can reflect issuer naming, jurisdiction, archive cutoff or thresholds. No private company lists leave the dashboard.
 
 Verify each new release with the regression suite and protected build. Only counts enter verification logs. No paid lookups, new database, credentials or background service are required. Public observations remain separate from the encrypted source ledger and never change market totals.
+
+### Offline Field Review
+
+Run `python3 scripts/header_inventory.py /path/to/DEALS_ge100.xlsx` from this checkout. The reader resolves Data row 8 header references from the workbook and compares candidate fields with `src/lib/types.ts`. It does not open external links, evaluate formulas, extract deal records or change the workbook. It handles the known shared-string layout, suppresses unknown labels and rejects a missing or unrecognized header. A changed template needs a local review. Keep raw workbooks and any deal-level review material out of Git.
+
+A **Mapped** result indicates a compatible field in the current deal schema. **Reduced** indicates that the estimate flag can lose detail from the source status. **No Raw Field** indicates that no dedicated property exists. A header inventory cannot verify how a separate pipeline transforms or discards inputs. Preserve raw secondary deal type and status separately in a future authorized intake. Do not override the primary stage, assume amounts share a currency or infer a debt amount from a valuation gap.
+
+### Public Research and Quality
+
+In **Analysis → Evidence**, open **Issuer Library**. Select a company to view the financing history, or choose an investor to follow reported roles across companies. The public set is deliberately separate from private investor rankings. The name map groups selected public spelling variants for discovery. A fund, an adviser and a parent company can have different roles. A named credit provider does not automatically participate in equity.
+
+Each breakdown in `src/lib/publicResearch.ts` references exactly one public statement by issuer, date and label. A null component means undisclosed. A control reconciles only the listed component indexes to an independently reported figure. Never total a parent and its components. Company milestones remain outside financing records. The product descriptions are current research labels, not historical classifications.
+
+Open **Data Quality** to see count and capital for each check in the current market. Choose a check to clear any prior queue search and inspect its rows. Checks overlap. The valuation-pair coverage test separately reconciles paired and unpaired rounds to the recorded total.
+
+### Staging a Refresh
+
+Use synthetic releases for development. Do not ingest or redeploy licensed data during the entitlement review. The in-memory helper `stageRefresh(previous, {base, meta, cubes, upserts, removals})` in `scripts/refresh.mjs` accepts a prior run ID, new metadata, four complete control cubes, full replacement or new rows and optional explicit removals with ID and reason. Unmentioned IDs remain. An index rearrangement requires a complete release. The helper validates monthly count and capital across the four cubes and the recorded floor by month and leaf. It neither fetches data nor writes releases.
+
+The return value includes a candidate, aggregate change counts, newly present IDs and a private in-memory rollback record of affected rows. Discard a rejected candidate to retain the original snapshot. Keep any rollback data local and out of logs. A removal reason records an operator decision. Verify it against source evidence separately. Staging does not replace the full release audit.
+
+**Monthly Changes → Snapshot Revisions** shows the latest two complete releases. The two identity checks are prior count = unchanged + changed + absent, and current count = unchanged + changed + newly present. Field counts overlap. A deal may be revised with no net change in monthly capital. Only fields actually supplied can be compared. Equal pivots cannot establish the absence of upstream changes. A later full export or authorized change feed is required to detect corrections to untouched IDs. Earlier release pairs without revision metadata remain readable.

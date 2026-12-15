@@ -9,7 +9,8 @@ import { rangeText } from "./util";
 import { load } from "../load";
 import s from "./Research.module.css";
 
-const signed = (n: number, m: keyof Agg = "cap") => (n > 0 ? "+" : n < 0 ? "−" : "") + fmtMeasure(Math.abs(n), m);
+const signed = (n: number, m: keyof Agg = "cap") =>
+  (n > 0 ? "+" : n < 0 ? "−" : "") + fmtMeasure(Math.abs(n), m);
 function drill(p: Props, d: Movement) {
   const {
     st: { f },
@@ -35,7 +36,10 @@ export function Attribution({ p, items }: { p: Props; items: Movement[] }) {
   const max = Math.max(start[m], ...steps.map((x) => x.to)) || 1;
   const delta = minus(end, start);
   const extent = Math.max(...items.map((d) => Math.abs(d.delta[m]))) || 1;
-  const path = [data.meta.branches.find((x) => x.id === f.branch), data.meta.leaves.find((x) => x.id === f.leaf)];
+  const path = [
+    data.meta.branches.find((x) => x.id === f.branch),
+    data.meta.leaves.find((x) => x.id === f.leaf),
+  ];
   return (
     <section className={s.section} data-chart={m === "cap" ? "Capital Attribution" : "Deal Attribution"}>
       <div className={s.flex}>
@@ -119,7 +123,9 @@ export function Attribution({ p, items }: { p: Props; items: Movement[] }) {
                 />
                 {!detail && <u style={{ left: (100 * to) / max + "%" }} />}
               </span>
-              <b style={{ color: to < from ? "var(--bad)" : "var(--evergreen)" }}>{signed(item.delta[m], m)}</b>
+              <b style={{ color: to < from ? "var(--bad)" : "var(--evergreen)" }}>
+                {signed(item.delta[m], m)}
+              </b>
             </button>
           ))}
           <div className={s.step}>
@@ -131,13 +137,26 @@ export function Attribution({ p, items }: { p: Props; items: Movement[] }) {
           </div>
         </div>
       </div>
-      <small>Prior total plus all contributions equals the selected total. Displayed amounts are rounded.</small>
+      <small>
+        Prior total plus all contributions equals the selected total. Displayed amounts are rounded.
+      </small>
     </section>
   );
 }
 
 type Run = { run: string; pulled: string; monthly: (Agg & { month: string })[] };
-type Archive = { runs: Run[]; added: string[] };
+type Archive = {
+  runs: Run[];
+  added: string[];
+  revisions?: {
+    previous: number;
+    current: number;
+    missing: number;
+    unchanged: number;
+    changed: number;
+    fields: Record<string, number>;
+  };
+};
 function Revisions({ p }: { p: Props }) {
   const [archive, set] = useState<Archive | null>();
   const { meta, cubes } = p.data;
@@ -169,7 +188,9 @@ function Revisions({ p }: { p: Props }) {
   if (
     last.run !== meta.runId ||
     last.monthly.length !== meta.months.length ||
-    last.monthly.some((v, i) => v.month !== meta.months[i] || !equal(v, totals.byKey.get(i) ?? { n: 0, cap: 0 }))
+    last.monthly.some(
+      (v, i) => v.month !== meta.months[i] || !equal(v, totals.byKey.get(i) ?? { n: 0, cap: 0 }),
+    )
   )
     return <p role="alert">Revision history does not match the loaded snapshot.</p>;
   const revised = last.monthly.flatMap((v) => {
@@ -177,6 +198,14 @@ function Revisions({ p }: { p: Props }) {
     return old && !equal(v, old) ? [{ month: v.month, old, v, delta: minus(v, old) }] : [];
   });
   const added = new Set(archive!.added);
+  const rev = archive!.revisions;
+  if (
+    rev &&
+    (rev.changed + rev.unchanged + rev.missing !== rev.previous ||
+      rev.changed + rev.unchanged + added.size !== rev.current)
+  ) {
+    return <p role="alert">Deal revisions do not reconcile. Check both releases.</p>;
+  }
   const newRows = (p.data.history ?? p.data.deals ?? []).filter((d) => added.has(d.id)).sort(bySize);
   return (
     <>
@@ -210,8 +239,36 @@ function Revisions({ p }: { p: Props }) {
           </table>
         </div>
       ) : (
-        <p>No changes to previously reported months.</p>
+        <p>Monthly totals are unchanged across shared months.</p>
       )}
+      <details className={s.fold}>
+        <summary>Deal Revisions{rev ? " · " + fmtN(rev.changed) + " Changed" : ""}</summary>
+        {rev ? (
+          <>
+            <p>
+              {fmtN(rev.previous)} prior records · {fmtN(rev.current)} current records
+            </p>
+            <p>
+              {fmtN(rev.unchanged)} unchanged · {fmtN(rev.changed)} revised · {fmtN(added.size)} newly
+              recorded · {fmtN(rev.missing)} absent
+            </p>
+            <p>
+              An absent ID can reflect a correction or a round below the floor. A revised deal can appear
+              under several fields.
+            </p>
+            {Object.entries(rev.fields)
+              .sort((a, b) => b[1] - a[1])
+              .map(([field, n]) => (
+                <div key={field} className={s.line}>
+                  <span>{field}</span>
+                  <b>{fmtN(n)}</b>
+                </div>
+              ))}
+          </>
+        ) : (
+          <p>These snapshots lack a field comparison.</p>
+        )}
+      </details>
       <details className={s.fold}>
         <summary>Newly Recorded $100M+ Rounds · {fmtN(newRows.length)}</summary>
         <p>IDs first appearing since the preceding release, including backfilled deals.</p>
@@ -294,7 +351,8 @@ export function Monitor(p: Props) {
           </div>
         </div>
         <small>
-          Top 10 uses up to ten recorded rounds divided by all selected capital. Theme filters apply only in Deals.
+          Top 10 uses up to ten recorded rounds divided by all selected capital. Theme filters apply only in
+          Deals.
         </small>
       </section>
       <div className={s.twins}>

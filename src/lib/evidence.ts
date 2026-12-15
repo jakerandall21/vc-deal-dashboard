@@ -61,6 +61,9 @@ export const queues = {
   excess: "Increase Above Size",
   nonpositive: "Flat or Lower Post",
   mismatch: "Valuation Gap",
+  unpaired: "Valuation Pair Missing",
+  noInvestor: "Investor Names Missing",
+  unmapped: "Stage Unmapped",
   below: "Post Below Round Size",
   estimated: "Estimated Size",
   lead: "Lead Missing",
@@ -118,6 +121,9 @@ export function investigate(d: Deal, meta: Meta, index: ReturnType<typeof indexH
     excess: price.group === "excess",
     nonpositive: price.group === "nonpositive",
     mismatch: price.mismatch,
+    unpaired: price.group === "missing",
+    noInvestor: !participants(d).length,
+    unmapped: d.stage === null,
     below: price.below,
     estimated: !!d.est,
     lead: !parties(d.leads).length,
@@ -162,6 +168,7 @@ export function evidenceBook(l: Ledger, meta: Meta, index: ReturnType<typeof ind
       ),
       amounts.mismatch,
     ) &&
+    equal(sum([amounts.unpaired, pairs]), l.recorded) &&
     equal(sum([amounts.short, amounts.excess, amounts.nonpositive]), amounts.mismatch) &&
     equal(
       sum([amounts.public, totalRows(items.filter((x) => !x.flags.public).map((x) => x.d))]),

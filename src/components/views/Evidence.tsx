@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 import { evidenceBook, indexHistory, investigate, queues, sensitivity, type Queue } from "@/lib/evidence";
 import { companyKey } from "@/lib/research";
-import { announcements, type Announcement } from "@/lib/announcements";
+import { Catalog, Structure } from "./PublicResearch";
+import { type Announcement } from "@/lib/announcements";
 import type { Deal } from "@/lib/types";
 import type { Ledger } from "@/lib/ledger";
 import { exact, totalRows } from "@/lib/ledger";
@@ -31,7 +32,7 @@ function Sources({ row }: { row: Row }) {
           <span>
             {fmtDate(a.date)} · {sourceTiming(a, row.d)} · {issuerComparison(a, row.d)}
           </span>
-          <p>{a.note}</p>
+          <Structure source={a} />
           <a href={a.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
             Issuer Announcement ↗
           </a>
@@ -147,40 +148,6 @@ function Coverage({ p, book }: { p: Props; book: ReturnType<typeof evidenceBook>
 }
 
 const percent = (x: number, y: number) => (y ? ((100 * x) / y).toFixed(2) + "%" : "—");
-function Catalog() {
-  const issuers = [...new Set(announcements.map((a) => a.issuer))].sort();
-  const [name, pick] = useState(issuers[0]);
-  const list = announcements.filter((a) => a.issuer === name).sort((a, b) => b.date.localeCompare(a.date));
-  return (
-    <details className={s.library}>
-      <summary>Issuer Library · {announcements.length} Announcements</summary>
-      <div className={s.line}>
-        <p>All dates · {issuers.length} issuers · Independent of market filters and totals</p>
-        <Picker
-          label="Select Issuer"
-          value={name}
-          choices={Object.fromEntries(issuers.map((x) => [x, x]))}
-          onChange={pick}
-        />
-      </div>
-      <div className={s.sources}>
-        {list.map((a) => (
-          <div key={a.url}>
-            <strong>
-              {fmtDate(a.date)} · {a.label} · {stated(a)}
-            </strong>
-            <p>{a.note}</p>
-            <a href={a.url} target="_blank" rel="noreferrer noopener">
-              {new URL(a.url).hostname} ↗
-            </a>
-            <small>Checked {fmtDate(a.accessed)}</small>
-          </div>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 function Sensitivity({ p }: { p: Props }) {
   const { l, previous, st, set } = p;
   const compare = (v: Ledger) => {
@@ -484,6 +451,45 @@ export function Evidence(p: Props) {
       ) : (
         <>
           <ReviewSummary book={book} active={st.queue} choose={choose} status={status} />
+          <details className={s.fold}>
+            <summary>Data Quality · {fmtN(items.length)} Recorded Rounds</summary>
+            <p>
+              Snapshot pulled {fmtDate(data.meta.pulledOn)} · Preliminary from {data.meta.preliminaryFrom} ·{" "}
+              {filingStatus(status)}
+            </p>
+            <p>
+              Each row measures a separate check on this market before queue filters. Select a row to inspect
+              the records.
+            </p>
+            <div className={s.quality}>
+              {(
+                ["unpaired", "mismatch", "estimated", "lead", "noInvestor", "unmapped", "public"] as Queue[]
+              ).map((k) => (
+                <button
+                  key={k}
+                  onClick={() => {
+                    find("");
+                    more(10);
+                    choose(k);
+                  }}
+                  disabled={k === "public" && !status}
+                >
+                  <span>{queues[k]}</span>
+                  <i aria-hidden>
+                    <b style={{ width: (100 * amounts[k].n) / items.length + "%" }} />
+                  </i>
+                  <span>
+                    {k === "public" && !status ? "—" : fmtN(amounts[k].n) + " / " + fmtN(items.length)}
+                  </span>
+                  <strong>{k === "public" && !status ? "—" : fmtCap(amounts[k].cap)}</strong>
+                </button>
+              ))}
+            </div>
+            <p>
+              Public Evidence shows potential matches. A populated name list may be truncated. No lead means
+              no lead was listed.
+            </p>
+          </details>
           <section className={s.review}>
             <div className={s.line}>
               <h2>Review Queue</h2>

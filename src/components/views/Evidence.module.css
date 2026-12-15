@@ -400,3 +400,73 @@
 .review article:first-of-type {
   margin-top: 12px;
 }
+
+.structure,
+.quality {
+  max-width: 740px;
+  margin: 12px 0;
+}
+.structure > div,
+.quality button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.structure dd {
+  margin: 0;
+  font-weight: 580;
+  color: var(--evergreen);
+}
+.role {
+  color: var(--evergreen);
+  font-size: 14px;
+  font-weight: 520;
+  margin: 4px 8px 8px 0;
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: var(--soft);
+}
+.role[aria-pressed="true"],
+.role:hover {
+  color: white;
+  background: var(--evergreen);
+}
+.quality button {
+  width: 100%;
+  grid-template-columns: 1.5fr 1fr 120px 108px;
+  text-align: right;
+}
+.quality button span:first-child {
+  text-align: left;
+}
+.quality button:hover {
+  background: var(--soft);
+}
+.quality i {
+  background: var(--line);
+  height: 6px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.quality i b {
+  display: block;
+  height: 100%;
+  background: var(--evergreen);
+}
+@media (max-width: 650px) {
+  .quality button {
+    grid-template-columns: 1fr auto;
+    gap: 4px 10px;
+  }
+  .quality i {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .structure > div {
+    font-size: 13px;
+  }
+}
