@@ -585,6 +585,6 @@
 @media (min-width: 851px) {
   .rail {
     position: sticky;
-    top: 20px;
+    top: 64px;
   }
 }

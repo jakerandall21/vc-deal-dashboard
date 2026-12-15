@@ -1,3 +1,4 @@
+import { AnalysisNav } from "../AnalysisNav";
 import { DataCoverage, MarketContext } from "./DataQuality";
 import { MarketReview, FinancingResearch } from "./MarketReview";
 import { Evidence } from "./Evidence";
@@ -15,21 +16,6 @@ import { software } from "@/lib/classification";
 import { rangeText, filterText } from "./util";
 import styles from "./Explore.module.css";
 
-const charts = {
-  review: "Review",
-  coverage: "Coverage",
-  context: "Market Context",
-  research: "Financings",
-  breadth: "Breadth",
-  themes: "Themes",
-  compare: "Compare",
-  concentration: "Concentration",
-  migration: "Share Change",
-  momentum: "Momentum",
-  attribution: "Attribution",
-  monitor: "Monthly Changes",
-  evidence: "Evidence",
-};
 const pct = (v: number | null, unit = "%") =>
   v === null ? "—" : (v > 0 ? "+" : "") + (100 * v).toFixed(1) + unit;
 function Windows({ st, set, data }: Props) {
@@ -778,17 +764,7 @@ function Compare(p: Props) {
 }
 
 export function Explore(p: Props) {
-  const { st, set, data, l, previous, blocked } = p;
-  const primary = ["review", "research", "breadth", "themes", "momentum", "evidence", "coverage"];
-  const other = Object.entries(charts).filter(([id]) => !primary.includes(id));
-  function changeChart(chart: string) {
-    if (chart === "more") return;
-    set(
-      chart === "monitor"
-        ? { chart, from: data.meta.months[st.f.to], to: data.meta.months[st.f.to], compare: null }
-        : { chart },
-    );
-  }
+  const { st, data, l, previous, blocked } = p;
   function render() {
     if (st.chart === "research") return <FinancingResearch {...p} />;
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
@@ -816,53 +792,8 @@ export function Explore(p: Props) {
   }
   return (
     <div className={styles.page} data-themes={st.chart === "themes" || undefined}>
-      <div className={styles.heading}>
-        <div>
-          <h1>
-            {st.chart === "coverage"
-              ? "Data Coverage"
-              : st.chart === "context"
-                ? "Market Context"
-                : st.chart === "review"
-                  ? "Market Review"
-                  : st.chart === "research"
-                    ? "Financing Research"
-                    : st.chart === "themes"
-                      ? "Theme Intelligence"
-                      : st.chart === "evidence"
-                        ? "Evidence"
-                        : "Market Analysis"}
-          </h1>
-          <p>
-            {st.chart === "research" ? "Public Sources · All Markets and Dates" : filterText(data.meta, st.f)}
-          </p>
-        </div>
-        <div className={styles.analysisMenu}>
-          <Picker label="Analysis View" value={st.chart} choices={charts} onChange={changeChart} />
-        </div>
-        <div className={"tabs " + styles.tabs}>
-          {Object.entries(charts)
-            .filter(([id]) => primary.includes(id))
-            .map(([chart, name]) => (
-              <button key={chart} aria-pressed={chart === st.chart} onClick={() => changeChart(chart)}>
-                {name}
-              </button>
-            ))}
-          <Picker
-            label="More Analysis"
-            value={primary.includes(st.chart) ? "more" : st.chart}
-            choices={{ more: "More", ...Object.fromEntries(other) }}
-            onChange={changeChart}
-          />
-        </div>
-      </div>
-      {st.chart !== "compare" && st.chart !== "research" && <Windows {...p} />}
-      {st.theme && st.chart === "evidence" && (
-        <p>Evidence uses all recorded rounds in the market selection before theme filters.</p>
-      )}
-      {st.theme && st.chart !== "research" && st.chart !== "themes" && st.chart !== "evidence" && (
-        <p>Theme filters apply to deal records only. Market analysis uses the full cube selection.</p>
-      )}
+      <AnalysisNav p={p} />
+      {!["compare", "research", "context"].includes(st.chart) && <Windows {...p} />}
       {render()}
     </div>
   );

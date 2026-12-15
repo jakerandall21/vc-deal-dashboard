@@ -299,7 +299,6 @@ export function Monitor(p: Props) {
   if (f.from !== f.to || !previous || !before)
     return (
       <section className={s.section}>
-        <h2>Monthly Changes</h2>
         <p>Choose a single month with a comparison period.</p>
         <button className="btn" onClick={() => choose(latest)}>
           View Latest Month
@@ -320,7 +319,9 @@ export function Monitor(p: Props) {
     <>
       <section className={s.section} data-chart="Monthly Changes">
         <div className={s.flex}>
-          <h2>Monthly Changes</h2>
+          <h2>
+            {monthLabel(month(f.to))} vs. {monthLabel(month(before.to))}
+          </h2>
           {f.to !== latest && (
             <button className="txt" onClick={() => choose(latest)}>
               Latest Month <Icon name="arrow" />
@@ -351,8 +352,7 @@ export function Monitor(p: Props) {
           </div>
         </div>
         <small>
-          Top 10 uses up to ten recorded rounds divided by all selected capital. Theme filters apply only in
-          Deals.
+          Top 10 Share divides capital in the ten largest recorded rounds by all selected capital.
         </small>
       </section>
       <div className={s.twins}>

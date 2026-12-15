@@ -58,7 +58,15 @@ export function Industries(props: Props) {
   const highlight = useHighlight();
   function body() {
     if (!parts) {
-      if (!leaf) return <p>Choose one filter in addition to industry to see this breakdown.</p>;
+      if (!leaf)
+        return (
+          <p>
+            Industry breakdowns support one of geography, stage or deal size at a time.{" "}
+            <button className="txt" onClick={props.editFilters}>
+              Edit Market Filters
+            </button>
+          </p>
+        );
       if (l.issues.length || !data.deals)
         return (
           <>

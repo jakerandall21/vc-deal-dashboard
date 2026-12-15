@@ -1,3 +1,4 @@
+import { AnalysisNav } from "../AnalysisNav";
 import { History } from "./Research";
 import type { ReactNode } from "react";
 import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
@@ -14,8 +15,9 @@ import {
 } from "@/lib/ledger";
 import { themes } from "@/lib/classification";
 import { Funding } from "../charts/Funding";
+import { supported } from "@/lib/query";
 import { mixKeys } from "../state";
-import { RowStatus, Picker, Change, Icon, ratio, share, colors, type Props } from "../Atlas";
+import { RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
 import { useHighlight } from "../useHighlight";
 import { DealPreview } from "./Deals";
 
@@ -61,7 +63,6 @@ function tiles(
         style={{ left: x + "%", top: y + "%", width: w + "%", height: h + "%", backgroundColor: colors[i] }}
         className={"tile " + (i === 0 ? "deep" : "")}
         title={r.name + " · " + fmtMeasure(value(r), measure)}
-        aria-label={r.name + " " + q}
         onClick={() => select(r.id)}
       >
         <span>{r.name}</span>
@@ -108,10 +109,16 @@ function paletteIndex({ data: { meta }, st: { f, mix } }: Props, id: string) {
 }
 function Allocation(props: Props) {
   const { data, st, set, l } = props,
-    { mix, f } = st,
+    { mix: requested, f } = st,
     m = f.measure;
   const before = prior(f);
   const controls = ["Industry", "Stage", "Geography", "Size", "Theme"];
+  const available = (k: typeof requested) => (k === "theme" ? !l.below : supported(f, k));
+  const mix = available(requested)
+    ? requested
+    : (mixKeys.find((k) => available(k) && k !== "theme" && (k === "leaf" ? !f.leaf : f[k] === null)) ??
+      "stage");
+  const effective = mix === requested ? props : { ...props, st: { ...st, mix } };
   function select(id: string) {
     if (mix === "leaf") {
       props.inspect({ kind: f.branch ? "leaf" : "branch", id });
@@ -155,7 +162,15 @@ function Allocation(props: Props) {
     if (mix === "stage" && (unknownStage(data, f) || (before && unknownStage(data, before))))
       return <p>An excluded round has no mapped stage. Restore All Rounds to compare stages.</p>;
     const parts = partition(data, f, mix);
-    if (!parts) return <p>Use industry with one filter only — stage, geography or size.</p>;
+    if (!parts)
+      return (
+        <p>
+          Choose one of geography, stage or size to see industries.{" "}
+          <button className="txt" onClick={props.editFilters}>
+            Edit Market Filters
+          </button>
+        </p>
+      );
     if (!balanced(parts, l)) return <p role="alert">Breakdown differs from the cube. See Methods.</p>;
     if (!l.cur.total[m]) return <p>No disclosed deals in this selection.</p>;
     if (mix !== "band") parts.sort((a, b) => b.total[m] - a.total[m]);
@@ -167,7 +182,7 @@ function Allocation(props: Props) {
           <div className="map">
             {tiles(
               parts.filter((r) => r.total[m] > 0),
-              props,
+              effective,
               select,
               highlight,
             )}
@@ -182,7 +197,7 @@ function Allocation(props: Props) {
             {parts.map((r) => (
               <button className="item" key={r.id} {...highlight(r.id)} onClick={() => select(r.id)}>
                 <span>
-                  <i style={{ background: colors[paletteIndex(props, r.id)] }} />
+                  <i style={{ background: colors[paletteIndex(effective, r.id)] }} />
                   {r.name}
                 </span>
                 <b>{fmtMeasure(r.total[m], m)}</b>
@@ -198,18 +213,36 @@ function Allocation(props: Props) {
   return (
     <section
       className="section"
+      data-scope={mix === "theme" ? "All $100M+ Records · Themes May Overlap" : "Selected Market"}
       data-chart={controls[mixKeys.indexOf(mix)] + (m === "cap" ? " · Capital Allocation" : " · Deal Mix")}
     >
       <div className="row">
         <h2>{m === "cap" ? "Capital Allocation" : "Deal Mix"}</h2>
         <div className="tabs">
           {mixKeys.map((key, i) => (
-            <button aria-pressed={mix === key} key={key} onClick={() => set({ mix: key })}>
+            <button
+              aria-pressed={mix === key}
+              disabled={!available(key)}
+              title={!available(key) ? "Unavailable with this market selection" : undefined}
+              key={key}
+              onClick={() => set({ mix: key })}
+            >
               {controls[i]}
             </button>
           ))}
         </div>
       </div>
+      {mixKeys.some((k) => !available(k)) && (
+        <p className="small">
+          {l.below ? "Themes require $100M+ records. " : ""}
+          {mixKeys.some((k) => k !== "theme" && !available(k))
+            ? "Industry supports one additional filter. "
+            : ""}
+          <button className="txt" onClick={props.editFilters}>
+            Edit Market Filters
+          </button>
+        </p>
+      )}
       {body()}
     </section>
   );
@@ -280,46 +313,7 @@ export function Overview(props: Props) {
         </div>
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
-      <div className="research-links">
-        <button className="txt" onClick={()=>set({v:"explore",chart:"review"})}>Market Review <Icon name="arrow"/></button>
-        <button className="txt" onClick={() => set({ v: "explore", chart: "evidence",queue:null, take:null,proof:null,gapOrder:null })}>
-          Evidence <Icon name="arrow" />
-        </button>
-        <button className="txt" onClick={() => set({ v: "explore", chart: "breadth" })}>
-          Market Breadth <Icon name="arrow" />
-        </button>
-        <button className="txt" onClick={() => set({ v: "explore", chart: "momentum" })}>
-          Momentum Matrix <Icon name="arrow" />
-        </button>
-        <button className="txt" onClick={() => set({ v: "explore", chart: "compare" })}>
-          Compare Markets <Icon name="arrow" />
-        </button>
-        <button
-          className="txt"
-          onClick={() =>
-            set({ v: "explore", chart: "themes", topic: st.theme ?? "ai", theme: null, without: null })
-          }
-        >
-          Theme Intelligence <Icon name="arrow" />
-        </button>
-        <button className="txt" onClick={() => set({ v: "explore", chart: "attribution" })}>
-          Attribution <Icon name="arrow" />
-        </button>
-        <button
-          className="txt"
-          onClick={() =>
-            set({
-              v: "explore",
-              chart: "monitor",
-              from: data.meta.dataEnd,
-              to: data.meta.dataEnd,
-              compare: null,
-            })
-          }
-        >
-          Latest Monthly Changes <Icon name="arrow" />
-        </button>
-      </div>
+      <AnalysisNav p={props} overview />
       <Allocation {...props} />
       <History {...props} />
       <DealPreview {...props} />

@@ -1,61 +1,156 @@
-import { useState } from "react";
-import type { Meta } from "@/lib/types";
-import { monthLabel } from "@/lib/query";
+import { useState, useMemo } from "react";
+import { monthLabel, supported } from "@/lib/query";
+import { study, source } from "@/lib/intelligence";
+import { totalRows, rowScope, prior, unknownStage } from "@/lib/ledger";
 import { rangeText } from "./views/util";
-import { themes } from "@/lib/classification";
-import { clear, type Setter, type UrlState } from "./state";
-import { Icon, Dialog } from "./Atlas";
+import { themes, segments, software } from "@/lib/classification";
+import { lenses, project, type Lens } from "@/lib/surface";
+import { clear, type Patch } from "./state";
+import { Icon, Dialog, type Props } from "./Atlas";
+import { Scope, describe, hasList, publicOnly } from "./Scope";
+import s from "./Scope.module.css";
 
-type Controls = { meta: Meta; st: UrlState; set: Setter };
-export function FilterBar(props: Controls) {
-  const [kind, show] = useState<"Period" | "Filters" | null>(null);
-  const { meta, st } = props,
-    f = st.f;
-  const active = [f.leaf || f.branch, f.stage, f.geo, f.band, st.theme, st.segment].filter(
-    (x) => x !== null,
-  ).length;
+export type FilterFocus = "Period" | "Filters" | "Industry" | "Stage" | "Geography" | "Deal Size" | "Theme";
+export function FilterBar({
+  p,
+  focus,
+  show,
+}: {
+  p: Props;
+  focus: FilterFocus | null;
+  show: (key: FilterFocus | null) => void;
+}) {
+  const {
+      st,
+      data: { meta },
+      set,
+    } = p,
+    { f } = st;
+  const blockedLenses = useMemo(() => {
+    const disabled = new Set<string>();
+    if (f.stage === null || !p.data.deals) return disabled;
+    const old = prior(f);
+    for (const lens of Object.keys(lenses) as Lens[]) {
+      const scenario = project(source(p.data), f, lens);
+      if (unknownStage(scenario, f) || (old && unknownStage(scenario, old))) disabled.add(lens);
+    }
+    return disabled;
+  }, [f, p.data]);
+  const scope = <Scope p={p} edit={() => show("Theme")} />;
+  if (publicOnly(p)) return scope;
+  const path = [
+    meta.branches.find((x) => x.id === f.branch)?.name,
+    meta.leaves.find((x) => x.id === f.leaf)?.name,
+  ]
+    .filter(Boolean)
+    .join(" / ");
+  const fields: [FilterFocus, string | undefined, string, Patch][] = [
+    ["Industry", path, "All Industries", { l: null, b: null, seg: null }],
+    ["Geography", f.geo !== null ? meta.geos[f.geo].name : undefined, "Worldwide", { geo: null }],
+    ["Stage", f.stage !== null ? meta.stages[f.stage].name : undefined, "All Stages", { st: null }],
+    ["Deal Size", f.band !== null ? meta.bands[f.band].name : undefined, "All Sizes", { band: null }],
+  ];
+  const active =
+    fields.filter(([, value]) => value).length +
+    (st.lens === "all" ? 0 : 1) +
+    Number(!!st.segment) +
+    Number(!!st.theme && hasList(p));
+  const breadth = st.view === "explore" && st.chart === "breadth";
   return (
-    <div className="tools">
-      <button className="period" onClick={() => show("Period")}>
-        <Icon name="date" />
-        {monthLabel(meta.months[f.from])}
-        {f.from !== f.to && " – " + monthLabel(meta.months[f.to])}
-        <Icon name="down" />
-      </button>
-      <button aria-label="Filters" className="filters" onClick={() => show("Filters")}>
-        <Icon name="filters" />
-        Filters{active ? " (" + active + ")" : ""}
-      </button>
-      {kind && (
-        <Dialog title={kind} close={() => show(null)}>
-          <Form {...props} dates={kind === "Period"} close={() => show(null)} />
+    <>
+      <div className={s.ribbon} id="market-filters" tabIndex={-1} role="region" aria-label="Market Filters">
+        <div className={s.controls}>
+          <button className={s.period} aria-haspopup="dialog" onClick={() => show("Period")}>
+            <Icon name="date" />
+            <span>
+              <small>Period</small>
+              {monthLabel(meta.months[f.from])}
+              {f.from !== f.to && " – " + monthLabel(meta.months[f.to])}
+            </span>
+            <Icon name="down" />
+          </button>
+          {fields.map(([key, value, fallback, patch]) => (
+            <div className={s.field} data-active={value ? true : undefined} key={key}>
+              <button onClick={() => show(key)} aria-haspopup="dialog">
+                <span>
+                  <small>{key}</small>
+                  {value || fallback}
+                </span>
+                {!value && <Icon name="down" />}
+              </button>
+              {value && (
+                <button
+                  className={s.remove}
+                  aria-label={"Remove " + key + " " + value}
+                  onClick={() => set(patch)}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <label className={s.lens} data-active={st.lens !== "all" || undefined}>
+            <span>
+              <small>{breadth ? "Dashboard Scenario" : "Round Selection"}</small>
+              {lenses[st.lens]}
+            </span>
+            <Icon name="down" />
+            <select
+              aria-label="Round Selection"
+              disabled={!p.data.deals || p.blocked}
+              value={st.lens}
+              onChange={(e) => set({ ex: e.target.value === "all" ? null : e.target.value })}
+            >
+              {Object.entries(lenses).map(([key, label]) => (
+                <option key={key} value={key} disabled={blockedLenses.has(key)}>
+                  {label}
+                  {blockedLenses.has(key) ? " · Clear Stage" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className={s.actions}>
+            <button className={s.edit} aria-haspopup="dialog" onClick={() => show("Filters")}>
+              <Icon name="filters" />
+              Filters {!!active && <b>{active}</b>}
+            </button>
+            {!!active && (
+              <button
+                className={s.reset}
+                onClick={() => set({ ...clear, ex: null })}
+                aria-label="Clear All Filters"
+                title="Keep the period and clear filters and exclusions"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+      {scope}
+      {focus && (
+        <Dialog title={focus === "Period" ? "Period" : "Filters"} close={() => show(null)}>
+          <Form p={p} focus={focus} close={() => show(null)} />
         </Dialog>
       )}
-    </div>
+    </>
   );
 }
-function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; close: () => void }) {
-  const { f } = st;
+
+function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => void }) {
+  const {
+      st,
+      data: { meta },
+      set,
+    } = p,
+    { f } = st;
+  const dates = focus === "Period";
   const [from, start] = useState(f.from),
     [to, end] = useState(f.to);
-  const [industry, choose] = useState(f.leaf ? "l:" + f.leaf : f.branch ? "b:" + f.branch : "");
-  const [stage, stageSet] = useState(f.stage === null ? "" : meta.stages[f.stage].id);
-  const [geo, geoSet] = useState(f.geo === null ? "" : meta.geos[f.geo].id);
-  const [band, bandSet] = useState(f.band === null ? "" : meta.bands[f.band].id);
-  const comparingThemes = st.view === "explore" && st.chart === "themes";
+  const [cut, update] = useState(f);
+  const [lens, scenario] = useState(st.lens);
   const [theme, themeSet] = useState(st.theme ?? "");
-  const dimensions = [stage && "Stage", geo && "Geography", band && "Deal Size"].filter(Boolean);
-  const invalid = dates
-    ? from > to
-      ? "Start must be before or equal to the end month."
-      : ""
-    : industry && dimensions.length > 1
-      ? "With Industry selected, keep just one filter from " +
-        dimensions.join(", ") +
-        ". Set the others to All."
-      : theme && band && band !== "ge100"
-        ? "For themes, set Deal Size to All or $100M+."
-        : "";
+  const [segment, segmentSet] = useState(st.segment ?? "");
   const last = meta.months.length - 1;
   const length = to - from + 1;
   const [lag, setLag] = useState(f.compareFrom == null ? 0 : f.from - f.compareFrom);
@@ -80,43 +175,72 @@ function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; clos
       {monthLabel(m)}
     </option>
   ));
-  function pick(title: string, list: Meta["bands"], value: string, update: (v: string) => void) {
-    return (
-      <label>
-        {title}
-        <select value={value} onChange={(e) => update(e.target.value)}>
-          <option value="">All</option>
-          {list.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
+
+  const supportedCut = supported(cut);
+  const monitor = st.view === "explore" && st.chart === "monitor";
+  const breadth = st.view === "explore" && st.chart === "breadth";
+  const restricted = monitor && from !== to;
+  const below = cut.band !== null && meta.bands[cut.band].id !== "ge100";
+  const showSegment = st.view === "deals" && software(meta, cut.leaf);
+  const list = hasList(p);
+  const appliedTheme = below ? "" : theme;
+  const appliedSegment = !showSegment || below ? "" : segment;
+  const comparison = comparable && offset !== length ? from - offset : undefined;
+  const draft = useMemo(() => ({ ...cut, from, to, compareFrom: comparison }), [cut, from, to, comparison]);
+  const result = useMemo(
+    () => (from <= to && supportedCut ? study(p.data, draft, lens, p.gaps) : null),
+    [p.data, draft, lens, p.gaps, from, to, supportedCut],
+  );
+  const book = result?.current;
+  const invalid =
+    from > to
+      ? "Choose a start month before or equal to the end month."
+      : !supportedCut
+        ? "Industry supports only one of geography, stage or deal size. Choose which to keep."
+        : restricted && dates
+          ? "Monthly Changes uses one month. Choose the same start and end month."
+          : p.data.deals || lens !== "all"
+            ? result?.error
+            : undefined;
+  const dimensions = [
+    ["geo", "Geography", meta.geos],
+    ["stage", "Stage", meta.stages],
+    ["band", "Deal Size", meta.bands],
+  ] as const;
+  const included = dimensions.filter(([key]) => cut[key] !== null);
+  const preview =
+    book && list && (appliedTheme || appliedSegment)
+      ? totalRows(rowScope(book.rows, appliedTheme || null, appliedSegment || null))
+      : book?.recorded;
+  const lead = dates ? "Period" : "Filters";
+  function clearDraft() {
+    update({ ...f, branch: null, leaf: null, geo: null, stage: null, band: null });
+    scenario("all");
+    themeSet("");
+    segmentSet("");
   }
   return (
     <form
+      className={s.form}
       onSubmit={(e) => {
         e.preventDefault();
         if (invalid) return;
-        const id = industry.slice(2),
-          leaf = industry.startsWith("l:") ? meta.leaves.find((x) => x.id === id) : null;
         if (dates)
           set({
             from: meta.months[from],
             to: meta.months[to],
-            compare: comparable && offset !== length ? meta.months[from - offset] : null,
+            compare: comparison === undefined ? null : meta.months[comparison],
           });
         else
           set({
-            l: leaf?.id,
-            b: leaf?.branch ?? id,
-            st: stage,
-            geo,
-            band,
-            theme,
-            seg: leaf?.id === f.leaf && (!band || band === "ge100") ? st.segment : null,
+            b: cut.branch,
+            l: cut.leaf,
+            geo: cut.geo === null ? null : meta.geos[cut.geo].id,
+            st: cut.stage === null ? null : meta.stages[cut.stage].id,
+            band: cut.band === null ? null : meta.bands[cut.band].id,
+            theme: appliedTheme,
+            seg: appliedSegment,
+            ex: lens === "all" ? null : lens,
           });
         close();
       }}
@@ -124,32 +248,47 @@ function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; clos
       {dates ? (
         <>
           <div className="presets" role="group" aria-label="Quick Ranges">
-            {presets.map(([name, i]) => (
-              <button
-                key={name}
-                type="button"
-                disabled={i < 0}
-                aria-pressed={pressed === name}
-                onClick={() => {
-                  choosePreset(name);
-                  start(i);
-                  end(last);
-                }}
-              >
-                {name}
-              </button>
-            ))}
+            {presets
+              .filter(([, i]) => !monitor || i === last)
+              .map(([name, i]) => (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={i < 0}
+                  aria-pressed={pressed === name}
+                  onClick={() => {
+                    choosePreset(name);
+                    start(i);
+                    end(last);
+                  }}
+                >
+                  {name}
+                </button>
+              ))}
           </div>
+          {monitor && <p>Monthly Changes uses one month. Either date sets both ends of the period.</p>}
           <div className="date-fields">
             <label>
               From
-              <select value={from} onChange={(e) => start(+e.target.value)}>
+              <select
+                value={from}
+                onChange={(e) => {
+                  start(+e.target.value);
+                  if (monitor) end(+e.target.value);
+                }}
+              >
                 {months}
               </select>
             </label>
             <label>
               Through
-              <select value={to} onChange={(e) => end(+e.target.value)}>
+              <select
+                value={to}
+                onChange={(e) => {
+                  end(+e.target.value);
+                  if (monitor) start(+e.target.value);
+                }}
+              >
                 {months}
               </select>
             </label>
@@ -178,57 +317,227 @@ function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; clos
         </>
       ) : (
         <>
-          <label>
-            Industry
-            <select value={industry} onChange={(e) => choose(e.target.value)}>
-              <option value="">All Industries</option>
-              {meta.branches.map((b) => (
-                <optgroup key={b.id} label={b.name}>
-                  <option value={"b:" + b.id}>{b.name} (All)</option>
+          <fieldset>
+            <legend>Market</legend>
+            <p>Applies to market totals and the underlying deal records.</p>
+            <div className={s.grid}>
+              <label>
+                Industry
+                <select
+                  autoFocus={focus === "Industry"}
+                  value={cut.branch ?? ""}
+                  onChange={(e) => update({ ...cut, branch: e.target.value || null, leaf: null })}
+                >
+                  <option value="">All Industries</option>
+                  {meta.branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Sub-Industry
+                <select
+                  disabled={!cut.branch}
+                  value={cut.leaf ?? ""}
+                  onChange={(e) => update({ ...cut, leaf: e.target.value || null })}
+                >
+                  <option value="">{cut.branch ? "All Sub-Industries" : "Choose Industry First"}</option>
                   {meta.leaves
-                    .filter((x) => x.branch === b.id)
+                    .filter((x) => x.branch === cut.branch)
                     .map((x) => (
-                      <option key={x.id} value={"l:" + x.id}>
+                      <option key={x.id} value={x.id}>
                         {x.name}
                       </option>
                     ))}
-                </optgroup>
+                </select>
+              </label>
+              {dimensions.map(([key, label, items]) => (
+                <label key={key}>
+                  {label}
+                  <select
+                    autoFocus={focus === label}
+                    value={cut[key] === null ? "" : items[cut[key]].id}
+                    onChange={(e) =>
+                      update({
+                        ...cut,
+                        [key]: e.target.value ? items.findIndex((x) => x.id === e.target.value) : null,
+                      })
+                    }
+                  >
+                    <option value="">
+                      {key === "geo" ? "Worldwide" : key === "stage" ? "All Stages" : "All Sizes"}
+                    </option>
+                    {items.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               ))}
-            </select>
-          </label>
-          {pick("Stage", meta.stages, stage, stageSet)}
-          {pick("Geography", meta.geos, geo, geoSet)}
-          {pick("Deal Size", meta.bands, band, bandSet)}
-          {!comparingThemes && pick("Theme · Qualifying Rounds Only", themes, theme, themeSet)}
-          {!invalid && (
-            <p className="small">
-              Combine Industry with one of Stage, Geography or Deal Size.{" "}
-              {comparingThemes ? "Select a theme on the chart." : "Themes filter only $100M+ rounds."}
+              <label>
+                Worldwide Exclusions
+                <select
+                  value={lens}
+                  disabled={!p.data.deals}
+                  onChange={(e) => scenario(e.target.value as Lens)}
+                >
+                  {Object.entries(lenses).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {!supportedCut ? (
+              <div className={s.conflict}>
+                <p role="alert">{invalid}</p>
+                {included.map(([key, label]) => (
+                  <button
+                    type="button"
+                    key={key}
+                    onClick={() => update({ ...cut, geo: null, stage: null, band: null, [key]: cut[key] })}
+                  >
+                    Keep {label}
+                  </button>
+                ))}
+                <button type="button" onClick={() => update({ ...cut, branch: null, leaf: null })}>
+                  Remove Industry
+                </button>
+              </div>
+            ) : (
+              <p>
+                {cut.branch
+                  ? "With an industry, choose one of geography, stage or size."
+                  : included.length > 1
+                    ? "Remove all but one dimension to add an industry."
+                    : "Geography, stage and size can be combined across all industries."}
+              </p>
+            )}
+            {lens !== "all" && <p>Ranked worldwide before market filters, separately for each period.</p>}
+          </fieldset>
+          {list && (
+            <fieldset>
+              <legend>Deal Records · $100M+</legend>
+              <p>
+                {below
+                  ? "Only aggregate totals are available at this deal size."
+                  : st.view === "deals"
+                    ? "Narrows the records used in Deals. Market totals stay unchanged."
+                    : "Narrows the largest rounds list and shows tagged subsets where available. Market totals stay unchanged."}
+              </p>
+              {!below && (
+                <div className={s.grid}>
+                  <label>
+                    Theme
+                    <select
+                      autoFocus={focus === "Theme"}
+                      value={theme}
+                      onChange={(e) => themeSet(e.target.value)}
+                    >
+                      <option value="">All Themes</option>
+                      {themes.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {showSegment && (
+                    <label>
+                      Software Segment
+                      <select value={segment} onChange={(e) => segmentSet(e.target.value)}>
+                        <option value="">All Segments</option>
+                        {segments.map((x) => (
+                          <option key={x.id} value={x.id}>
+                            {x.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
+            </fieldset>
+          )}
+          {(theme !== appliedTheme || segment !== appliedSegment) && (
+            <p className={s.notice}>
+              Applying this selection clears the incompatible {theme !== appliedTheme ? "theme" : ""}
+              {theme !== appliedTheme && segment !== appliedSegment ? " and " : ""}
+              {segment !== appliedSegment ? "software segment" : ""}.
             </p>
           )}
         </>
       )}
-      {invalid && (
-        <p className="form-error" role="alert">
+      {invalid && supportedCut && (
+        <p role="alert" className="form-error">
           {invalid}
         </p>
       )}
-      <div className="row form-actions">
-        {!dates && (
-          <button
-            type="button"
-            className="txt"
-            onClick={() => {
-              set(clear);
-              close();
-            }}
-          >
-            Clear Filters
-          </button>
+      <div className={s.dock}>
+        {!invalid && book && !p.blocked && (
+          <div className={s.preview} role="status" aria-label="Selection Preview">
+            <small>Preview · {rangeText(meta, draft)}</small>
+            {breadth && (
+              <div>
+                <span>All Rounds</span>
+                <strong>{describe(book.rawSelected)}</strong>
+              </div>
+            )}
+            {(!breadth || lens !== "all") && (
+              <div>
+                <span>
+                  {breadth ? "Dashboard Scenario" : lens === "all" ? "Selected Market" : "Adjusted Market"}
+                </span>
+                <strong>{describe(book.cur.total)}</strong>
+              </div>
+            )}
+            {!breadth && preview && (
+              <div>
+                <span>
+                  {below
+                    ? "Aggregate Only"
+                    : list && (appliedTheme || appliedSegment)
+                      ? "Matching $100M+"
+                      : "$100M+ Records"}
+                </span>
+                <strong>{below ? "No Individual Rounds" : describe(preview, "round")}</strong>
+              </div>
+            )}
+            {book.stageGap.n > 0 && (
+              <small>{book.stageGap.n} unmapped by stage · Included in the market only</small>
+            )}
+          </div>
         )}
-        <button className="btn primary" disabled={!!invalid}>
-          Apply {dates ? "Period" : "Filters"}
-        </button>
+        <div className={s.footer}>
+          {!dates && (
+            <button className="txt" type="button" onClick={clearDraft}>
+              Clear Filters
+            </button>
+          )}
+          {dates && (
+            <button
+              className="txt"
+              type="button"
+              onClick={() => {
+                start(Math.max(0, last - (monitor ? 0 : 11)));
+                end(last);
+                setLag(0);
+              }}
+            >
+              Reset Period
+            </button>
+          )}
+          <button className="txt" type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={!!invalid}>
+            Apply {lead}
+          </button>
+        </div>
       </div>
     </form>
   );

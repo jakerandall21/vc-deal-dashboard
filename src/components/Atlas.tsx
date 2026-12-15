@@ -5,6 +5,7 @@ import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
 import type { Setter, UrlState } from "./state";
 export type ResearchTarget = { kind: "company" | "investor" | "branch" | "leaf"; id: string };
 export type Props = {
+  editFilters: () => void;
   data: Data;
   st: UrlState;
   set: Setter;

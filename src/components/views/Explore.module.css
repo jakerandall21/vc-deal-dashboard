@@ -24,7 +24,6 @@
   margin: 10px 0 20px;
   font-size: 14px;
 }
-.heading,
 .windows,
 .legend,
 .key,
@@ -40,13 +39,6 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-}
-.heading {
-  align-items: baseline;
-  gap: 8px;
-}
-.heading p {
-  margin: 8px 0 16px;
 }
 .windows {
   border-top: 1px solid var(--line);
@@ -401,17 +393,6 @@
   .slider input {
     flex: 1;
   }
-  .page .tabs {
-    display: flex;
-    width: 100%;
-    justify-content: space-between;
-    gap: 0;
-    overflow: visible;
-  }
-  .page .tabs button {
-    padding: 6px 9px;
-    font-size: 13px;
-  }
   .move {
     grid-template-columns: minmax(0, 1fr) 48px 48px 66px;
     font-size: 13px;
@@ -439,10 +420,6 @@
   }
 }
 @media (max-width: 420px) {
-  .page .tabs button {
-    font-size: 12px;
-    padding: 6px 4px;
-  }
   .top h3 {
     font-size: 14px;
   }
@@ -467,17 +444,6 @@
   }
   .moves > div > :first-child {
     display: none;
-  }
-}
-.page .tabs {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  row-gap: 4px;
-}
-@media (max-width: 620px) {
-  .page .tabs button {
-    font-size: 13px;
-    padding: 7px 10px;
   }
 }
 
@@ -505,44 +471,10 @@
       background-color 0.13s ease;
   }
 }
-
-.page[data-themes] .heading {
-  align-items: center;
-}
-.page[data-themes] .heading p {
-  margin-bottom: 3px;
-}
-.page[data-themes] .tabs button {
-  padding: 7px 10px;
-  font-size: 14px;
-}
 .page[data-themes] h1 {
   font-size: clamp(28px, 2.9vw, 42px);
 }
-@media (max-width: 1100px) {
-  .page[data-themes] .tabs button {
-    font-size: 13px;
-    padding: 6px 8px;
-  }
-}
-
-.analysisMenu {
-  display: none;
-}
 @media (max-width: 760px) {
-  .page .heading .tabs {
-    display: none;
-  }
-  .analysisMenu {
-    display: block;
-  }
-  .page .heading {
-    align-items: center;
-    gap: 4px 16px;
-  }
-  .page .heading p {
-    margin: 4px 0;
-  }
   .page .windows {
     gap: 6px;
     padding: 6px 0;
@@ -550,23 +482,4 @@
   .page .windows .legend {
     row-gap: 3px;
   }
-}
-.page .heading .tabs button {
-  font-size: 14px;
-  padding: 7px 10px;
-}
-@media (min-width: 761px) and (max-width: 940px) {
-  .page .heading .tabs {
-    display: none;
-  }
-  .page .analysisMenu {
-    display: block;
-  }
-}
-
-.page .heading .tabs :global(.f) {
-  font-size: 14px;
-  padding: 7px 10px;
-  font-weight: 530;
-  color: var(--evergreen);
 }

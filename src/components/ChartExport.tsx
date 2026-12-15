@@ -38,30 +38,32 @@ async function image(el: HTMLElement, p: Props) {
   const w = (canvas.width = Math.max(chart.width + 144, 1200));
   const font = getComputedStyle(document.body).fontFamily;
   const fields = scopeFields(p);
-  const subtitle = [
-    rangeText(meta, f),
-    old && !(st.view === "explore" && st.chart === "compare") ? "vs " + rangeText(meta, old) : "",
-    (st.view === "explore" && st.chart === "compare" ? "A · " : "") + filterText(meta, f),
-    st.view === "explore" && st.chart === "breadth"
-      ? "All Rounds and Independent Benchmarks"
-      : fields.Exclusions,
-    el.dataset.scope,
-    fields.Role,
-    fields.Ranking,
-    st.view === "explore" && st.chart === "themes"
-      ? (st.without ? "Without " : "With ") +
-        themes.find((t) => t.id === st.topic)?.name +
-        " Tag · Recorded $100M+"
-      : "",
-    st.theme && st.view !== "explore" && !el.dataset.scope?.includes("Before Theme Filters")
-      ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name
-      : "",
-    st.segment ? segments.find((t) => t.id === st.segment)?.name : "",
-    meta.months[f.to] >= meta.preliminaryFrom ? "Preliminary from " + meta.preliminaryFrom : "",
-    p.reviews ? "Local Classifications · " + fields["Local Reviews"] : "",
-  ]
-    .filter(Boolean)
-    .join("   /   ");
+  const fullHistory = el.dataset.history === "all";
+  const subtitle = fullHistory
+    ? (el.dataset.scope ?? "All Recorded Rounds")
+    : [
+        rangeText(meta, f),
+        old && !(st.view === "explore" && st.chart === "compare") ? "vs " + rangeText(meta, old) : "",
+        (st.view === "explore" && st.chart === "compare" ? "A · " : "") + filterText(meta, f),
+        st.view === "explore" && st.chart === "breadth"
+          ? "All Rounds and Independent Benchmarks"
+          : fields.Exclusions,
+        el.dataset.scope,
+        st.view === "explore" && st.chart === "context" ? "US References · Period Only" : "",
+        fields.Role,
+        fields.Ranking,
+        st.view === "explore" && st.chart === "themes"
+          ? (st.without ? "Without " : "With ") +
+            themes.find((t) => t.id === st.topic)?.name +
+            " Tag · Recorded $100M+"
+          : "",
+        st.theme && st.view === "deals" ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name : "",
+        st.segment ? segments.find((t) => t.id === st.segment)?.name : "",
+        meta.months[f.to] >= meta.preliminaryFrom ? "Preliminary from " + meta.preliminaryFrom : "",
+        p.reviews ? "Local Classifications · " + fields["Local Reviews"] : "",
+      ]
+        .filter(Boolean)
+        .join("   /   ");
   const lines: string[] = [];
   ctx.font = "26px " + font;
   let line = "";
@@ -115,7 +117,8 @@ export function ChartExport({ p }: { p: Props }) {
   const [options, set] = useState<HTMLElement[] | null>(null),
     [busy, wait] = useState(false),
     [error, fail] = useState(false);
-  if (p.blocked || p.st.view === "methods" || (p.st.view==="explore" && p.st.chart==="research")) return null;
+  if (p.blocked || p.st.view === "methods" || (p.st.view === "explore" && p.st.chart === "research"))
+    return null;
   return (
     <>
       <button

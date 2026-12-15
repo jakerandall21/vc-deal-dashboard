@@ -13,18 +13,20 @@ import {
 } from "@/lib/ledger";
 import type { Meta, Deal, Cubes } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
-import { themes, segments, reviewKey, software, taxonomyVersion } from "@/lib/classification";
-import { clear, pages, useUrlState, type Patch, type Setter, type UrlState } from "./state";
-import { FilterBar } from "./FilterBar";
+import { segments, reviewKey, software, taxonomyVersion } from "@/lib/classification";
+import { pages, useUrlState, type Setter, type UrlState } from "./state";
+import { FilterBar, type FilterFocus } from "./FilterBar";
+import { publicOnly } from "./Scope";
+import s from "./Scope.module.css";
 import { Overview } from "./views/Overview";
 import { Industries } from "./views/Industries";
 import { Deals } from "./views/Deals";
 import { Methods } from "./views/Methods";
 import { Explore } from "./views/Explore";
 import { lenses, project, auditProjection } from "@/lib/surface";
-import { Audit, Icon, Picker, download, type Props } from "./Atlas";
+import { Audit, Icon, download, type Props } from "./Atlas";
 import { filterText } from "./views/util";
-import { categoryTitle, fmtCap, fmtDate, fmtN } from "@/lib/format";
+import { categoryTitle, fmtN } from "@/lib/format";
 
 import { load } from "./load";
 import { Finder } from "./Finder";
@@ -224,21 +226,6 @@ function Shell({
   const before = prior(f);
   const previous = before ? ledger(data, before, coverage.gaps) : null;
 
-  const chips: { label: string; clear: Patch }[] = [];
-  const industry = f.leaf
-    ? meta.leaves.find((x) => x.id === f.leaf)
-    : meta.branches.find((x) => x.id === f.branch);
-  if (industry) chips.push({ label: industry.name, clear: { l: null, b: null, seg: null } });
-  if (f.stage !== null) chips.push({ label: meta.stages[f.stage].name, clear: { st: null } });
-  if (f.geo !== null) chips.push({ label: meta.geos[f.geo].name, clear: { geo: null } });
-  if (f.band !== null) chips.push({ label: meta.bands[f.band].name, clear: { band: null } });
-  if (st.theme)
-    chips.push({
-      label: themes.find((t) => t.id === st.theme)!.name + " · Rounds Only",
-      clear: { theme: null },
-    });
-  if (st.segment)
-    chips.push({ label: segments.find((t) => t.id === st.segment)!.name, clear: { seg: null } });
   const demo = meta.runId === "SYNTHETIC";
   const warnings = [
     ...run,
@@ -248,7 +235,9 @@ function Shell({
     ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
   const [target, inspect] = useState<Parameters<Props["inspect"]>[0] | null>(null);
+  const [focus, show] = useState<FilterFocus | null>(null);
   const props: Props = {
+    editFilters: () => show("Filters"),
     gaps: coverage.gaps,
     inspect,
     data,
@@ -269,7 +258,6 @@ function Shell({
         </button>
       </main>
     );
-  const prelim = meta.months[f.to] >= meta.preliminaryFrom;
   const exportTotals = () =>
     download(
       [
@@ -316,76 +304,25 @@ function Shell({
           </button>
           <nav aria-label="Views">
             {Object.entries(pages).map(([v, title]) => (
-              <button key={v} aria-current={v === view ? "page" : undefined} onClick={() => set(v==="explore" ? {v,chart:"review"} : { v })}>
+              <button
+                key={v}
+                aria-current={v === view ? "page" : undefined}
+                onClick={() => set(v === "explore" ? { v, chart: "review" } : { v })}
+              >
                 {title}
               </button>
             ))}
           </nav>
-          <FilterBar meta={meta} st={st} set={set} />
+          <div className={s.utilities}>
+            <Finder p={props} target={target} change={inspect} />
+            <Saved p={props} />
+            <ChartExport p={props} />
+          </div>
         </div>
       </header>
-      <div className="scope">
-        <button
-          className={"provenance" + (demo ? " demo" : "")}
-          onClick={() => set({ v: "methods" })}
-          title="Source and Reconciliation"
-        >
-          {demo ? "Synthetic Demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
-        </button>
-        {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
-        <Finder p={props} target={target} change={inspect} />
-        <Saved p={props} />
-        <ChartExport p={props} />
-        <Picker
-          label="Round Selection"
-          value={st.lens}
-          choices={lenses}
-          onChange={(ex) => set({ ex: ex === "all" ? null : ex })}
-        />
-        {reviews > 0 && <small>Manual Classifications · {reviews} local</small>}
-        {(!!chips.length || view !== "overview") && (
-          <span>
-            {st.lens === "all" ? "Global" : "Adjusted Global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)}{" "}
-            deals
-          </span>
-        )}
-        {st.lens !== "all" && (
-          <div className="lensnote">
-            <b>
-              Global Exclusions · {fmtCap(l.removed.cap)} · {fmtN(l.removed.n)}{" "}
-              {l.removed.n === 1 ? "round" : "rounds"}
-            </b>
-            <span>
-              Selection · {fmtCap(l.rawSelected.cap)} before exclusions · {fmtCap(l.removedHere.cap)} excluded
-            </span>
-            <button className="txt" onClick={() => set({ v: "methods" })}>
-              Reconciliation
-            </button>
-          </div>
-        )}
-        {!!chips.length && (
-          <div className="active-cut">
-            {chips.map(({ label, clear: patch }) => (
-              <button
-                key={Object.keys(patch)[0]}
-                className="cut"
-                aria-label={"Remove " + label}
-                onClick={() => set(patch)}
-              >
-                {label}
-                <i aria-hidden>×</i>
-              </button>
-            ))}
-            {chips.length > 1 && (
-              <button className="txt" onClick={() => set(clear)}>
-                Clear All Filters
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      <FilterBar p={props} focus={focus} show={show} />
       <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
-        {l.stageGap.n > 0 && (
+        {!publicOnly(props) && l.stageGap.n > 0 && (
           <p className="warning">
             <strong>Stage Difference · {exact(l.stageGap)}</strong>
             <br />
@@ -443,15 +380,17 @@ function Shell({
             <Methods f={f} data={original} cubeIssues={run.length} coverage={coverage} />
           </>
         )}
-        <footer>
-          <span>
-            {demo ? "Synthetic Demo" : "PitchBook Data, Inc."} · USD · Through {monthLabel(meta.dataEnd)} ·
-            Internal use only
-          </span>
-          <button className="txt" onClick={exportTotals}>
-            <Icon name="export" /> Export Market Totals
-          </button>
-        </footer>
+        {!publicOnly(props) && (
+          <footer>
+            <span>
+              {demo ? "Synthetic Demo" : "PitchBook Data, Inc."} · USD · Through {monthLabel(meta.dataEnd)} ·
+              Internal use only
+            </span>
+            <button className="txt" onClick={exportTotals}>
+              <Icon name="export" /> Export Market Totals
+            </button>
+          </footer>
+        )}
       </main>
     </>
   );

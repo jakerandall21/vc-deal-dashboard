@@ -316,7 +316,7 @@ export function IndustryReport(p: Props) {
             <>
               <small>
                 Top {leaders.length} · {share(sum(leaders.map((d) => d.total)).cap, l.cur.total.cap)} of selected
-                capital · $100M+ records
+                capital · $100M+ records{p.st.theme ? " · All Themes" : ""}
               </small>
               {leaders.map((c) => (
                 <button

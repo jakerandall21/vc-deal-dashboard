@@ -226,15 +226,11 @@ export function Breadth(p: Props) {
   return (
     <section className={s.body}>
       <div className={s.top}>
-        <h2>Market Breadth</h2>
+        <h2>All Rounds</h2>
         <button className="txt" onClick={() => set({ chart: "momentum", detail: "leaves" })}>
           Momentum Matrix <Icon name="arrow" />
         </button>
       </div>
-      <p>
-        All rounds in this selection vs the same market after worldwide exclusions. Rankings are fixed within
-        each period.
-      </p>
       <div className={s.stats}>
         <MetricCard title="Capital Invested" now={current} old={previous} m="cap" />
         <MetricCard title="Deal Count" now={current} old={previous} m="n" />
@@ -543,10 +539,9 @@ export function SideBySide(p: Props) {
   return (
     <section className={s.body}>
       <div className={s.top}>
-        <h2>Compare Markets</h2>
+        <h2>Market A vs. Market B</h2>
         <Picker label="Compare By" value={axis} choices={axes} onChange={(axis) => set({ axis, vs: null })} />
       </div>
-      <p>Change one dimension. Both markets keep the remaining filters and use a shared monthly scale.</p>
       <div className={s.sides}>
         {control("A", a)}
         {control("B", b)}

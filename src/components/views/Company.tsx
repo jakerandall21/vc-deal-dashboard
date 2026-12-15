@@ -66,6 +66,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
   const inScope = all.filter(same),
     selected = totalRows(inScope);
   const r = history.find((d) => d.id === st.round) ?? deal;
+  const outside = !inScope.some((x) => x.id === r.id);
   const max = Math.max(...history.map((d) => d.size));
   const i = list.findIndex((d) => d.id === deal.id);
   const prev = list
@@ -89,6 +90,14 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
     <>
       {st.round && st.round !== r.id && (
         <p role="alert">That round is unavailable for this company. Showing the selected deal.</p>
+      )}
+      {outside && (
+        <p className="warning" role="status">
+          Viewing {fmtDate(r.date)} outside the selected records. The market filters above are unchanged.{" "}
+          <button className="txt" onClick={() => set({ round: null }, true)}>
+            Return to Selected Round
+          </button>
+        </p>
       )}
       <div className="profilebar">
         <button
@@ -127,7 +136,12 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         </div>
       </section>
       <div className="profilecols">
-        <section data-chart={deal.company + " · Round Details"} className="roundhero" aria-live="polite">
+        <section
+          data-chart={deal.company + " · Round Details"}
+          data-scope={outside ? "Outside Selected Records" : undefined}
+          className="roundhero"
+          aria-live="polite"
+        >
           <div className="roundname">
             <h2>{r.series || r.type}</h2>
             <span>{fmtDate(r.date)}</span>
@@ -162,14 +176,25 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
               )),
           })}
         </section>
-        <section className="history" data-chart={deal.company + " · Funding History"}>
+        <section
+          className="history"
+          data-history="all"
+          data-scope={
+            "All Recorded $100M+ Rounds · " +
+            monthLabel(meta.months[0]) +
+            " to " +
+            monthLabel(meta.dataEnd) +
+            " · Before Filters and Exclusions"
+          }
+          data-chart={deal.company + " · Funding History"}
+        >
           <div className="row">
             <h2>Funding History</h2>
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
-            All recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before
-            exclusions
+            All recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before filters
+            and exclusions
           </p>
           <div className="events">
             {history.map((d) => (

@@ -6,7 +6,7 @@ import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { rowScope, totalRows } from "@/lib/ledger";
 import { bySize, lenses } from "@/lib/surface";
-import { segments } from "@/lib/classification";
+import { segments, themes } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
 import { scoped } from "./util";
@@ -163,6 +163,13 @@ export function DealPreview(props: Props) {
           </button>
         )}
       </div>
+      {!l.below && (
+        <p className="small">
+          $100M+ records
+          {props.st.theme ? " · " + themes.find((t) => t.id === props.st.theme)?.name + " only" : ""} ·
+          Selected market
+        </p>
+      )}
       <RowStatus data={data} l={l} />
       {!!ds.length ? (
         <Rounds items={ds.slice(0, 3)} props={props} />
