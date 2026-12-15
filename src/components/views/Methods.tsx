@@ -221,10 +221,28 @@ export function Methods({
         <p>
           Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate
           from PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and
-          the company description, in order. The first matching rule determines the segment. Session reviews
-          override the rule for that company in this tab until reload. Generic software and unclassified
-          rounds stay separate. Theme matches can overlap and affect only the deal list. A dash indicates an
-          unavailable value.
+          the company description, in order. The first matching rule determines the segment. Reviews apply by
+          company ID within this software leaf and stay in this browser for this release and taxonomy version.
+          Records without company IDs remain separate. Choose Automatic to undo a review.
+        </p>
+        <p>
+          Evidence strength describes the rule match. Strong uses one specific product rule supported by
+          structured descriptors. Inferred relies on description text alone. Mixed has several specific
+          matches. Limited covers generic software or no match. Reviewed reflects a manual choice. These
+          labels are qualitative.
+        </p>
+        <p>
+          Theme Intelligence uses verticals, emerging spaces and keywords. With and without a tag partition
+          the rounds that have descriptors. Missing metadata and remaining aggregate capital stay separate.
+          Theme shares divide by all recorded rounds in scope. Themes and recurring descriptors overlap. Each
+          descriptor counts at most once per round.
+        </p>
+        <p>
+          Investor overlap counts distinct shared rounds in the selected role. Diagonal cells show each name’s
+          total. Coral intensity divides the shared count by the larger investor count. Similarity is the mean
+          of three distribution overlaps by industry, geography and stage, summing the smaller of the two
+          round shares in each category. Unmapped stage is separate. Repeat backing requires a common company
+          ID.
         </p>
         <details>
           <summary>Matching Rules</summary>

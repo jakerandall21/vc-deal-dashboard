@@ -3,7 +3,7 @@ import { ProfileTools } from "./People";
 import { Fragment, type ReactNode } from "react";
 import { fmtCap, fmtDate } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
-import { classify, segments, software, tags } from "@/lib/classification";
+import { segmentEvidence, segments, software, tagEvidence } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { totalRows } from "@/lib/ledger";
 import { pages } from "../state";
@@ -73,7 +73,8 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
     next = list.slice(i + 1).find((d) => !same(d));
   const leaf = meta.leaves[r.leaf],
     soft = software(meta, leaf.id),
-    rule = classify(r);
+    evidence = segmentEvidence(r),
+    rule = evidence.decision;
   const back =
     st.origin === "explore"
       ? "explore"
@@ -196,10 +197,15 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           Founded: deal.founded,
           Industry: meta.branches.find((b) => b.id === leaf.branch)?.name,
           "Sub-Industry": leaf.name,
-          ...(soft ? { Segment: segments.find((s) => s.id === rule.id)?.name } : {}),
+          ...(soft
+            ? {
+                Segment: segments.find((s) => s.id === rule.id)?.name,
+                "Evidence Strength": evidence.strength,
+              }
+            : {}),
           Themes:
-            tags(r)
-              .map((t) => t.name)
+            tagEvidence(r)
+              .map((t) => t.name + " (" + t.source + " · " + t.text + ")")
               .join(" · ") || "No matches",
           Website: website(deal.website),
         })}

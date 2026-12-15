@@ -40,6 +40,9 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "axis",
     "vs",
     "investor",
+    "role",
+    "topic",
+    "without",
     "detail",
     "trend",
     "benchmark",
@@ -111,6 +114,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       (f.band !== null && meta.bands[f.band].id !== "ge100"))
   )
     errors.push("This segment requires software deals with $100M+ coverage.");
+  if (sp.get("topic") && !themes.some((t) => t.id === sp.get("topic"))) errors.push("Unknown theme in link.");
   const v = sp.get("v") ?? "";
   const view: View = Object.hasOwn(pages, v) ? (v as View) : "overview";
   let peers: string[] = [];
@@ -143,14 +147,17 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     trail: sp.get("trail") === "1",
     detail: sp.get("detail") === "leaves",
     investor: sp.get("investor"),
+    role: sp.get("role") === "leads" ? "leads" : "rounds",
+    topic: sp.get("topic") ?? theme ?? "ai",
+    without: sp.get("without") === "1",
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     chart:
-      ["breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
+      ["themes", "breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
         (k) => k === sp.get("chart"),
       ) ?? "concentration",
     companies: sp.get("unit") === "companies",
     relative: sp.get("relative") === "1",
-    theme,
+    theme: view === "explore" && sp.get("chart") === "themes" ? null : theme,
     segment,
     errors,
     origin: sp.get("origin"),
@@ -171,6 +178,11 @@ export function useUrlState(meta: Meta | undefined) {
   const set = useCallback<Setter>(
     (patch, replace = false) => {
       const p = new URLSearchParams(sp.toString());
+      // Upgrade older theme links before applying the user's new selection.
+      if (p.get("v") === "explore" && p.get("chart") === "themes" && p.has("theme")) {
+        if (!p.has("topic")) p.set("topic", p.get("theme")!);
+        p.delete("theme");
+      }
       const resets = [
         "v",
         "b",
@@ -189,6 +201,7 @@ export function useUrlState(meta: Meta | undefined) {
         "compare",
       ].some((k) => k in patch);
       if (("desk" in patch || "v" in patch) && !("investor" in patch)) p.delete("investor");
+      if (("v" in patch || "desk" in patch) && !("role" in patch)) p.delete("role");
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");
       if ("axis" in patch && !("vs" in patch)) p.delete("vs");
       if (resets) {
@@ -204,6 +217,12 @@ export function useUrlState(meta: Meta | undefined) {
       for (const [key, value] of Object.entries(patch)) {
         if (value == null || value === "") p.delete(key);
         else p.set(key, String(value));
+      }
+      // Theme Intelligence compares both sides of a tag, so never stack a deal-only filter on it.
+      if (p.get("v") === "explore" && p.get("chart") === "themes" && p.has("theme")) {
+        if (!("topic" in patch)) p.set("topic", p.get("theme")!);
+        if (!("without" in patch)) p.delete("without");
+        p.delete("theme");
       }
       const url = path + (p.size ? "?" + p : "");
       if (replace) router.replace(url, { scroll: false });

@@ -44,10 +44,15 @@ async function image(el: HTMLElement, p: Props) {
     st.view === "explore" && st.chart === "breadth"
       ? "All Rounds and Independent Benchmarks"
       : lenses[st.lens],
+    st.view === "explore" && st.chart === "themes"
+      ? (st.without ? "Without " : "With ") +
+        themes.find((t) => t.id === st.topic)?.name +
+        " Tag · Recorded $100M+"
+      : "",
     st.theme && st.view !== "explore" ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name : "",
     st.segment ? segments.find((t) => t.id === st.segment)?.name : "",
     meta.months[f.to] >= meta.preliminaryFrom ? "Preliminary from " + meta.preliminaryFrom : "",
-    p.reviews ? "Session Classifications" : "",
+    p.reviews ? "Local Classifications" : "",
   ]
     .filter(Boolean)
     .join("   /   ");

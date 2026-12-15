@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/verify-preview.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsc --module commonjs --target es2022 --skipLibCheck --outDir work/atlas-test src/lib/ledger.ts src/lib/surface.ts src/lib/research.ts src/lib/intelligence.ts && node --test tests/*.test.mjs"
+    "test": "tsc --module commonjs --target es2022 --skipLibCheck --outDir work/atlas-test src/lib/ledger.ts src/lib/surface.ts src/lib/research.ts src/lib/intelligence.ts src/lib/signals.ts && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@tanstack/react-table": "^9.3.1",

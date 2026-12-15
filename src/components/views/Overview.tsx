@@ -115,7 +115,7 @@ function Allocation(props: Props) {
   function select(id: string) {
     if (mix === "leaf") {
       props.inspect({ kind: f.branch ? "leaf" : "branch", id });
-    } else if (mix === "theme") set({ v: "deals", theme: id });
+    } else if (mix === "theme") set({ v: "explore", chart: "themes", topic: id, without: null, theme: null });
     else
       set({
         [mix === "stage" ? "st" : mix]: f[mix] === null ? id : null,
@@ -289,6 +289,14 @@ export function Overview(props: Props) {
         </button>
         <button className="txt" onClick={() => set({ v: "explore", chart: "compare" })}>
           Compare Markets <Icon name="arrow" />
+        </button>
+        <button
+          className="txt"
+          onClick={() =>
+            set({ v: "explore", chart: "themes", topic: st.theme ?? "ai", theme: null, without: null })
+          }
+        >
+          Theme Intelligence <Icon name="arrow" />
         </button>
         <button className="txt" onClick={() => set({ v: "explore", chart: "attribution" })}>
           View Attribution <Icon name="arrow" />

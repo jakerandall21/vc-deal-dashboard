@@ -60,7 +60,8 @@ export function Industries(props: Props) {
         );
       return null;
     }
-    if (!balanced(parts, l)) return <p role="alert">Industry totals differ from this selection. Check Methods.</p>;
+    if (!balanced(parts, l))
+      return <p role="alert">Industry totals differ from this selection. Check Methods.</p>;
     if (!z.n) return <p>No deals in this selection.</p>;
     const list = parts
       .map((r, i) => ({ ...r, color: colors[r.residual || r.id === "U" ? 7 : i % 7] }))
@@ -90,7 +91,13 @@ export function Industries(props: Props) {
           <div className={"ranks " + (m === "n" ? "count" : "cap")}>
             <div className="irank captions">
               <span>
-                {leaf ? (software(meta, leaf.id) ? "Segment" : "Coverage") : branch ? "Sub-Industry" : "Industry"}
+                {leaf
+                  ? software(meta, leaf.id)
+                    ? "Segment"
+                    : "Coverage"
+                  : branch
+                    ? "Sub-Industry"
+                    : "Industry"}
               </span>
               <span className="tr">
                 {f.gran === "year" ? "Annual" : f.gran === "quarter" ? "Quarterly" : "Monthly"} Trend
@@ -130,7 +137,8 @@ export function Industries(props: Props) {
         <div className="explain">
           <span>
             Share of {m === "cap" ? "capital" : "deals"}
-            {before ? " · Change vs " + rangeText(meta, before) : " · No prior period"} · Trends scaled separately
+            {before ? " · Change vs " + rangeText(meta, before) : " · No prior period"} · Trends scaled
+            separately
           </span>
           <button className="txt" onClick={() => open("trend")}>
             View Trend Data
@@ -209,6 +217,29 @@ export function Industries(props: Props) {
             (st.lens === "all" ? " of global " : " of adjusted global ") +
             (m === "cap" ? "capital" : "deals")}
       </div>
+      {!branch &&
+        meta.leaves
+          .filter((x) => software(meta, x.id))
+          .map((x) => (
+            <button
+              key={x.id}
+              className="txt"
+              onClick={() =>
+                set({
+                  b: x.branch,
+                  l: x.id,
+                  theme: null,
+                  ...([f.stage, f.geo, f.band].filter((x) => x !== null).length > 1
+                    ? { st: null, geo: null, band: null }
+                    : {}),
+                })
+              }
+            >
+              Software Taxonomy
+              {[f.stage, f.geo, f.band].filter((x) => x !== null).length > 1 ? " · Clear Filters" : ""}{" "}
+              <Icon name="arrow" />
+            </button>
+          ))}
       {body()}
       {branch && <IndustryReport {...props} />}
       {branch && <DealPreview {...props} />}

@@ -167,7 +167,7 @@ export function Deals(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
   const [search, setSearch] = useState("");
-  const investors = useInvestorSelection(st.investor);
+  const investors = useInvestorSelection(st.investor, st.role);
   const [quick, peek] = useState(false);
   const lastDeal = useRef<string | null>(null);
   useEffect(() => {

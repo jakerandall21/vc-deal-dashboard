@@ -1,19 +1,19 @@
 import type { Deal, Meta } from "./types";
 
-// Version 2 prioritizes specific products over broad labels such as "AI".
+// Version 3 prioritizes specific products over broad labels such as "AI".
 // Each rule searches structured terms first and then the description.
-export const taxonomyVersion = "2.0";
+export const taxonomyVersion = "3.0";
 
 export const segments = [
   {
     id: "models",
     name: "Foundation Models",
-    test: /\b(foundation model development|frontier ai lab|general purpose ai models?|developer of (?:large language models|machine learning systems designed for general purpose|generative artificial intelligence models|foundational ai models)|train(?:s|ing)? (?:its own |proprietary )?(?:foundation|large language) models|artificial intelligence (?:safety and )?research (?:lab|company)|ai safety and research)\b/,
+    test: /\b(foundation model development|foundation model provider|frontier models?|training large language models|frontier ai lab|general purpose ai models?|developer of (?:large language models|machine learning systems designed for general purpose|generative artificial intelligence models|foundational ai models)|train(?:s|ing)? (?:its own |proprietary )?(?:foundation|large language) models|artificial intelligence (?:safety and )?research (?:lab|company)|ai safety and research)\b/,
   },
   {
     id: "compute",
     name: "AI Infrastructure",
-    test: /\b(gpu (?:cloud|clusters?|infrastructure|compute)|ai infrastructure|ai compute|machine learning infrastructure|mlops|machine learning operations|model deployment|inference infrastructure|ai data cent(?:er|re)s?|data label(?:ing|ling)|model serving)\b/,
+    test: /\b(accelerated computing|ai inference|ai training infrastructure|gpu (?:cloud|clusters?|infrastructure|compute)|ai infrastructure|ai compute|machine learning infrastructure|mlops|machine learning operations|model deployment|inference infrastructure|ai data cent(?:er|re)s?|data label(?:ing|ling)|model serving)\b/,
   },
   {
     id: "security",
@@ -28,12 +28,12 @@ export const segments = [
   {
     id: "developers",
     name: "Developer Tools",
-    test: /\b(developer (?:tools?|productivity|platform|experience)|devops|code generation|coding assistant|software development (?:platform|tools?|kit)|application development platform|source code|version control|continuous integration)\b/,
+    test: /\b(developer (?:tools?|productivity|platform|experience)|devops|code generation|coding assistant|software development (?:platform|tools?|kit)|application development platform|source code|software development kits?|software testing|observability platform|version control|continuous integration)\b/,
   },
   {
     id: "data",
     name: "Data Infrastructure",
-    test: /\b(data (?:warehouse|lake|management|engineering|integration|pipelines?|infrastructure|observability|governance)|database|vector search|data streaming|cloud storage|distributed computing)\b/,
+    test: /\b(data (?:warehouse|lake|management|engineering|integration|pipelines?|infrastructure|observability|governance)|database|data analytics infrastructure|data catalog|data orchestration|vector search|data streaming|cloud storage|distributed computing)\b/,
   },
   {
     id: "payments",
@@ -43,12 +43,12 @@ export const segments = [
   {
     id: "vertical",
     name: "Vertical SaaS",
-    test: /\b(vertical saas|legal tech|legaltech|construction management|property management|practice management|medical billing|electronic health records?|fleet management|restaurant management|logistics management|supply chain management|insurance software)\b/,
+    test: /\b(vertical saas|legal software|construction software|healthcare management|healthcare software|hospital management|real estate software|legal tech|legaltech|construction management|property management|practice management|medical billing|electronic health records?|fleet management|restaurant management|logistics management|supply chain management|insurance software)\b/,
   },
   {
     id: "workflow",
     name: "Workflow Automation",
-    test: /\b(workflow automation|business process management|robotic process automation|low code|no code|workflow management|rpa)\b/,
+    test: /\b(workflow automation|automated workflows?|intelligent automation|process mining|business process management|robotic process automation|low code|no code|workflow management|rpa)\b/,
   },
   {
     id: "sales",
@@ -73,12 +73,22 @@ export const segments = [
   {
     id: "agents",
     name: "AI Applications",
-    test: /\b(ai agents?|ai assistant|conversational ai|generative ai|generative artificial intelligence|chatbots?|ai powered|ai enabled|intelligent assistant|natural language processing)\b/,
+    test: /\b(agentic ai|ai copilots?|ai applications?|ai agents?|ai assistant|conversational ai|generative ai|generative artificial intelligence|chatbots?|ai powered|ai enabled|intelligent assistant|natural language processing)\b/,
   },
   {
     id: "enterprise",
     name: "Enterprise Applications",
-    test: /\b(enterprise (?:applications?|software|resource planning|collaboration)|business intelligence|business analytics|document management|collaboration software|project management|productivity (?:platform|software|tools?)|knowledge management|procurement|communications platform)\b/,
+    test: /\b(enterprise (?:applications?|software|resource planning|collaboration)|business intelligence|business analytics|document management|collaboration software|business communication|team collaboration|project management|productivity (?:platform|software|tools?)|knowledge management|procurement|communications platform)\b/,
+  },
+  {
+    id: "commerce",
+    name: "Commerce Platforms",
+    test: /\b(e commerce platforms?|ecommerce platforms?|commerce enablement|order management|retail management|point of sale software)\b/,
+  },
+  {
+    id: "cloud",
+    name: "Cloud Operations",
+    test: /\b(cloud orchestration|cloud management|cloud monitoring|container orchestration|cloud cost optimization|it service management|cloud migration)\b/,
   },
   {
     id: "other",
@@ -119,41 +129,68 @@ export function software(meta: Meta, id: string | null) {
   const leaf = meta.leaves.find((l) => l.id === id);
   return !!leaf && normalize(leaf.name).replace(" and ", " ") === "business productivity software";
 }
-function evidence(d: Deal) {
-  return [d.verticals, d.spaces, d.keywords].flatMap((s) =>
-    s
-      ? s
-          .split(/[,;|\n]/)
-          .map(normalize)
-          .filter(Boolean)
-      : [],
-  );
-}
 export function reviewKey(d: Deal) {
   return d.companyId ? "company/" + d.companyId : "deal/" + d.id;
 }
-export function classify(d: Deal) {
-  if (d.reviewedSegment && segments.some((s) => s.id === d.reviewedSegment))
-    return { id: d.reviewedSegment, term: "Manual Review", source: "This session" };
+export function terms(d: Deal, withDescription = false) {
   const fields = [
     ["Vertical", d.verticals],
     ["Emerging Space", d.spaces],
     ["Keyword", d.keywords],
-    ["Description", d.desc],
+    ["Description", withDescription ? d.desc : null],
   ] as const;
-  const terms = fields.flatMap(([source, text]) =>
-    text ? text.split(/[,;|\n]/).map((t) => ({ source, text: normalize(t) })) : [],
+  return fields.flatMap(([source, text]) =>
+    text
+      ? text.split(/[,;|\n]/).flatMap((s) => {
+          const value = normalize(s);
+          return value && !["unknown", "n a", "not available", "none", "undisclosed", "na"].includes(value)
+            ? [{ source, text: value }]
+            : [];
+        })
+      : [],
   );
-  for (const rule of segments) {
-    if (!rule.test) continue;
-    for (const { source, text } of terms) {
-      const match = rule.test.exec(text);
-      if (match) return { id: rule.id, term: match[0], source };
-    }
-  }
-  return { id: "untagged", term: null, source: "No specific evidence" };
+}
+
+export function segmentEvidence(d: Deal) {
+  const tokens = terms(d, true);
+  const matches = segments.flatMap((rule) => {
+    if (!rule.test) return [];
+    const hits = tokens.flatMap(({ source, text }) => {
+      const term = rule.test?.exec(text)?.[0];
+      return term ? [{ source, term }] : [];
+    });
+    return hits.length ? [{ id: rule.id, name: rule.name, hits }] : [];
+  });
+  const first = matches[0];
+  const manual = segments.find((s) => s.id === d.reviewedSegment);
+  const specific = matches.filter((x) => x.id !== "other");
+  const decision = manual
+    ? { id: manual.id, term: "Manual Review", source: "Local Review" }
+    : first
+      ? { id: first.id, ...first.hits[0] }
+      : { id: "untagged", term: null, source: "No specific evidence" };
+  const strength = manual
+    ? "Reviewed"
+    : !specific.length
+      ? "Limited"
+      : specific.length > 1
+        ? "Mixed"
+        : first.hits.some((h) => h.source !== "Description")
+          ? "Strong"
+          : "Inferred";
+  return { decision, matches, strength };
+}
+export function classify(d: Deal) {
+  return segmentEvidence(d).decision;
 }
 export function tags(d: Deal) {
-  const terms = evidence(d);
-  return themes.filter((t) => terms.some((s) => t.test.test(s)));
+  const tokens = terms(d);
+  return themes.filter((t) => tokens.some((s) => t.test.test(s.text)));
+}
+export function tagEvidence(d: Deal) {
+  const tokens = terms(d);
+  return themes.flatMap((t) => {
+    const hit = tokens.find((x) => t.test.test(x.text));
+    return hit ? [{ ...hit, id: t.id, name: t.name }] : [];
+  });
 }

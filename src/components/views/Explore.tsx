@@ -1,3 +1,4 @@
+import { ThemeReport } from "./Signals";
 import { Breadth, SideBySide } from "./Intelligence";
 import { trail, quadrant, subIndustries } from "@/lib/intelligence";
 import { Attribution, Monitor } from "./Changes";
@@ -13,6 +14,7 @@ import styles from "./Explore.module.css";
 
 const charts = {
   breadth: "Breadth",
+  themes: "Themes",
   compare: "Compare",
   concentration: "Concentration",
   migration: "Share Change",
@@ -772,6 +774,8 @@ export function Explore(p: Props) {
   function render() {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "themes")
+      return <ThemeReport key={JSON.stringify([st.f, st.topic, st.without, st.lens, p.reviews])} {...p} />;
     if (st.chart === "breadth") return <Breadth key={st.lens} {...p} />;
     if (st.chart === "compare") return <SideBySide {...p} />;
     if (st.chart === "monitor") return data.deals ? <Monitor {...p} /> : <RowStatus data={data} l={l} />;
@@ -808,7 +812,7 @@ export function Explore(p: Props) {
         </div>
       </div>
       {st.chart !== "compare" && <Windows {...p} />}
-      {st.theme && (
+      {st.theme && st.chart !== "themes" && (
         <p>Theme filters apply to deal records only. Market analysis uses the full cube selection.</p>
       )}
       {render()}

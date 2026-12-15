@@ -1,3 +1,4 @@
+import { software } from "@/lib/classification";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { type Props, type ResearchTarget, Icon, share, Change } from "./Atlas";
 import { useLibrary, Watch } from "./Library";
@@ -18,6 +19,7 @@ const key = (t: Target) => t.kind + ":" + t.id;
 type Entry = { id: string; title: string; group: string; target?: Target; patch?: Patch };
 const views = {
   breadth: "Market Breadth",
+  themes: "Theme Intelligence",
   momentum: "Industry Momentum Matrix",
   compare: "Compare Markets",
   attribution: "Capital Attribution",
@@ -55,7 +57,9 @@ function entries(p: Props) {
     );
   for (const [v, name] of Object.entries(pages)) add(name, "Page", { v });
   add("Compare Companies", "Deals", { v: "deals", desk: "compare" });
-  add("Investor Activity", "Deals", { v: "deals", desk: "investors" });
+  const sw = meta.leaves.find((x) => software(meta, x.id));
+  if (sw) add("Software Taxonomy", "Industries", { ...clear, v: "industries", b: sw.branch, l: sw.id });
+  add("Investor Intelligence", "Deals", { v: "deals", desk: "investors" });
   add("Watchlist", "Deals", { v: "deals", desk: "watch" });
   add("Clear Filters", "Action", { ...clear, ex: null });
   for (const [ex, text] of Object.entries(lenses)) add(text, "Round Selection", { ex });
@@ -80,7 +84,16 @@ function entries(p: Props) {
       );
     });
   }
-  for (const t of themes) add(t.name, "Theme · $100M+", { v: "deals", theme: t.id, band: null, seg: null });
+  for (const t of themes)
+    add(t.name, "Theme · $100M+", {
+      v: "explore",
+      chart: "themes",
+      topic: t.id,
+      theme: null,
+      band: null,
+      seg: null,
+      without: null,
+    });
   for (const x of meta.branches) entity(x.name, "Industry", "branch", x.id);
   for (const x of meta.leaves) entity(x.name, "Sub-Industry", "leaf", x.id);
   const rows = source(data).deals ?? [];

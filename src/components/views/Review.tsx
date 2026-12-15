@@ -1,46 +1,137 @@
-import { useState } from "react";
-import { classify, segments, reviewKey, taxonomyVersion } from "@/lib/classification";
-import { fmtN, fmtCap } from "@/lib/format";
+import { useMemo, useState } from "react";
+import { segments, segmentEvidence, reviewKey, taxonomyVersion } from "@/lib/classification";
+import { softwareEvidence } from "@/lib/signals";
+import { fmtN, fmtCap, fmtDate } from "@/lib/format";
 import { totalRows } from "@/lib/ledger";
-import { Dialog, share, type Props } from "../Atlas";
-import type { Deal } from "@/lib/types";
+import { Dialog, share, download, Icon, Picker, type Props } from "../Atlas";
+import { companies } from "@/lib/research";
+import s from "./Signals.module.css";
 
-export function Review({ l, review }: Props) {
+export function Review({ l, review, data, blocked }: Props) {
   const [opened, open] = useState(false);
   const [search, find] = useState("");
-  const [count, more] = useState(15);
-  const groups = new Map<string, Deal[]>();
-  for (const d of l.rows) {
-    const key = reviewKey(d);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(d);
+  const [strength, filter] = useState("all");
+  const [count, more] = useState(12);
+  const breakdown = useMemo(() => softwareEvidence(l.rows), [l.rows]);
+  const groups = useMemo(
+    () =>
+      companies(l.rows)
+        .map((x) => {
+          const signals = x.rounds.map((d) => segmentEvidence(d));
+          const labels = new Set(signals.map((x) => x.strength));
+          const ids = new Set(signals.map((x) => x.decision.id));
+          return {
+            ...x,
+            signals,
+            labels,
+            mixed: ids.size > 1,
+            priority: labels.has("Mixed") || labels.has("Limited") || ids.size > 1,
+          };
+        })
+        .sort((a, b) => Number(b.priority) - Number(a.priority) || b.total.cap - a.total.cap),
+    [l.rows],
+  );
+  if (!l.rows.length || blocked || l.issues.length) return null;
+  const list = groups.filter(
+    (g) =>
+      (strength === "all" || g.labels.has(strength)) &&
+      g.latest.company.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const absolute = totalRows(
+    l.rows.filter((d) => !["other", "untagged"].includes(segmentEvidence(d).decision.id)),
+  );
+  const signalNames = Object.fromEntries(breakdown.map((x) => [x.name, x.name]));
+  const launch = (name = "all") => {
+    filter(name);
+    more(12);
+    find("");
+    open(true);
+  };
+  const labels = new Map(segments.map((x) => [x.id, x.name]));
+  function exportDecisions() {
+    download(
+      [
+        [
+          "Company",
+          "Round ID",
+          "Date",
+          "Capital ($M)",
+          "Segment",
+          "Evidence Strength",
+          "Source",
+          "Term",
+          "Matching Rules",
+          "Rule Version",
+          "Run",
+        ],
+        ...l.rows.map((d) => {
+          const { decision, matches, strength } = segmentEvidence(d);
+          return [
+            d.company,
+            d.id,
+            d.date,
+            d.size,
+            labels.get(decision.id)!,
+            strength,
+            decision.source,
+            decision.term,
+            matches.map((x) => x.name).join(" | "),
+            taxonomyVersion,
+            data.meta.runId,
+          ];
+        }),
+      ],
+      "software-taxonomy",
+    );
   }
-  const companies = [...groups]
-    .map(([key, ds]) => {
-      const d = ds[0],
-        rule = classify({ ...d, reviewedSegment: undefined });
-      const ambiguous = ds.some((r) => ["other", "untagged"].includes(classify(r).id));
-      return { key, d, ds, rule, ambiguous, cap: totalRows(ds).cap };
-    })
-    .sort((a, b) => Number(b.ambiguous) - Number(a.ambiguous) || b.cap - a.cap);
-  const list = companies.filter(({ d }) => d.company.toLowerCase().includes(search.trim().toLowerCase()));
-  const specific = totalRows(l.rows.filter((d) => !["other", "untagged"].includes(classify(d).id)));
-  if (!l.rows.length || l.issues.length) return null;
   return (
-    <div className="reviewline">
-      <span>
-        Software v{taxonomyVersion} · {share(specific.cap, l.recorded.cap)} of $100M+ capital assigned to specific
-        segments
-      </span>
-      <button className="txt" onClick={() => open(true)}>
-        Review Classifications →
-      </button>
+    <section className={s.taxonomy}>
+      <div className={s.heading}>
+        <h2>Software Taxonomy</h2>
+        <div className={s.tools}>
+          <button className="txt" onClick={exportDecisions}>
+            Export Evidence <Icon name="export" />
+          </button>
+          <button className="btn primary" onClick={() => launch()}>
+            Review Classifications <Icon name="arrow" />
+          </button>
+        </div>
+      </div>
+      <p>
+        {share(absolute.cap, l.recorded.cap)} of recorded capital assigned to specific product segments ·{" "}
+        {fmtN(groups.filter((g) => g.priority).length)} companies for review
+      </p>
+      <div data-chart="Software Evidence" className={s.evidence}>
+        {breakdown.map((x) => (
+          <button key={x.name} disabled={!x.n} onClick={() => launch(x.name)}>
+            <small>{x.name}</small>
+            <strong>{fmtCap(x.cap)}</strong>
+            <small>{fmtN(x.n)} rounds</small>
+            <i className={s.track}>
+              <i style={{ width: l.recorded.cap ? (100 * x.cap) / l.recorded.cap + "%" : "0%" }} />
+            </i>
+          </button>
+        ))}
+      </div>
+      <small>Evidence strength · $100M+ rounds only · v{taxonomyVersion}</small>
       {opened && (
         <Dialog title="Software Classification" close={() => open(false)}>
           <p>
-            Changes apply to software rounds with the same company ID in both periods. Rounds without an ID are
-            edited individually. Reloading clears changes.
+            One product segment per round. A review applies to all software rounds with that company ID in
+            this snapshot. Records without an ID are edited individually. Choose Automatic to undo.
           </p>
+          <div className={s.tools}>
+            <Picker
+              label="Evidence Strength"
+              value={strength}
+              choices={{ all: "All Evidence", ...signalNames }}
+              onChange={(v) => {
+                filter(v);
+                more(12);
+              }}
+            />
+            <small>{fmtN(list.length)} companies</small>
+          </div>
           <input
             className="reviewSearch"
             aria-label="Find Software Company"
@@ -49,50 +140,68 @@ export function Review({ l, review }: Props) {
             value={search}
             onChange={(e) => {
               find(e.target.value);
-              more(15);
+              more(12);
             }}
           />
-          <p>
-            {fmtN(list.length)} matches · {fmtN(list.filter((x) => x.ambiguous).length)} for review
-          </p>
           <div className="reviewList">
-            {list.slice(0, count).map(({ key, d, ds, rule, cap }) => (
-              <article key={key}>
-                <b>
-                  {d.company} · {fmtCap(cap)}
-                </b>
-                <p>
-                  {d.reviewedSegment ? "Manual Review · " : ""}
-                  {rule.source}
-                  {rule.term ? " · " + rule.term : ""} · {ds.length} {ds.length === 1 ? "round" : "rounds"}
-                </p>
-                <details>
-                  <summary>Classification Details</summary>
-                  <p>{d.desc}</p>
-                  <p>{[d.verticals, d.spaces, d.keywords].filter(Boolean).join(" · ")}</p>
-                </details>
-                <select
-                  aria-label={"Segment for " + d.company}
-                  value={d.reviewedSegment ?? ""}
-                  onChange={(e) => review(key, e.target.value)}
-                >
-                  <option value="">Automatic · {segments.find((s) => s.id === rule.id)?.name}</option>
-                  {segments.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
+            {list.slice(0, count).map((x) => {
+              const d = x.latest,
+                key = reviewKey(d),
+                signal = x.signals[0];
+              const automatic = segmentEvidence({ ...d, reviewedSegment: undefined });
+              return (
+                <article key={key}>
+                  <b>
+                    {d.company} · {fmtCap(x.total.cap)}
+                  </b>
+                  <p>
+                    {x.mixed ? "Varies by round" : signal.strength} · {signal.decision.source}
+                    {signal.decision.term ? " · " + signal.decision.term : ""} · {x.rounds.length}{" "}
+                    {x.rounds.length === 1 ? "round" : "rounds"}
+                  </p>
+                  <select
+                    aria-label={"Segment for " + d.company}
+                    value={d.reviewedSegment ?? ""}
+                    onChange={(e) => review(key, e.target.value)}
+                  >
+                    <option value="">
+                      Automatic · {x.mixed ? "Varies by Round" : labels.get(automatic.decision.id)}
                     </option>
-                  ))}
-                </select>
-              </article>
-            ))}
+                    {segments.map((y) => (
+                      <option key={y.id} value={y.id}>
+                        {y.name}
+                      </option>
+                    ))}
+                  </select>
+                  <details>
+                    <summary>Classification Details</summary>
+                    {x.rounds.map((r, i) => (
+                      <div key={r.id}>
+                        <b>
+                          {fmtDate(r.date)} · {labels.get(x.signals[i].decision.id)} · {x.signals[i].strength}
+                        </b>
+                        {x.signals[i].matches.map((m) => (
+                          <p key={m.id}>
+                            {m.name} · {m.hits.map((h) => h.source + " / " + h.term).join(" · ")}
+                          </p>
+                        ))}
+                        {!x.signals[i].matches.length && <p>No product rule matched.</p>}
+                      </div>
+                    ))}
+                    <p>{d.desc}</p>
+                  </details>
+                </article>
+              );
+            })}
+            {!list.length && <p role="status">No companies match this selection.</p>}
             {list.length > count && (
-              <button className="txt" onClick={() => more(count + 15)}>
+              <button className="txt" onClick={() => more(count + 12)}>
                 Show More
               </button>
             )}
           </div>
         </Dialog>
       )}
-    </div>
+    </section>
   );
 }

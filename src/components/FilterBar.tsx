@@ -42,6 +42,7 @@ function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; clos
   const [stage, stageSet] = useState(f.stage === null ? "" : meta.stages[f.stage].id);
   const [geo, geoSet] = useState(f.geo === null ? "" : meta.geos[f.geo].id);
   const [band, bandSet] = useState(f.band === null ? "" : meta.bands[f.band].id);
+  const comparingThemes = st.view === "explore" && st.chart === "themes";
   const [theme, themeSet] = useState(st.theme ?? "");
   const dimensions = [stage && "Stage", geo && "Geography", band && "Deal Size"].filter(Boolean);
   const invalid = dates
@@ -49,7 +50,9 @@ function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; clos
       ? "Start must be before or equal to the end month."
       : ""
     : industry && dimensions.length > 1
-      ? "With Industry selected, keep just one filter from " + dimensions.join(", ") + ". Set the others to All."
+      ? "With Industry selected, keep just one filter from " +
+        dimensions.join(", ") +
+        ". Set the others to All."
       : theme && band && band !== "ge100"
         ? "For themes, set Deal Size to All or $100M+."
         : "";
@@ -196,10 +199,11 @@ function Form({ meta, st, set, dates, close }: Controls & { dates: boolean; clos
           {pick("Stage", meta.stages, stage, stageSet)}
           {pick("Geography", meta.geos, geo, geoSet)}
           {pick("Deal Size", meta.bands, band, bandSet)}
-          {pick("Theme · Qualifying Rounds Only", themes, theme, themeSet)}
+          {!comparingThemes && pick("Theme · Qualifying Rounds Only", themes, theme, themeSet)}
           {!invalid && (
             <p className="small">
-              Combine Industry with one of Stage, Geography or Deal Size. Themes filter only $100M+ rounds.
+              Combine Industry with one of Stage, Geography or Deal Size.{" "}
+              {comparingThemes ? "Select a theme on the chart." : "Themes filter only $100M+ rounds."}
             </p>
           )}
         </>

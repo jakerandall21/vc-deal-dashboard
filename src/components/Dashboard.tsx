@@ -13,7 +13,7 @@ import {
 } from "@/lib/ledger";
 import type { Meta, Deal, Cubes } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
-import { themes, segments, reviewKey } from "@/lib/classification";
+import { themes, segments, reviewKey, software, taxonomyVersion } from "@/lib/classification";
 import { clear, pages, useUrlState, type Patch, type Setter, type UrlState } from "./state";
 import { FilterBar } from "./FilterBar";
 import { Overview } from "./views/Overview";
@@ -89,7 +89,20 @@ export function Dashboard() {
 }
 function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
   const { meta, cubes } = data;
-  const [reviews, write] = useState(new Map<string, string>());
+  const storage = "atlas.reviews." + taxonomyVersion + "." + meta.runId;
+  const [reviews, write] = useState<Map<string, string>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storage) ?? "[]");
+      if (Array.isArray(saved))
+        return new Map(
+          saved.filter(
+            (x) => Array.isArray(x) && typeof x[0] === "string" && segments.some((s) => s.id === x[1]),
+          ),
+        );
+    } catch {}
+    return new Map();
+  });
+  const [localOnly, storageIssue] = useState(false);
   const coverage = useMemo(() => auditCoverage(data), [data]);
   const adjusted = useMemo(() => {
     const reviewed =
@@ -98,19 +111,23 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
             ...data,
             deals: data.deals.map((d) => {
               const id = reviews.get(reviewKey(d));
-              return id ? { ...d, reviewedSegment: id } : d;
+              return id && software(meta, meta.leaves[d.leaf].id) ? { ...d, reviewedSegment: id } : d;
             }),
           }
         : data;
     return project(reviewed, st.f, st.lens);
-  }, [data, st, reviews]);
+  }, [data, st, reviews, meta]);
   function review(key: string, id: string) {
-    write((old) => {
-      const next = new Map(old);
-      if (id) next.set(key, id);
-      else next.delete(key);
-      return next;
-    });
+    const next = new Map(reviews);
+    if (id) next.set(key, id);
+    else next.delete(key);
+    try {
+      localStorage.setItem(storage, JSON.stringify([...next]));
+      storageIssue(false);
+    } catch {
+      storageIssue(true);
+    }
+    write(next);
   }
   const run = useMemo(() => {
     try {
@@ -146,16 +163,19 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
       </main>
     );
   return (
-    <Shell
-      data={adjusted}
-      original={data}
-      coverage={coverage}
-      review={review}
-      reviews={reviews.size}
-      st={st}
-      set={set}
-      run={run}
-    />
+    <>
+      {localOnly && <p role="alert">Browser storage unavailable. Changes last until reload.</p>}
+      <Shell
+        data={adjusted}
+        original={data}
+        coverage={coverage}
+        review={review}
+        reviews={reviews.size}
+        st={st}
+        set={set}
+        run={run}
+      />
+    </>
   );
 }
 function Shell({
@@ -302,7 +322,7 @@ function Shell({
           choices={lenses}
           onChange={(ex) => set({ ex: ex === "all" ? null : ex })}
         />
-        {reviews > 0 && <small>Manual Classifications · {reviews} this session</small>}
+        {reviews > 0 && <small>Manual Classifications · {reviews} local</small>}
         {(!!chips.length || view !== "overview") && (
           <span>
             {st.lens === "all" ? "Global" : "Adjusted Global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)}{" "}
@@ -384,7 +404,7 @@ function Shell({
         {view === "overview" && <Overview {...props} />}
         {view === "industries" && <Industries {...props} />}
         {view === "deals" && (
-          <Deals {...props} key={JSON.stringify([f, st.theme, st.segment, st.investor])} />
+          <Deals {...props} key={JSON.stringify([f, st.theme, st.segment, st.investor, st.role])} />
         )}
         {view === "methods" && (
           <>

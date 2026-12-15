@@ -1,0 +1,47 @@
+// Run against the actual encrypted release inside the protected preview build.
+// Exercise the same data handler used by the browser. Only check counts enter build logs.
+import { execFileSync } from "node:child_process";
+import { gunzipSync } from "node:zlib";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+
+if (process.env.VERCEL_ENV === "preview") {
+  if (!process.env.DATA_KEY) throw Error("Preview requires the encrypted snapshot key.");
+  const require = createRequire(import.meta.url);
+  const dir = "work/preview-checks";
+  execFileSync(
+    process.execPath,
+    [
+      require.resolve("typescript/bin/tsc"),
+      "--target",
+      "es2022",
+      "--module",
+      "commonjs",
+      "--esModuleInterop",
+      "--skipLibCheck",
+      "--outDir",
+      dir,
+      "src/lib/signals.ts",
+      "src/app/api/data/[name]/route.ts",
+    ],
+    { stdio: "inherit" },
+  );
+  const { GET } = require(resolve(dir, "app/api/data/[name]/route.js"));
+  const { verify } = await import("./verify-release.mjs");
+  const read = async (name) => {
+    const response = await GET(new Request("http://localhost/api/data/" + name), {
+      params: Promise.resolve({ name: name + ".json" }),
+    });
+    if (!response.ok || !response.headers.get("X-Data-Gzip")) throw Error("Encrypted release unavailable.");
+    return JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())));
+  };
+  let report;
+  try {
+    const meta = await read("meta");
+    if (meta.runId === "SYNTHETIC") throw Error();
+    report = verify({ meta, cubes: await read("cubes"), deals: await read("deals") }, resolve(dir, "lib"));
+  } catch {
+    throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
+  }
+  console.log("Atlas encrypted release verified", JSON.stringify(report));
+}

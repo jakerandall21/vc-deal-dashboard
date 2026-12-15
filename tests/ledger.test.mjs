@@ -608,3 +608,162 @@ test("invalid source rows with offsetting values withhold the comparison", () =>
   data.deals.at(-1).size -= 1;
   assert.match(study(data, f, "all", []).error, /does not reconcile/);
 });
+
+import { themes, segmentEvidence, tagEvidence } from "../work/atlas-test/classification.js";
+import {
+  activity,
+  network,
+  peers,
+  repeated,
+  shared,
+  signals,
+  themeBook,
+  softwareEvidence,
+  roleRows,
+  mix,
+} from "../work/atlas-test/signals.js";
+import { verify } from "../scripts/verify-release.mjs";
+
+test("each software round has one evidence tier, with reversible decisions and preserved rule hits", () => {
+  const data = fixture();
+  const [mixed, strong, limited] = data.deals;
+  const inferred = { ...limited, desc: "A cloud security platform" };
+  const manual = { ...mixed, reviewedSegment: "sales" };
+  assert.equal(segmentEvidence(inferred).decision.source, "Description");
+  assert.equal(segmentEvidence(manual).decision.id, "sales");
+  assert.equal(segmentEvidence(mixed).decision.id, "workflow");
+  assert.deepEqual(segmentEvidence(manual).matches, segmentEvidence(mixed).matches);
+  assert.equal(segmentEvidence({ ...mixed, reviewedSegment: "retired" }).strength, "Mixed");
+  const rows = [strong, inferred, mixed, limited, manual];
+  const evidence = softwareEvidence(rows);
+  assert.deepEqual(
+    evidence.map((x) => x.records),
+    rows.map((d) => [d]),
+  );
+  assert.deepEqual(sum(evidence), totalRows(rows));
+  data.deals[0] = manual;
+  const book = ledger(data, software);
+  assert.ok(balanced(splitLeaf(data, software, book), book));
+  assert.deepEqual(book.cur.total, { cap: 600, n: 6 });
+});
+
+test("theme comparisons exclude missing metadata, keep overlaps and add to selected capital and count", () => {
+  const data = fixture();
+  data.deals[2].keywords = "N/A; Undisclosed; Unknown";
+  data.deals[2].desc = "AI";
+  const book = ledger(data, f);
+  const ai = themeBook(book, "ai");
+  assert.equal(ai.valid, true);
+  assert.deepEqual(
+    [ai.matched, ai.untagged, ai.unknown, ai.residual],
+    [
+      { cap: 200, n: 1 },
+      { cap: 150, n: 1 },
+      { cap: 350, n: 3 },
+      { cap: 300, n: 6 },
+    ],
+  );
+  assert.equal(tagEvidence(ai.known[0])[0].source, "Keyword");
+  assert.deepEqual(ai.overlap.find((t) => t.id === "climate").shared, ai.matched);
+  assert.deepEqual(themeBook(book, "climate").overlap[0].shared, ai.matched);
+  assert.equal(themeBook({ ...book, series: [] }, "ai").valid, false);
+  assert.equal(themeBook(book, "invalid").valid, false);
+});
+
+test("all theme partitions reconcile for every exclusion, granularity and legal software cut", () => {
+  const input = fixture();
+  for (const lens of Object.keys(lenses))
+    for (const cut of [
+      f,
+      software,
+      { ...software, geo: 0 },
+      { ...software, stage: 1 },
+      { ...software, band: 1 },
+      { ...f, geo: 1, stage: 0, band: 1 },
+    ])
+      for (const gran of ["month", "quarter", "year"]) {
+        const scope = { ...cut, gran };
+        const book = ledger(project(input, scope, lens), scope);
+        for (const t of themes) {
+          const x = themeBook(book, t.id);
+          assert.ok(x.valid);
+          assert.deepEqual(sum([x.matched, x.untagged, x.unknown, x.residual]), book.cur.total);
+        }
+      }
+});
+
+test("co-occurring signals count each round once and compare with the same prior cohort", () => {
+  const rows = fixture()
+    .deals.slice(0, 2)
+    .map((d) => ({ ...d, keywords: "AI; Workflow Automation; SaaS" }));
+  const result = signals(rows, rows.slice(0, 1), "ai");
+  assert.deepEqual(
+    result.map((x) => [x.name, x.n, x.delta]),
+    [["workflow automation", 2, 1]],
+  );
+  assert.equal(signals(rows, null, "ai")[0].old, null);
+});
+
+test("network edges count distinct rounds, co-leads use both roles, repeat backing requires an ID", () => {
+  const input = fixture();
+  const rows = input.deals.map((d, i) => ({
+    ...d,
+    company: "Same",
+    companyId: i < 2 ? "known" : null,
+    leads: i === 0 ? "A; B" : "A",
+    investors: "A; B; B; C",
+  }));
+  const index = investorIndex(rows);
+  assert.equal(roleRows(rows, "B").length, 5);
+  assert.equal(roleRows(rows, "B", true).length, 1);
+  assert.equal(shared(index.get("A").leads, index.get("B").leads).length, 1);
+  assert.deepEqual(
+    network(index, "A", true).map((x) => x.name),
+    ["A", "B"],
+  );
+  assert.deepEqual(
+    network(index, "A", false).map((x) => x.name),
+    ["A", "B", "C"],
+  );
+  assert.deepEqual(
+    repeated(rows).map((x) => x.total),
+    [{ cap: 350, n: 2 }],
+  );
+  assert.deepEqual(activity({ ...input, deals: rows }, f, "all", "ai", null, "B", true)[0].totals, {
+    cap: 200,
+    n: 1,
+  });
+  assert.deepEqual(activity({ ...input, deals: rows }, f, "m100", null, null, "B", false)[0].totals, {
+    cap: 0,
+    n: 0,
+  });
+});
+
+test("peer similarity compares three distributions independently of shared rounds and keeps unmapped stages", () => {
+  const { meta, deals } = fixture();
+  const rows = deals.map((d, i) => ({
+    ...d,
+    stage: i === 0 ? null : d.stage,
+    leads: "A",
+    investors: i < 2 ? "Tiny" : null,
+  }));
+  const clone = rows.map((d) => ({ ...d, id: "x" + d.id, leads: "B", investors: null }));
+  const index = investorIndex([...rows, ...clone]);
+  const ranked = peers(meta, index, "A", false);
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].common, 0);
+  assert.ok(Math.abs(ranked[0].score - 1) < 1e-9);
+  assert.deepEqual(peers(meta, index, "Tiny", false), []);
+  assert.equal(mix(meta, rows, "stage").find((x) => x.name === "Unmapped").n, 1);
+  for (const axis of ["industry", "geo", "stage"])
+    assert.deepEqual(sum(mix(meta, rows, axis)), totalRows(rows));
+});
+
+test("preview checks exercise the release and fail on a changed source amount", () => {
+  const input = fixture();
+  input.meta.checks = [{ status: "pass" }];
+  const report = verify(input, "work/atlas-test");
+  assert.equal(report.themeChecks, themes.length * (report.defaultScenarios + report.historyScenarios));
+  input.deals[0].size++;
+  assert.throws(() => verify(input, "work/atlas-test"));
+});
