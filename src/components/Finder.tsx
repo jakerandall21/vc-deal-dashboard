@@ -24,6 +24,7 @@ const views = {
   compare: "Compare Markets",
   attribution: "Capital Attribution",
   monitor: "Monthly Changes",
+  evidence: "Evidence · Data Quality and Issuer Sources",
   concentration: "Concentration",
   migration: "Share Change",
 };

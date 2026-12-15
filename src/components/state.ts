@@ -1,4 +1,5 @@
 "use client";
+import { queues, type Queue } from "@/lib/evidence";
 import { axes, type Axis } from "@/lib/intelligence";
 import { useMemo, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -35,6 +36,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "ex",
     "compare",
     "chart",
+    "queue",
+    "take",
     "desk",
     "peers",
     "axis",
@@ -147,6 +150,9 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     } catch {
       errors.push("Invalid company comparison.");
     }
+  const queue = sp.get("queue") ?? "all";
+  const take = Number(sp.get("take") ?? 10);
+  if (!Object.hasOwn(queues, queue) || ![1, 5, 10].includes(take)) errors.push("Unknown evidence selection.");
   const n = Number(sp.get("n")),
     pg = Number(sp.get("page"));
   return {
@@ -172,8 +178,10 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     topic: sp.get("topic") ?? theme ?? "ai",
     without: sp.get("without") === "1",
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
+    queue: queue as Queue,
+    take,
     chart:
-      ["themes", "breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
+      ["evidence", "themes", "breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
         (k) => k === sp.get("chart"),
       ) ?? "concentration",
     companies: sp.get("unit") === "companies",
@@ -225,6 +233,10 @@ export function useUrlState(meta: Meta | undefined) {
       if (("v" in patch || "desk" in patch) && !("role" in patch)) p.delete("role");
       if ("v" in patch || "desk" in patch) for (const key of ["invMix", "panel", "fresh"]) p.delete(key);
       if (["b", "l", "v", "theme", "band"].some((k) => k in patch)) p.delete("backTheme");
+      if ("chart" in patch && patch.chart !== "evidence") {
+        p.delete("queue");
+        p.delete("take");
+      }
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");
       if ("axis" in patch && !("vs" in patch)) p.delete("vs");
       if (resets) {

@@ -1,6 +1,7 @@
 """Run with Python Playwright against a local Atlas build. Every data request is synthetic."""
 import csv
 import os
+import re
 from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
@@ -142,6 +143,32 @@ def run():
         expect(slider).to_have_value("83")
         assert slider.evaluate("el=>el.parentNode.children[1].getBoundingClientRect().width")>=10
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        go("v=explore&chart=evidence&st=seed&band=ge100")
+        expect(page.get_by_text("Stage Difference", exact=True)).to_be_visible()
+        expect(page.get_by_text("Inspect Removed Rounds")).to_have_count(0)
+        go("v=explore&chart=evidence&l=software")
+        expect(page.get_by_text("Capital Coverage", exact=True)).to_be_visible()
+        page.get_by_label("Remove Largest in Selection").select_option("5")
+        expect(page).to_have_url(re.compile("take=5"))
+        page.get_by_text("Inspect Removed Rounds").click()
+        expect(page.locator("details").filter(has_text="Inspect Removed Rounds").locator("button")).to_have_count(10)
+        page.locator("summary").filter(has_text="Issuer Library").click()
+        page.get_by_label("Select Issuer").select_option("Commonwealth Fusion Systems")
+        expect(page.get_by_role("link",name="cfs.energy ↗").first).to_have_attribute("rel","noreferrer noopener")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.get_by_label("Review Queue", exact=True).select_option("repeat")
+        expect(page).to_have_url(re.compile("queue=repeat"))
+        page.get_by_label("Search Evidence by Company").fill("Arbor")
+        records=csv_rows("Export Queue")
+        assert len(records)==12 and all(r["Company"]=="Arbor" and r["Previous Recorded Date"]<r["Date"] for r in records)
+        page.locator("article").get_by_role("button",name="Arbor").first.click()
+        expect(page.get_by_label("Round Evidence")).to_contain_text("Days Earlier")
+        expect(page.get_by_label("Round Evidence")).to_contain_text("Acorn")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        button("Back to Analysis").click()
+        expect(page.get_by_label("Review Queue", exact=True)).to_have_value("repeat")
+        go("v=explore&chart=evidence&band=low")
+        expect(page.get_by_text("Aggregate only.",exact=False).first).to_be_visible()
         assert not errors, errors
         browser.close()
         print("Atlas browser regressions passed")

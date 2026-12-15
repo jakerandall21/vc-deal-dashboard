@@ -281,6 +281,9 @@ export function Overview(props: Props) {
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
       <div className="research-links">
+        <button className="txt" onClick={() => set({ v: "explore", chart: "evidence",queue:null, take:null })}>
+          Evidence <Icon name="arrow" />
+        </button>
         <button className="txt" onClick={() => set({ v: "explore", chart: "breadth" })}>
           Market Breadth <Icon name="arrow" />
         </button>

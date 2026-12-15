@@ -1,3 +1,4 @@
+import { RoundEvidence } from "./Evidence";
 import { parties } from "@/lib/research";
 import { ProfileTools } from "./People";
 import { Fragment, type ReactNode } from "react";
@@ -190,6 +191,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           </div>
         </section>
       </div>
+      <RoundEvidence p={props} d={r} />
       <section className="about">
         <h2>Company Profile</h2>
         {pairs({

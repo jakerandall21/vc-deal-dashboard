@@ -22,6 +22,7 @@ if (process.env.VERCEL_ENV === "preview") {
       "--outDir",
       dir,
       "src/lib/signals.ts",
+      "src/lib/evidence.ts",
       "src/app/api/data/[name]/route.ts",
     ],
     { stdio: "inherit" },

@@ -21,6 +21,7 @@ export function verify(input, lib) {
   const { software, themes } = require(resolve(lib, "classification.js"));
   const { investorIndex, parties, participants } = require(resolve(lib, "research.js"));
   const { themeBook, softwareEvidence, mix, investorHistory } = require(resolve(lib, "signals.js"));
+  const { indexHistory, evidenceBook, sensitivity } = require(resolve(lib, "evidence.js"));
   const check = (ok, label) => {
     if (!ok) throw Error(label);
   };
@@ -64,6 +65,8 @@ export function verify(input, lib) {
   }
   const primary = scenarioChecks(input, f),
     full = scenarioChecks(input, { ...f, from: 0 });
+  const evidenceIndex = indexHistory(deals);
+  const complete = evidenceBook(ledger(input, { ...f, from: 0 }), meta, evidenceIndex);
   const scenarios = [...primary, ...full];
   let count = 0,
     segmentPaths = 0,
@@ -78,6 +81,19 @@ export function verify(input, lib) {
     const l = ledger(data, window);
     const cut = { ...window, leaf: sw.id, branch: sw.branch };
     const leaf = ledger(data, cut);
+    for (const selection of [l, leaf]) {
+      const audit = evidenceBook(selection, meta, evidenceIndex);
+      check(audit.valid, "Evidence breakdown");
+      for (const n of [1, 5, 10]) {
+        const adjusted = sensitivity(selection, n);
+        check(
+          adjusted &&
+            equal(sum([adjusted.selected, adjusted.removed]), selection.cur.total) &&
+            equal(sum([adjusted.global, adjusted.removed]), selection.global),
+          "Selection sensitivity",
+        );
+      }
+    }
     const softwareRows = [];
     const tagSets = themes.map((t) => new Set(themeBook(leaf, t.id).known.map((d) => d.id)));
     for (const part of splitLeaf(data, cut, leaf) ?? []) {
@@ -141,6 +157,11 @@ export function verify(input, lib) {
     stageChecks,
     segmentPaths,
     historyPaths,
+    evidenceChecks: scenarios.length * 2,
+    evidenceRounds: complete.amounts.all.n,
+    issuerCandidates: complete.amounts.sources.n,
+    priceFlags: complete.amounts.mismatch.n,
+    repeatFinancings: complete.amounts.repeat.n,
     boundsChecked: auditBounds(input).checked,
   };
 }

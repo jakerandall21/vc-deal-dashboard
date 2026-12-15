@@ -34,3 +34,21 @@
 ## Regression Checks
 
 Run `npm test`, `npm run lint` and `npm run build`. With the local build running on the loopback interface, use `python3 tests/atlas_browser.py` in an environment with Python Playwright and Chromium. Set `PORT` if the server uses a port other than 3000. Set `CHROMIUM` for an existing browser executable. The browser test intercepts all dashboard data requests with generated fixtures. It checks the stage partition, segment path and overlay, local reviews and undo, investor history, saved URL state, CSV contents, focus and narrow-screen navigation.
+
+## Evidence
+
+Open **Overview → Evidence** or **Analysis → Evidence**. The link preserves the market, comparison dates, exclusions, review queue and concentration selection. Search text stays local to the open queue. The queue and export use all recorded rounds in the market before any theme overlay. Each row appears once even when several signals apply. Keep queue exports private.
+
+- **Capital Coverage** and **Deal Coverage** partition the active ledger into records without an estimate flag, records with an estimated size, any unresolved stage difference and the existing residual. An unflagged amount can still be inaccurate. Where no size control exists the remainder stays unverified.
+- **Concentration Test** independently removes the largest 1, 5 or 10 recorded rounds **inside** the selection from both selected and worldwide totals. Active worldwide exclusions apply first. Select **Inspect Removed Rounds** to see the exact list for each window. The test is unavailable without a reconciled size control or with an unresolved stage difference.
+- **Valuation Gap** requires positive pre- and post-money values. Absolute post minus pre minus size must exceed the larger of $1M and 5% of size. **Post Below Round Size** can also flag records missing pre-money values. Check the financing structure before interpreting either signal.
+- **Repeat Financing** uses earlier dates for the same company ID in the full recorded history. The company page lists returning participants by exact reported name. Same-day financings stay separate. “First Observed” refers to the first visible $100M+ round. It cannot establish the company's first financing.
+- **Software Review** includes unresolved, mixed and changed automatic classifications without a manual selection. **AI in Description Only** flags a text match without a structured AI tag. Both use current profile attributes. Only dated sources can support a claim about the historical business.
+
+### Public Evidence Maintenance
+
+The versioned catalog in `src/lib/announcements.ts` stores only publicly disclosed facts. Each entry has a first-party URL, public issuer name, publication and access dates, USD amount in millions, qualifier and summary. Preserve the difference between commitments, announcements, closes, debt and employee liquidity. Use one entry per announcement. Record corrections in Git and keep older releases reproducible. Never include private identifiers or source rows here.
+
+The dashboard joins evidence in memory on the protected site. It sends no records to the issuer. A candidate requires an exact normalized name or explicitly reviewed alias, one nonempty company ID across that name, one recorded financing within 45 days either side of publication and US headquarters. Multiple announcements may relate to a single deal. Ambiguity withholds a link. The **Issuer Library** remains available independently of any proposed match. Links disclose only the public destination when opened. Public facts never create new rounds or change ledger values.
+
+For each refresh, review new issuer statements independently of private exports, reuse unchanged entries and verify any alias against the issuer's own material. Run the regression suite and the protected preview checks. They recompute matches and review flags from the whole snapshot, including older restatements. No external enrichment API, paid database, scheduled ingestion or new credentials are required. Source files remain subject to the existing encrypted release workflow. Private manual classifications still live in browser storage.

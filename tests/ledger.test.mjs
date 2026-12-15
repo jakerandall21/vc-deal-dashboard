@@ -878,3 +878,80 @@ test("descriptor losses include disappearing terms and expose the prior records"
   assert.deepEqual(gone.priorRecords, prior);
   assert.equal(changes[0].delta, 5);
 });
+
+import {
+  indexHistory,
+  pricing,
+  evidenceBook,
+  sensitivity,
+  issuerLinks,
+} from "../work/atlas-test/evidence.js";
+import { announcements } from "../work/atlas-test/announcements.js";
+
+test("public evidence has dated, unique issuer links and never transfers to a namesake", () => {
+  assert.equal(announcements.length, new Set(announcements.map((a) => a.url)).size);
+  for (const a of announcements) {
+    assert.equal(new URL(a.url).protocol, "https:");
+    assert.ok(Date.parse(a.date) <= Date.parse(a.accessed) && a.amount > 0 && a.note);
+  }
+  const a = { issuer: "Test", date: "2025-01-01" };
+  const d = { id: "a", companyId: "x", company: " TEST ", country: "United States", date: "2025-02-15" };
+  assert.equal(issuerLinks([d], [a]).get("a")[0], a);
+  for (const override of [
+    { companyId: null },
+    { country: "Canada" },
+    { date: "2025-02-16" },
+    { company: "Test Health" },
+  ])
+    assert.equal(issuerLinks([{ ...d, ...override }], [a]).size, 0);
+  for (const extra of [{ companyId: "y", date: "2022-02-02" }, { date: "2025-01-01" }])
+    assert.equal(issuerLinks([d, { ...d, id: "b", ...extra }], [a]).size, 0);
+});
+
+test("same-day rounds never create a false repeat or contaminate earlier investor history", () => {
+  const d = { id: "1", companyId: "x", company: "Test", date: "2025-02-01", investors: "Fund A" };
+  const rows = [
+    { ...d, id: "3", date: "2026-01-02", investors: "Fund A, Fund B, Fund C" },
+    d,
+    { ...d, id: "2", investors: "Fund B" },
+    { ...d, id: "4", companyId: "" },
+  ];
+  const idx = indexHistory(rows);
+  assert.deepEqual(idx.prior.get("2"), { date: null, sameDay: true, returning: [] });
+  assert.deepEqual(idx.prior.get("3"), { date: d.date, sameDay: false, returning: ["Fund A", "Fund B"] });
+  assert.equal(idx.prior.get("4"), undefined);
+});
+
+test("pricing flags preserve reported values, with strict materiality and null handling", () => {
+  const d = { size: 200, pre: 500, post: 710 };
+  assert.equal(pricing(d).mismatch, false);
+  assert.equal(pricing({ ...d, post: 689.99 }).mismatch, true);
+  assert.equal(pricing({ ...d, pre: null }).gap, null);
+  assert.equal(pricing({ ...d, post: -1 }).gap, null);
+  assert.equal(pricing({ ...d, post: 150 }).below, true);
+  assert.equal(d.post, 710);
+});
+
+test("overlapping evidence signals neither duplicate capital nor manufacture coverage", () => {
+  const data = fixture();
+  Object.assign(data.deals[0], { est: true, pre: 300, post: 305, leads: null });
+  const full = ledger(data, f);
+  const snap = JSON.stringify(data);
+  const idx = indexHistory(data.deals);
+  const book = evidenceBook(full, data.meta, idx);
+  assert.equal(book.valid, true);
+  assert.equal(book.amounts.estimated.n, 1);
+  assert.equal(book.amounts.mismatch.n, 1);
+  assert.deepEqual(sum([book.reported, book.amounts.estimated, book.remainder]), full.cur.total);
+  const leaf = ledger(data, software);
+  const x = sensitivity(leaf, 1);
+  assert.equal(x.removed.cap, Math.max(...leaf.rows.map((d) => d.size)));
+  assert.deepEqual(sum([x.selected, x.removed]), leaf.cur.total);
+  assert.deepEqual(sum([x.global, x.removed]), leaf.global);
+  const cut = ledger(data, { ...software, stage: 0 });
+  assert.equal(sensitivity(cut, 1), null);
+  assert.equal(evidenceBook(cut, data.meta, idx).valid, true);
+  assert.equal(sensitivity({ ...full, stageGap: { n: 1, cap: 100 } }, 1), null);
+  assert.equal(evidenceBook({ ...full, rows: full.rows.slice(1) }, data.meta, idx).valid, false);
+  assert.equal(snap, JSON.stringify(data));
+});

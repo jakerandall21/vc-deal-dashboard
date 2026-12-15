@@ -1,0 +1,493 @@
+import { useMemo, useState } from "react";
+import { fmtCap, fmtDate, fmtN } from "@/lib/format";
+import { evidenceBook, indexHistory, investigate, queues, sensitivity, type Queue } from "@/lib/evidence";
+import { companyKey } from "@/lib/research";
+import { announcements, type Announcement } from "@/lib/announcements";
+import type { Deal } from "@/lib/types";
+import type { Ledger } from "@/lib/ledger";
+import { exact, totalRows } from "@/lib/ledger";
+import { Icon, Picker, download, share, type Props } from "../Atlas";
+import { scoped } from "./util";
+import s from "./Evidence.module.css";
+
+type Row = ReturnType<typeof investigate>;
+const flagList = (row: Row) => (Object.keys(queues) as Queue[]).filter((k) => k !== "all" && row.flags[k]);
+const announced = (a: Announcement) =>
+  (a.qualifier === ">" ? "Over " : a.qualifier === "~" ? "About " : "") + fmtCap(a.amount);
+const sourceTiming = (a: Announcement, d: Deal) => {
+  const days = (Date.parse(a.date) - Date.parse(d.date)) / 86400000;
+  return !days
+    ? "Round Date"
+    : Math.abs(days) + " Day" + (Math.abs(days) === 1 ? "" : "s") + (days < 0 ? " Before" : " Later");
+};
+function Sources({ row }: { row: Row }) {
+  return (
+    <div className={s.sources}>
+      {row.sources.map((a) => (
+        <div key={a.url}>
+          <strong>
+            {a.issuer} · {a.label} · {announced(a)}
+          </strong>
+          <span>
+            {fmtDate(a.date)} · {sourceTiming(a, row.d)}
+          </span>
+          <p>{a.note}</p>
+          <a href={a.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
+            Issuer Announcement ↗
+          </a>
+          <small>Checked {fmtDate(a.accessed)}</small>
+        </div>
+      ))}
+      <p>
+        Potential match by name, US headquarters and timing. Confirm the financing and terms before relying on
+        a comparison. Announcements may describe the same round.
+      </p>
+    </div>
+  );
+}
+
+export function RoundEvidence({ p, d }: { p: Props; d: Deal }) {
+  const history = p.data.history ?? p.data.deals;
+  const index = useMemo(() => indexHistory(history ?? []), [history]);
+  const row = investigate(d, p.data.meta, index);
+  const { prior, price } = row;
+  const days = prior?.date ? (Date.parse(d.date) - Date.parse(prior.date)) / 86400000 : null;
+  return (
+    <section className={s.profile} aria-label="Round Evidence">
+      <div className={s.line}>
+        <h2>Round Evidence</h2>
+        <span>
+          {fmtDate(d.date)} · {fmtCap(d.size)}
+          {d.est ? " Estimated" : ""}
+        </span>
+      </div>
+      <div className={s.triplet}>
+        <div>
+          <span>Previous $100M+ Round</span>
+          <strong>
+            {days === null ? (prior ? "First Observed" : "No Company ID") : fmtN(days) + " Days Earlier"}
+          </strong>
+          <p>
+            {prior?.date ? fmtDate(prior.date) + " · " : ""}Full recorded history before filters and
+            exclusions.{prior?.sameDay ? " Multiple rounds on this date." : ""}
+          </p>
+        </div>
+        <div>
+          <span>Returning Investors</span>
+          <strong>{prior?.date ? fmtN(prior.returning.length) : "—"}</strong>
+          <p>
+            {prior?.returning.length
+              ? prior.returning.join(" · ")
+              : "Exact names on earlier recorded rounds only."}
+          </p>
+        </div>
+        <div>
+          <span>Post Minus Pre and Round</span>
+          <strong className={price.mismatch ? s.warn : ""}>
+            {price.gap === null ? "Unavailable" : fmtCap(price.gap)}
+          </strong>
+          <p>
+            {price.mismatch || price.below
+              ? "Check debt, secondary sales, tranches and valuation basis."
+              : price.gap === null
+                ? "Requires positive pre- and post-money values."
+                : "Within the larger of $1M or 5% of round size."}
+          </p>
+        </div>
+      </div>
+      {row.sources.length > 0 && <Sources row={row} />}
+    </section>
+  );
+}
+
+function Coverage({ p, book }: { p: Props; book: ReturnType<typeof evidenceBook> }) {
+  const { l, st } = p,
+    m = st.f.measure;
+  const parts = [
+    { label: "No Estimate Flag", v: book.reported, color: "var(--evergreen)" },
+    { label: "Estimated Size", v: book.amounts.estimated, color: "var(--coral)" },
+    ...(l.stageGap.n ? [{ label: "Stage Difference", v: l.stageGap, color: "#b58b35" }] : []),
+    { label: l.low ? "Deals Under $100M" : "Unverified Remainder", v: book.remainder, color: "#cdd9d1" },
+  ];
+  return (
+    <div className={s.cover}>
+      <h2>{m === "cap" ? "Capital Coverage" : "Deal Coverage"}</h2>
+      <div className={s.hero}>{share(l.recorded[m], l.cur.total[m])}</div>
+      <p>
+        {fmtN(l.recorded.n)} of {fmtN(l.cur.total.n)} deals · {fmtCap(l.recorded.cap)} of{" "}
+        {fmtCap(l.cur.total.cap)}
+      </p>
+      <div className={s.strip} aria-hidden>
+        {parts.map((x) => (
+          <i
+            key={x.label}
+            style={{
+              background: x.color,
+              width: (l.cur.total[m] ? (100 * x.v[m]) / l.cur.total[m] : 0) + "%",
+            }}
+          />
+        ))}
+      </div>
+      <div className={s.parts}>
+        {parts.map((x) => (
+          <div key={x.label} title={exact(x.v)}>
+            <span>
+              <i style={{ background: x.color }} />
+              {x.label}
+            </span>
+            <span>{fmtN(x.v.n)}</span>
+            <strong>{fmtCap(x.v.cap)}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const percent = (x: number, y: number) => (y ? ((100 * x) / y).toFixed(2) + "%" : "—");
+function Catalog() {
+  const issuers = [...new Set(announcements.map((a) => a.issuer))].sort();
+  const [name, pick] = useState(issuers[0]);
+  const list = announcements.filter((a) => a.issuer === name).sort((a, b) => b.date.localeCompare(a.date));
+  return (
+    <details className={s.library}>
+      <summary>Issuer Library · {announcements.length} Announcements</summary>
+      <div className={s.line}>
+        <p>All dates · {issuers.length} issuers · Independent of market filters and totals</p>
+        <Picker
+          label="Select Issuer"
+          value={name}
+          choices={Object.fromEntries(issuers.map((x) => [x, x]))}
+          onChange={pick}
+        />
+      </div>
+      <div className={s.sources}>
+        {list.map((a) => (
+          <div key={a.url}>
+            <strong>
+              {fmtDate(a.date)} · {a.label} · {announced(a)}
+            </strong>
+            <p>{a.note}</p>
+            <a href={a.url} target="_blank" rel="noreferrer noopener">
+              {new URL(a.url).hostname} ↗
+            </a>
+            <small>Checked {fmtDate(a.accessed)}</small>
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function Sensitivity({ p }: { p: Props }) {
+  const { l, previous, st, set } = p;
+  const compare = (v: Ledger) => {
+    const x = sensitivity(v, st.take);
+    return (
+      x && {
+        removed: x.removed,
+        rounds: x.rounds,
+        now: x.selected.cap,
+        worldwide: x.global.cap,
+        before: v.cur.total.cap,
+        global: v.global.cap,
+      }
+    );
+  };
+  const now = compare(l),
+    then = previous && compare(previous);
+  const industry =
+    !!st.f.branch || !!st.f.leaf || st.f.geo !== null || st.f.stage !== null || st.f.band !== null;
+  return (
+    <div className={s.test}>
+      <div className={s.line}>
+        <h2>Concentration Test</h2>
+        <Picker
+          label="Remove Largest in Selection"
+          choices={{ "1": "Top 1", "5": "Top 5", "10": "Top 10" }}
+          value={String(st.take)}
+          onChange={(take) => set({ take })}
+        />
+      </div>
+      {!now ? (
+        <p>A verified size split and complete stage mapping are required to rank the selection.</p>
+      ) : (
+        <>
+          <div className={s.hero}>{share(now.removed.cap, now.before)}</div>
+          <p>
+            of selected capital in the largest {fmtN(now.removed.n)} recorded{" "}
+            {now.removed.n === 1 ? "round" : "rounds"}
+          </p>
+          <div className={s.matrix}>
+            <span>{industry ? "Global Share" : "Global Capital"}</span>
+            <span>Before</span>
+            <span>After</span>
+            {[now, then].map(
+              (x, i) =>
+                x && (
+                  <div key={i}>
+                    <span>{i ? "Comparison" : "Selected"}</span>
+                    <strong>{industry ? percent(x.before, x.global) : fmtCap(x.before)}</strong>
+                    <strong>{industry ? percent(x.now, x.worldwide) : fmtCap(x.now)}</strong>
+                  </div>
+                ),
+            )}
+          </div>
+          {previous && !then && <p>Comparison coverage is incomplete.</p>}
+          <p>
+            Each period removes up to {st.take} of its largest recorded rounds from both selected and global
+            totals after active exclusions.
+          </p>
+          {now.removed.n > 0 && (
+            <details className={s.removed}>
+              <summary>Inspect Removed Rounds</summary>
+              {[now, then].map(
+                (x, i) =>
+                  x &&
+                  x.rounds.length > 0 && (
+                    <div key={i}>
+                      <h3>
+                        {i ? "Comparison" : "Selected"} · {fmtCap(x.removed.cap)}
+                      </h3>
+                      {x.rounds.map((d) => (
+                        <button key={d.id} onClick={() => p.inspect({ kind: "company", id: companyKey(d) })}>
+                          <span>{d.company}</span>
+                          <small>{fmtDate(d.date)}</small>
+                          <strong>{fmtCap(d.size)}</strong>
+                        </button>
+                      ))}
+                    </div>
+                  ),
+              )}
+            </details>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Evidence(p: Props) {
+  const { l, st, set, data } = p;
+  const history = data.history ?? data.deals;
+  const index = useMemo(() => indexHistory(history ?? []), [history]);
+  const book = useMemo(() => evidenceBook(l, data.meta, index), [l, data.meta, index]);
+  const [search, find] = useState(""),
+    [limit, more] = useState(10);
+  const { items, amounts, pairs } = book;
+  if (!book.valid) return <p role="alert">Record coverage does not balance. Check Methods.</p>;
+  const query = search.trim().toLowerCase();
+  const rows = items.filter(
+    (x) => x.flags[st.queue] && (!query || x.d.company.toLowerCase().includes(query)),
+  );
+  const subtotal = totalRows(rows.map((x) => x.d));
+  const choose = (queue: string) => set({ queue });
+  const choices = Object.fromEntries(
+    (Object.keys(queues) as Queue[]).map((k) => [k, queues[k] + " · " + fmtN(amounts[k].n)]),
+  );
+  function exportRows() {
+    download(
+      scoped(
+        [
+          [
+            "Deal ID",
+            "Company ID",
+            "Company",
+            "Date",
+            "Size ($M)",
+            "Estimated",
+            "Queue",
+            "Signals",
+            "Pre ($M)",
+            "Post ($M)",
+            "Post Less Pre and Size ($M)",
+            "Previous Recorded Date",
+            "Returning Names",
+            "Source Dates",
+            "Issuer Amounts ($M)",
+            "Issuer Statements",
+            "Candidate URLs",
+            "Source Checks",
+            "Run",
+          ],
+          ...rows.map((row) => {
+            const { d, price, prior, sources } = row;
+            return [
+              d.id,
+              d.companyId,
+              d.company,
+              d.date,
+              d.size,
+              d.est ? "Yes" : "No",
+              queues[st.queue],
+              flagList(row)
+                .map((k) => queues[k])
+                .join(" | "),
+              d.pre,
+              d.post,
+              price.gap === null ? null : Number(price.gap.toFixed(9)),
+              prior?.date ?? null,
+              prior?.returning.join(" | ") ?? null,
+              sources.map((a) => a.date).join(" | "),
+              sources.map((a) => a.qualifier + a.amount).join(" | "),
+              sources.map((a) => a.label + " — " + a.note).join(" | "),
+              sources.map((a) => a.url).join(" | "),
+              sources.map((a) => a.accessed).join(" | "),
+              data.meta.runId,
+            ];
+          }),
+        ],
+        p,
+      ),
+      "Atlas-Evidence",
+    );
+  }
+  return (
+    <div className={s.evidence}>
+      <div className={s.split} data-chart="Coverage and Concentration">
+        <Coverage p={p} book={book} />
+        <Sensitivity p={p} />
+      </div>
+      {!items.length ? (
+        <p role="status">No recorded rounds in this selection.</p>
+      ) : (
+        <>
+          <div className={s.signals}>
+            {(["sources", "mismatch", "lead", "repeat"] as const).map((k) => (
+              <button
+                key={k}
+                onClick={() => choose(st.queue === k ? "all" : k)}
+                aria-pressed={st.queue === k}
+              >
+                <span>
+                  {queues[k]} <Icon name="arrow" />
+                </span>
+                <strong>{fmtN(amounts[k].n)}</strong>
+                <small>
+                  {k === "mismatch"
+                    ? "of " + fmtN(pairs.n) + " priced pairs"
+                    : share(amounts[k].cap, l.recorded.cap) + " of recorded capital"}
+                </small>
+              </button>
+            ))}
+          </div>
+          <section className={s.review}>
+            <div className={s.line}>
+              <h2>Review Queue</h2>
+              <div className={s.controls}>
+                <Picker label="Review Queue" value={st.queue} choices={choices} onChange={choose} />
+                <input
+                  type="search"
+                  aria-label="Search Evidence by Company"
+                  placeholder="Find Company"
+                  value={search}
+                  onChange={(e) => {
+                    find(e.target.value);
+                    more(10);
+                  }}
+                />
+                <button className="txt" onClick={exportRows} disabled={!rows.length}>
+                  <Icon name="export" />
+                  Export Queue
+                </button>
+              </div>
+            </div>
+            <p role="status">
+              {fmtN(subtotal.n)} rounds · {fmtCap(subtotal.cap)} · Ordered by size · Signals can overlap
+            </p>
+            <Catalog />
+            <details className={s.rules}>
+              <summary>How Evidence Is Matched</summary>
+              <p>
+                Public issuer updates are candidates only. Atlas checks a curated set of US issuers against
+                names, including Anysphere for Cursor. A name must map to one company ID across the full
+                snapshot with a single round within 45 days on either side of publication. Compare close
+                dates, amounts and financing components. Missing links indicate limited source coverage.
+              </p>
+              <p>
+                No Estimate Flag means the source did not flag an estimate. Valuation Gap compares post-money
+                less pre-money with round size. A difference above the larger of $1M and 5% of size prompts
+                review. This check requires positive valuations.
+              </p>
+              <p>
+                Repeat financing requires the same company ID on an earlier recorded date. Same-day rounds
+                stay separate. Investor matches use exact names. AI in Description Only requires a text match
+                without a structured AI tag. Software Review includes mixed, reassigned or unresolved
+                classifications before manual review. These signals leave source values unchanged.
+              </p>
+            </details>
+            {rows.slice(0, limit).map((row) => {
+              const { d, price, prior } = row;
+              const labels = flagList(row);
+              return (
+                <article className={s.entry} key={d.id}>
+                  <div>
+                    <button
+                      className={s.name}
+                      onClick={() =>
+                        set({ v: "deals", deal: d.id, origin: "explore", theme: null, desk: null })
+                      }
+                    >
+                      {d.company}
+                      <Icon name="arrow" />
+                    </button>
+                    <small>
+                      {fmtDate(d.date)} · {d.series || d.type}
+                    </small>
+                  </div>
+                  <div className={s.flags}>
+                    {labels.map((k) => (
+                      <button
+                        key={k}
+                        className={["mismatch", "duplicate", "below"].includes(k) ? s.flag : ""}
+                        onClick={() => choose(k)}
+                      >
+                        {queues[k]}
+                      </button>
+                    ))}
+                    {!labels.length && <span>No Review Signals</span>}
+                    {price.mismatch && price.gap !== null && (
+                      <small>Post Less Pre and Size · {fmtCap(price.gap)}</small>
+                    )}
+                    {prior?.returning.length ? (
+                      <small>
+                        {prior.returning.length} Returning{" "}
+                        {prior.returning.length === 1 ? "Investor" : "Investors"}
+                      </small>
+                    ) : null}
+                    {!!row.sources.length && (
+                      <details open={st.queue === "sources"}>
+                        <summary>View Issuer Evidence ({row.sources.length})</summary>
+                        <Sources row={row} />
+                      </details>
+                    )}
+                  </div>
+                  <strong>{fmtCap(d.size)}</strong>
+                </article>
+              );
+            })}
+            {!rows.length && (
+              <p>
+                No rounds match this queue.{" "}
+                <button
+                  className="txt"
+                  onClick={() => {
+                    find("");
+                    choose("all");
+                  }}
+                >
+                  Show All Records
+                </button>
+              </p>
+            )}
+            {rows.length > limit && (
+              <button className="txt" onClick={() => more(limit + 20)}>
+                Show More · {fmtN(rows.length - limit)} Remaining
+              </button>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import { Evidence } from "./Evidence";
 import { ThemeReport } from "./Signals";
 import { Breadth, SideBySide } from "./Intelligence";
 import { trail, quadrant, subIndustries } from "@/lib/intelligence";
@@ -21,6 +22,7 @@ const charts = {
   momentum: "Momentum",
   attribution: "Attribution",
   monitor: "Monthly Changes",
+  evidence: "Evidence",
 };
 const pct = (v: number | null, unit = "%") =>
   v === null ? "—" : (v > 0 ? "+" : "") + (100 * v).toFixed(1) + unit;
@@ -781,6 +783,12 @@ export function Explore(p: Props) {
   function render() {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "evidence")
+      return !data.deals || l.below ? (
+        <RowStatus data={data} l={l} />
+      ) : (
+        <Evidence key={JSON.stringify([st.f, st.lens, st.queue, p.reviews])} {...p} />
+      );
     if (st.chart === "themes")
       return <ThemeReport key={JSON.stringify([st.f, st.topic, st.without, st.lens, p.reviews])} {...p} />;
     if (st.chart === "breadth") return <Breadth key={st.lens} {...p} />;
@@ -797,7 +805,13 @@ export function Explore(p: Props) {
     <div className={styles.page} data-themes={st.chart === "themes" || undefined}>
       <div className={styles.heading}>
         <div>
-          <h1>{st.chart === "themes" ? "Theme Intelligence" : "Market Analysis"}</h1>
+          <h1>
+            {st.chart === "themes"
+              ? "Theme Intelligence"
+              : st.chart === "evidence"
+                ? "Evidence"
+                : "Market Analysis"}
+          </h1>
           <p>{filterText(data.meta, st.f)}</p>
         </div>
         <div className={styles.analysisMenu}>
@@ -812,7 +826,10 @@ export function Explore(p: Props) {
         </div>
       </div>
       {st.chart !== "compare" && <Windows {...p} />}
-      {st.theme && st.chart !== "themes" && (
+      {st.theme && st.chart === "evidence" && (
+        <p>Evidence uses all recorded rounds in the market selection before theme filters.</p>
+      )}
+      {st.theme && st.chart !== "themes" && st.chart !== "evidence" && (
         <p>Theme filters apply to deal records only. Market analysis uses the full cube selection.</p>
       )}
       {render()}
