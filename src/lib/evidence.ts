@@ -1,3 +1,5 @@
+import { filingLinks, financingContext, type Filing, priceGroups } from "./financing";
+export { pricing } from "./financing";
 import { announcements, type Announcement } from "./announcements";
 import { segmentEvidence, software, tags, themes } from "./classification";
 import { equal, minus, sum, totalRows, type Ledger } from "./ledger";
@@ -7,7 +9,14 @@ import type { Deal, Meta } from "./types";
 
 const day = 86400000;
 const normalize = (name: string) => name.trim().toLowerCase().replace(/\s+/g, " ");
-const aliases = new Map([["anysphere", "cursor"]]);
+const aliases = new Map([
+  ["anysphere", "cursor"],
+  ["sambanova", "sambanova systems"],
+  ["cerebras", "cerebras systems"],
+  ["crusoe energy systems", "crusoe"],
+  ["crusoe energy", "crusoe"],
+  ["harvey ai", "harvey"],
+]);
 const us = new Set(["us", "usa", "united states", "united states of america"]);
 
 // Match against the full snapshot before filtering. Neither a shared brand name
@@ -25,26 +34,32 @@ export function issuerLinks(history: Deal[], sources: readonly Announcement[] = 
     const rows = byName.get(normalize(source.issuer));
     if (!rows || !rows[0].companyId || rows.some((d) => d.companyId !== rows[0].companyId)) continue;
     const nearby = rows.filter((d) => Math.abs(Date.parse(source.date) - Date.parse(d.date)) <= 45 * day);
-    if (nearby.length !== 1) continue;
-    const d = nearby[0];
-    if (!us.has(normalize(d.country ?? ""))) continue;
+    const sameAmount = nearby.filter(
+      (d) =>
+        !source.component && !source.currency && !source.qualifier && Math.abs(d.size - source.amount) < 0.01,
+    );
+    const d = nearby.length === 1 ? nearby[0] : sameAmount.length === 1 ? sameAmount[0] : null;
+    if (!d) continue;
+    const country = normalize(d.country ?? "");
+    if (source.countries ? !source.countries.some((c) => normalize(c) === country) : !us.has(country))
+      continue;
     if (!links.has(d.id)) links.set(d.id, []);
     links.get(d.id)!.push(source);
   }
   return links;
 }
 
-export function pricing(d: Deal) {
-  const pre = d.pre,
-    post = d.post;
-  const gap = pre && pre > 0 && post && post > 0 ? post - pre - d.size : null;
-  const mismatch = gap !== null && Math.abs(gap) > Math.max(1, d.size * 0.05) + 1e-9;
-  return { gap, mismatch, below: !!post && post > 0 && post < d.size };
-}
-
 export const queues = {
   all: "All Records",
+  largest: "Largest 50",
   sources: "Issuer Sources",
+  filing: "SEC Form D",
+  public: "Public Evidence",
+  bridge: "Amount Leads",
+  structure: "Financing Terms",
+  short: "Increase Below Size",
+  excess: "Increase Above Size",
+  nonpositive: "Flat or Lower Post",
   mismatch: "Valuation Gap",
   below: "Post Below Round Size",
   estimated: "Estimated Size",
@@ -56,7 +71,7 @@ export const queues = {
 };
 export type Queue = keyof typeof queues;
 
-export function indexHistory(history: Deal[]) {
+export function indexHistory(history: Deal[], filings: Filing[] = []) {
   const links = issuerLinks(history);
   const prior = new Map<string, { date: string | null; sameDay: boolean; returning: string[] }>();
   const companies = new Map<string, Deal[]>();
@@ -82,17 +97,26 @@ export function indexHistory(history: Deal[]) {
       i = end;
     }
   }
-  return { links, prior };
+  return { links, prior, sec: filingLinks(history, filings) };
 }
-export function investigate(d: Deal, meta: Meta, index: ReturnType<typeof indexHistory>) {
+export function investigate(d: Deal, meta: Meta, index: ReturnType<typeof indexHistory>, rank?: number) {
   const prior = index.prior.get(d.id);
   const sources = index.links.get(d.id) ?? [];
-  const price = pricing(d);
+  const context = financingContext(d, sources, index.sec.get(d.id));
+  const price = context.price;
   const seg = software(meta, meta.leaves[d.leaf].id) ? segmentEvidence(d) : null;
   const ai = themes.find((t) => t.id === "ai");
   const flags: Record<Queue, boolean> = {
     all: true,
+    largest: rank !== undefined && rank <= 50,
     sources: !!sources.length,
+    filing: !!context.link,
+    public: !!sources.length || !!context.link,
+    bridge: context.bridge,
+    structure: !!context.cues.length,
+    short: price.group === "short",
+    excess: price.group === "excess",
+    nonpositive: price.group === "nonpositive",
     mismatch: price.mismatch,
     below: price.below,
     estimated: !!d.est,
@@ -105,11 +129,18 @@ export function investigate(d: Deal, meta: Meta, index: ReturnType<typeof indexH
     duplicate: !!prior?.sameDay,
     repeat: !!prior?.date,
   };
-  return { d, flags, sources, price, prior };
+  return { d, flags, sources, price, prior, context, rank };
 }
 
 export function evidenceBook(l: Ledger, meta: Meta, index: ReturnType<typeof indexHistory>) {
-  const items = [...l.rows].sort(bySize).map((d) => investigate(d, meta, index));
+  const ranked =
+    !!l.eligible && equal(l.recorded, l.eligible) && !l.stageGap.n && !l.issues.length && !l.below;
+  const items = [...l.rows]
+    .sort(bySize)
+    .map((d, i) => investigate(d, meta, index, ranked ? i + 1 : undefined));
+  const pricingGroups = Object.keys(priceGroups).map((key) =>
+    totalRows(items.filter((x) => x.price.group === key).map((x) => x.d)),
+  );
   const amounts = Object.fromEntries(
     (Object.keys(queues) as Queue[]).map((k) => [
       k,
@@ -122,11 +153,17 @@ export function evidenceBook(l: Ledger, meta: Meta, index: ReturnType<typeof ind
   const valid =
     !l.issues.length &&
     equal(amounts.all, l.recorded) &&
+    equal(sum(pricingGroups), l.recorded) &&
+    equal(sum([amounts.short, amounts.excess, amounts.nonpositive]), amounts.mismatch) &&
+    equal(
+      sum([amounts.public, totalRows(items.filter((x) => !x.flags.public).map((x) => x.d))]),
+      l.recorded,
+    ) &&
     equal(sum([reported, amounts.estimated]), l.recorded) &&
     remainder.n >= 0 &&
     remainder.cap >= -1e-9 &&
     equal(sum([reported, amounts.estimated, l.stageGap, remainder]), l.cur.total);
-  return { items, amounts, reported, pairs, remainder, valid };
+  return { items, amounts, reported, pairs, remainder, valid, ranked };
 }
 
 // Local sensitivity differs from the existing worldwide exclusion control.

@@ -37,6 +37,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "compare",
     "chart",
     "queue",
+    "gapOrder",
     "take",
     "desk",
     "peers",
@@ -179,6 +180,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     without: sp.get("without") === "1",
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     queue: queue as Queue,
+    gapOrder: sp.get("gapOrder") === "1" && queue !== "largest",
     take,
     chart:
       ["evidence", "themes", "breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
@@ -235,6 +237,7 @@ export function useUrlState(meta: Meta | undefined) {
       if (["b", "l", "v", "theme", "band"].some((k) => k in patch)) p.delete("backTheme");
       if ("chart" in patch && patch.chart !== "evidence") {
         p.delete("queue");
+        p.delete("gapOrder");
         p.delete("take");
       }
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");

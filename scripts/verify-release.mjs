@@ -65,8 +65,34 @@ export function verify(input, lib) {
   }
   const primary = scenarioChecks(input, f),
     full = scenarioChecks(input, { ...f, from: 0 });
-  const evidenceIndex = indexHistory(deals);
+  const { validateFilings } = require(resolve(lib, "financing.js"));
+  const filings = input.publicSet ? validateFilings(input.publicSet).filings : [];
+  const evidenceIndex = indexHistory(deals, filings);
+  check(
+    new Set([...evidenceIndex.sec.values()].map((x) => x.filing.accession)).size === evidenceIndex.sec.size,
+    "Double-counted SEC offering",
+  );
   const complete = evidenceBook(ledger(input, { ...f, from: 0 }), meta, evidenceIndex);
+  const flagged = complete.items.filter((x) => x.flags.mismatch);
+  const rollup = (rows) => ({
+    total: rows.length,
+    public: rows.filter((x) => x.flags.public).length,
+    filings: rows.filter((x) => x.flags.filing).length,
+    issuer: rows.filter((x) => x.flags.sources).length,
+    terms: rows.filter((x) => x.flags.structure).length,
+    soldNearSize: rows.filter((x) => x.context.link?.sold).length,
+    soldNearChange: rows.filter((x) => x.context.link?.delta).length,
+    noLead: rows.filter((x) => !x.flags.public && !x.flags.structure && !x.flags.bridge).length,
+    tagged: rows.filter((x) => x.context.mentions.length).length,
+    fileAndIssuer: rows.filter((x) => x.flags.filing && x.flags.sources).length,
+    debt: rows.filter((x) => x.context.cues.includes("Debt")).length,
+    secondary: rows.filter((x) => x.context.cues.includes("Secondary")).length,
+    multiClose: rows.filter((x) => x.context.cues.includes("Tranche")).length,
+    bridge: rows.filter((x) => x.flags.bridge).length,
+    estimated: rows.filter((x) => x.flags.estimated).length,
+    gaps: rows.filter((x) => x.flags.mismatch).length,
+  });
+  check(complete.valid && complete.amounts.largest.n === Math.min(deals.length, 50), "Incomplete evidence");
   const scenarios = [...primary, ...full];
   let count = 0,
     segmentPaths = 0,
@@ -157,6 +183,15 @@ export function verify(input, lib) {
     stageChecks,
     segmentPaths,
     historyPaths,
+    filingCount: filings.length,
+    matched: rollup(complete.items),
+    topTen: rollup(complete.items.slice(0, 10)),
+    topFifty: rollup(complete.items.slice(0, 50)),
+    flags: rollup(flagged),
+    short: complete.amounts.short.n,
+    excess: complete.amounts.excess.n,
+    nonpositive: complete.amounts.nonpositive.n,
+    paired: complete.pairs.n,
     evidenceChecks: scenarios.length * 2,
     evidenceRounds: complete.amounts.all.n,
     issuerCandidates: complete.amounts.sources.n,

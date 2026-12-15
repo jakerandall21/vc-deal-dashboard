@@ -1,0 +1,256 @@
+.summary {
+  border-top: 1px solid var(--line);
+  padding: 26px 0 0;
+  overflow-wrap: anywhere;
+}
+.head,
+.filters,
+.numbers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.summary .head p {
+  margin: 6px 0;
+  font-size: 13px;
+}
+.method {
+  max-width: 840px;
+  padding: 16px 0;
+  color: var(--muted);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.grid > div {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  min-width: 0;
+}
+.primary {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 4px;
+  width: 100%;
+  padding: 20px 24px 16px;
+  border-radius: 11px 11px 0 0;
+  color: var(--evergreen);
+}
+.primary > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 580;
+  letter-spacing: -0.03em;
+  font-size: 17px;
+}
+.primary > strong {
+  line-height: 1.15;
+  letter-spacing: -0.058em;
+  font-weight: 520;
+  font-size: clamp(30px, 3vw, 44px);
+}
+.primary > strong em {
+  font-style: normal;
+  letter-spacing: -0.035em;
+  font-size: 19px;
+  font-weight: 490;
+}
+.primary small {
+  font-size: 14px;
+}
+.primary:hover,
+.primary[aria-pressed="true"] {
+  text-decoration: none;
+  background: var(--evergreen);
+  color: white;
+}
+.primary:hover b,
+.primary[aria-pressed="true"] b {
+  color: var(--coral);
+}
+.primary[aria-pressed="true"] small,
+.primary:hover small {
+  color: white;
+}
+.breakdown {
+  padding: 8px 24px 14px;
+}
+.breakdown > div,
+.breakdown button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  text-align: left;
+  min-height: 37px;
+  font-size: 14px;
+  gap: 14px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+}
+.breakdown > div span:last-child {
+  color: var(--muted);
+  font-size: 13px;
+}
+.breakdown > div span:first-child {
+  min-width: 50px;
+}
+.breakdown strong {
+  font-weight: 560;
+}
+.breakdown button[aria-pressed="true"] {
+  color: var(--evergreen);
+  font-weight: 620;
+}
+.breakdown button span {
+  min-width: 155px;
+}
+.breakdown button strong {
+  min-width: 36px;
+  text-align: right;
+}
+.breakdown i,
+.breakdown u {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--soft);
+}
+.breakdown u {
+  background: var(--coral);
+}
+.filters {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.filters button {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 11px;
+  background: var(--soft);
+  border-radius: 6px;
+}
+.filters button[aria-pressed="true"] {
+  background: var(--evergreen);
+  color: white;
+}
+.filters button span {
+  font-weight: 610;
+}
+.readout {
+  margin: 10px 0 12px;
+  overflow-wrap: anywhere;
+}
+.formula {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: var(--soft);
+  padding: 14px 12px;
+  border-radius: 8px;
+  gap: 6px;
+  container-type: normal;
+}
+.formula strong,
+.formula span {
+  display: block;
+}
+.formula strong {
+  font-weight: 550;
+  font-size: 15px;
+  letter-spacing: -0.04em;
+}
+.formula span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.alert {
+  color: var(--bad);
+}
+.readout p,
+.method p {
+  margin: 7px 0;
+  font-size: 14px;
+  line-height: 1.48;
+  color: var(--muted);
+}
+.readout summary,
+.readout a,
+.method a {
+  cursor: pointer;
+  color: var(--evergreen);
+  font-size: 14px;
+  font-weight: 550;
+  margin-right: 12px;
+}
+.filing {
+  margin-top: 14px;
+  border-left: 3px solid var(--evergreen);
+  padding-left: 14px;
+}
+.numbers {
+  justify-content: flex-start;
+  gap: 4px 22px;
+  font-size: 14px;
+}
+@media (max-width: 1040px) {
+  .formula {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .primary {
+    padding: 16px;
+  }
+  .breakdown {
+    padding: 6px 16px 12px;
+  }
+  .breakdown > div,
+  .breakdown button {
+    gap: 6px;
+  }
+}
+@media (max-width: 800px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .breakdown > div span:last-child {
+    font-size: 12px;
+  }
+  .head {
+    gap: 0;
+  }
+}
+@media (max-width: 435px) {
+  .breakdown > div span:last-child {
+    grid-column: 1/-1;
+    padding-bottom: 6px;
+  }
+  .breakdown > div {
+    padding-top: 5px;
+  }
+  .breakdown > div strong {
+    text-align: right;
+    grid-column: 3;
+  }
+  .formula {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .filters button {
+    padding-inline: 7px;
+  }
+  .breakdown button span {
+    min-width: 0;
+  }
+  .breakdown button strong {
+    min-width: 24px;
+  }
+  .primary > strong em {
+    font-size: 16px;
+  }
+}

@@ -3,8 +3,7 @@
   overflow-wrap: anywhere;
 }
 .split,
-.triplet,
-.signals {
+.triplet {
   display: grid;
   grid-template-columns: 1fr 1fr;
 }
@@ -23,7 +22,6 @@
 }
 .line,
 .controls,
-.signals button span,
 .flags {
   display: flex;
   align-items: center;
@@ -113,53 +111,6 @@
 .test .matrix + p {
   font-size: 13px;
   margin: 10px 0 0;
-}
-.signals {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  background: var(--soft);
-  border-radius: 12px;
-  overflow: hidden;
-}
-.signals button {
-  display: block;
-  text-align: left;
-  padding: 21px 24px;
-  color: var(--evergreen);
-}
-.signals button:focus-visible {
-  outline-offset: -5px;
-  outline-color: var(--control);
-}
-.signals button:hover,
-.signals button[aria-pressed="true"] {
-  background: var(--evergreen);
-  color: white;
-  text-decoration: none;
-}
-.signals button span {
-  font-size: 15px;
-  font-weight: 550;
-}
-.signals button strong {
-  font-size: 36px;
-  letter-spacing: -0.055em;
-  display: block;
-  font-weight: 520;
-  margin-top: 7px;
-}
-.evidence small,
-.profile small {
-  color: var(--muted);
-  font-size: 13px;
-  display: block;
-}
-.signals button:hover small,
-.signals button[aria-pressed="true"] small {
-  color: white;
-}
-.signals button:hover svg,
-.signals button[aria-pressed="true"] svg {
-  color: var(--coral);
 }
 .review {
   margin-top: 40px;
@@ -292,9 +243,6 @@
   color: var(--bad);
 }
 @media (max-width: 1040px) {
-  .signals button {
-    padding: 16px;
-  }
   .split {
     gap: 4%;
   }
@@ -322,9 +270,6 @@
     border-left: none;
     border-top: 1px solid var(--line);
   }
-  .signals {
-    grid-template-columns: 1fr 1fr;
-  }
   .controls {
     gap: 10px;
     width: 100%;
@@ -338,23 +283,11 @@
     grid-column: 1/-1;
     grid-row: 2;
   }
-  .signals button span {
-    font-size: 14px;
-  }
   .review {
     margin-top: 26px;
   }
 }
 @media (max-width: 470px) {
-  .signals button {
-    padding: 12px;
-  }
-  .signals button strong {
-    font-size: 30px;
-  }
-  .signals svg {
-    display: none;
-  }
   .matrix,
   .matrix > div,
   .parts > div {
@@ -411,5 +344,29 @@
   .removed button small {
     grid-row: 2;
     grid-column: 1/-1;
+  }
+}
+
+.flags .cue {
+  font-size: 13px;
+  padding: 3px 7px;
+  color: var(--muted);
+}
+.flags .gap {
+  color: var(--bad);
+  font-size: 14px;
+  font-weight: 550;
+}
+.flags {
+  min-width: 0;
+}
+.flags details {
+  min-width: 0;
+}
+@media (max-width: 1150px) {
+  .controls {
+    flex-wrap: wrap;
+    gap: 10px;
+    max-width: 100%;
   }
 }

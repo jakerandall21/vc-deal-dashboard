@@ -1,3 +1,5 @@
+import { stated, Readout, ReviewSummary, useFilings, issuerComparison, filingStatus } from "./Financing";
+import { archiveUrl, priceGroups } from "@/lib/financing";
 import { useMemo, useState } from "react";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 import { evidenceBook, indexHistory, investigate, queues, sensitivity, type Queue } from "@/lib/evidence";
@@ -12,8 +14,6 @@ import s from "./Evidence.module.css";
 
 type Row = ReturnType<typeof investigate>;
 const flagList = (row: Row) => (Object.keys(queues) as Queue[]).filter((k) => k !== "all" && row.flags[k]);
-const announced = (a: Announcement) =>
-  (a.qualifier === ">" ? "Over " : a.qualifier === "~" ? "About " : "") + fmtCap(a.amount);
 const sourceTiming = (a: Announcement, d: Deal) => {
   const days = (Date.parse(a.date) - Date.parse(d.date)) / 86400000;
   return !days
@@ -26,10 +26,10 @@ function Sources({ row }: { row: Row }) {
       {row.sources.map((a) => (
         <div key={a.url}>
           <strong>
-            {a.issuer} · {a.label} · {announced(a)}
+            {a.issuer} · {a.label} · {stated(a)}
           </strong>
           <span>
-            {fmtDate(a.date)} · {sourceTiming(a, row.d)}
+            {fmtDate(a.date)} · {sourceTiming(a, row.d)} · {issuerComparison(a, row.d)}
           </span>
           <p>{a.note}</p>
           <a href={a.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">
@@ -39,8 +39,8 @@ function Sources({ row }: { row: Row }) {
         </div>
       ))}
       <p>
-        Potential match by name, US headquarters and timing. Confirm the financing and terms before relying on
-        a comparison. Announcements may describe the same round.
+        Candidate by issuer, headquarters and timing. Confirm the financing and terms before relying on a
+        comparison. Announcements may describe the same round.
       </p>
     </div>
   );
@@ -48,7 +48,8 @@ function Sources({ row }: { row: Row }) {
 
 export function RoundEvidence({ p, d }: { p: Props; d: Deal }) {
   const history = p.data.history ?? p.data.deals;
-  const index = useMemo(() => indexHistory(history ?? []), [history]);
+  const status = useFilings();
+  const index = useMemo(() => indexHistory(history ?? [], status?.filings), [history, status]);
   const row = investigate(d, p.data.meta, index);
   const { prior, price } = row;
   const days = prior?.date ? (Date.parse(d.date) - Date.parse(prior.date)) / 86400000 : null;
@@ -95,6 +96,7 @@ export function RoundEvidence({ p, d }: { p: Props; d: Deal }) {
           </p>
         </div>
       </div>
+      <Readout row={row} status={status} />
       {row.sources.length > 0 && <Sources row={row} />}
     </section>
   );
@@ -165,7 +167,7 @@ function Catalog() {
         {list.map((a) => (
           <div key={a.url}>
             <strong>
-              {fmtDate(a.date)} · {a.label} · {announced(a)}
+              {fmtDate(a.date)} · {a.label} · {stated(a)}
             </strong>
             <p>{a.note}</p>
             <a href={a.url} target="_blank" rel="noreferrer noopener">
@@ -270,20 +272,31 @@ function Sensitivity({ p }: { p: Props }) {
 export function Evidence(p: Props) {
   const { l, st, set, data } = p;
   const history = data.history ?? data.deals;
-  const index = useMemo(() => indexHistory(history ?? []), [history]);
+  const status = useFilings();
+  const index = useMemo(() => indexHistory(history ?? [], status?.filings), [history, status]);
   const book = useMemo(() => evidenceBook(l, data.meta, index), [l, data.meta, index]);
   const [search, find] = useState(""),
     [limit, more] = useState(10);
-  const { items, amounts, pairs } = book;
+  const { items, amounts } = book;
   if (!book.valid) return <p role="alert">Record coverage does not balance. Check Methods.</p>;
   const query = search.trim().toLowerCase();
   const rows = items.filter(
     (x) => x.flags[st.queue] && (!query || x.d.company.toLowerCase().includes(query)),
   );
+  if (st.gapOrder) rows.sort((a, b) => Math.abs(b.price.gap ?? 0) - Math.abs(a.price.gap ?? 0));
   const subtotal = totalRows(rows.map((x) => x.d));
-  const choose = (queue: string) => set({ queue });
+  const choose = (queue: string) =>
+    set({ queue, gapOrder: queue === "largest" ? null : st.gapOrder ? "1" : null });
+  const needsSEC = ["filing", "bridge"].includes(st.queue);
   const choices = Object.fromEntries(
-    (Object.keys(queues) as Queue[]).map((k) => [k, queues[k] + " · " + fmtN(amounts[k].n)]),
+    (Object.keys(queues) as Queue[]).map((k) => [
+      k,
+      queues[k] +
+        " · " +
+        ((!status && ["filing", "bridge"].includes(k)) || (k === "largest" && !book.ranked)
+          ? "—"
+          : fmtN(amounts[k].n)),
+    ]),
   );
   function exportRows() {
     download(
@@ -304,14 +317,38 @@ export function Evidence(p: Props) {
             "Previous Recorded Date",
             "Returning Names",
             "Source Dates",
-            "Issuer Amounts ($M)",
+            "Issuer Amounts (Millions; Source Currency)",
             "Issuer Statements",
             "Candidate URLs",
             "Source Checks",
+            "Selection Rank",
+            "Price Check",
+            "Tolerance ($M)",
+            "Implied Change ($M)",
+            "Gap / Size (%)",
+            "Review Notes",
+            "Synopsis Terms",
+            "Explicit Components",
+            "Amount Lead",
+            "Issuer Comparison",
+            "SEC Coverage",
+            "SEC Candidate",
+            "CIK",
+            "First Sale",
+            "Filed",
+            "Filing Count",
+            "SEC Types",
+            "SEC Offered ($M)",
+            "SEC Sold ($M)",
+            "Sold Near Change",
+            "Match Signals",
+            "SEC Link",
             "Run",
           ],
           ...rows.map((row) => {
-            const { d, price, prior, sources } = row;
+            const { d, price, prior, sources, context } = row;
+            const link = context.link,
+              f = link?.filing;
             return [
               d.id,
               d.companyId,
@@ -329,10 +366,42 @@ export function Evidence(p: Props) {
               prior?.date ?? null,
               prior?.returning.join(" | ") ?? null,
               sources.map((a) => a.date).join(" | "),
-              sources.map((a) => a.qualifier + a.amount).join(" | "),
+              sources.map((a) => (a.currency ?? "USD") + " " + a.qualifier + a.amount).join(" | "),
               sources.map((a) => a.label + " — " + a.note).join(" | "),
               sources.map((a) => a.url).join(" | "),
               sources.map((a) => a.accessed).join(" | "),
+              row.rank ?? null,
+              priceGroups[price.group],
+              price.threshold,
+              price.implied === null ? null : Number(price.implied.toFixed(9)),
+              price.gap === null ? null : (price.gap * 100) / d.size,
+              context.notes.join(" | "),
+              context.mentions.map((m) => m.term).join(" | "),
+              context.components.map((c) => c.text).join(" | "),
+              context.bridge ? "Yes" : status ? "No" : "SEC unavailable",
+              sources.map((a) => issuerComparison(a, d)).join(" | "),
+              filingStatus(status),
+              f?.name ?? null,
+              f?.cik ?? null,
+              f?.sale ?? null,
+              f?.filed ?? null,
+              f?.versions ?? null,
+              f?.kind.join(" + ") ?? null,
+              f?.offered ?? null,
+              f?.sold ?? null,
+              link ? (link.delta ? "Yes" : "No") : null,
+              link
+                ? [
+                    link.days + " days",
+                    link.city ? "City" : "",
+                    link.sold ? "Sold near size" : "",
+                    link.offered ? "Offered near size" : "",
+                    link.delta ? "Sold near change" : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" | ")
+                : null,
+              f ? archiveUrl(f) : null,
               data.meta.runId,
             ];
           }),
@@ -352,30 +421,20 @@ export function Evidence(p: Props) {
         <p role="status">No recorded rounds in this selection.</p>
       ) : (
         <>
-          <div className={s.signals}>
-            {(["sources", "mismatch", "lead", "repeat"] as const).map((k) => (
-              <button
-                key={k}
-                onClick={() => choose(st.queue === k ? "all" : k)}
-                aria-pressed={st.queue === k}
-              >
-                <span>
-                  {queues[k]} <Icon name="arrow" />
-                </span>
-                <strong>{fmtN(amounts[k].n)}</strong>
-                <small>
-                  {k === "mismatch"
-                    ? "of " + fmtN(pairs.n) + " priced pairs"
-                    : share(amounts[k].cap, l.recorded.cap) + " of recorded capital"}
-                </small>
-              </button>
-            ))}
-          </div>
+          <ReviewSummary book={book} active={st.queue} choose={choose} status={status} />
           <section className={s.review}>
             <div className={s.line}>
               <h2>Review Queue</h2>
               <div className={s.controls}>
                 <Picker label="Review Queue" value={st.queue} choices={choices} onChange={choose} />
+                {st.queue !== "largest" && (
+                  <Picker
+                    label="Order Evidence"
+                    value={st.gapOrder ? "gap" : "size"}
+                    choices={{ size: "Round Size", gap: "Absolute Gap" }}
+                    onChange={(v) => set({ gapOrder: v === "gap" ? "1" : null })}
+                  />
+                )}
                 <input
                   type="search"
                   aria-label="Search Evidence by Company"
@@ -386,23 +445,28 @@ export function Evidence(p: Props) {
                     more(10);
                   }}
                 />
-                <button className="txt" onClick={exportRows} disabled={!rows.length}>
+                <button
+                  className="txt"
+                  onClick={exportRows}
+                  disabled={!rows.length || status === undefined || (needsSEC && !status)}
+                >
                   <Icon name="export" />
                   Export Queue
                 </button>
               </div>
             </div>
             <p role="status">
-              {fmtN(subtotal.n)} rounds · {fmtCap(subtotal.cap)} · Ordered by size · Signals can overlap
+              {fmtN(subtotal.n)} rounds · {fmtCap(subtotal.cap)} · Signals can overlap
             </p>
             <Catalog />
             <details className={s.rules}>
               <summary>How Evidence Is Matched</summary>
               <p>
-                Public issuer updates are candidates only. Atlas checks a curated set of US issuers against
+                Public issuer updates are candidates only. Atlas checks a curated set of issuers against
                 names, including Anysphere for Cursor. A name must map to one company ID across the full
-                snapshot with a single round within 45 days on either side of publication. Compare close
-                dates, amounts and financing components. Missing links indicate limited source coverage.
+                snapshot. An issuer release must be within 45 days of one round or uniquely match the USD size
+                in that window. Headquarters must also match the issuer country. Compare close dates, amounts
+                and financing components. Missing links indicate limited source coverage.
               </p>
               <p>
                 No Estimate Flag means the source did not flag an estimate. Valuation Gap compares post-money
@@ -418,7 +482,9 @@ export function Evidence(p: Props) {
             </details>
             {rows.slice(0, limit).map((row) => {
               const { d, price, prior } = row;
-              const labels = flagList(row);
+              const labels = flagList(row).filter(
+                (k) => !["public", "structure", "largest", "short", "excess", "nonpositive"].includes(k),
+              );
               return (
                 <article className={s.entry} key={d.id}>
                   <div>
@@ -432,6 +498,7 @@ export function Evidence(p: Props) {
                       <Icon name="arrow" />
                     </button>
                     <small>
+                      {row.rank ? "#" + row.rank + " · " : ""}
                       {fmtDate(d.date)} · {d.series || d.type}
                     </small>
                   </div>
@@ -445,9 +512,16 @@ export function Evidence(p: Props) {
                         {queues[k]}
                       </button>
                     ))}
-                    {!labels.length && <span>No Review Signals</span>}
+                    {row.context.cues.map((c) => (
+                      <span key={c} className={s.cue}>
+                        {c}
+                      </span>
+                    ))}
                     {price.mismatch && price.gap !== null && (
-                      <small>Post Less Pre and Size · {fmtCap(price.gap)}</small>
+                      <small className={s.gap}>
+                        {priceGroups[price.group]} · {price.gap > 0 ? "+" : ""}
+                        {fmtCap(price.gap)}
+                      </small>
                     )}
                     {prior?.returning.length ? (
                       <small>
@@ -455,6 +529,10 @@ export function Evidence(p: Props) {
                         {prior.returning.length === 1 ? "Investor" : "Investors"}
                       </small>
                     ) : null}
+                    <details open={st.queue === "filing" || st.queue === "bridge"}>
+                      <summary>Review Financing{row.context.link ? " · SEC Form D" : ""}</summary>
+                      <Readout row={row} status={status} />
+                    </details>
                     {!!row.sources.length && (
                       <details open={st.queue === "sources"}>
                         <summary>View Issuer Evidence ({row.sources.length})</summary>
@@ -466,7 +544,11 @@ export function Evidence(p: Props) {
                 </article>
               );
             })}
-            {!rows.length && (
+            {needsSEC && !status && <p role="status">{filingStatus(status)}</p>}
+            {st.queue === "largest" && !book.ranked && (
+              <p>Largest financings require a verified size control and complete stage mapping.</p>
+            )}
+            {!rows.length && !(needsSEC && !status) && (
               <p>
                 No rounds match this queue.{" "}
                 <button

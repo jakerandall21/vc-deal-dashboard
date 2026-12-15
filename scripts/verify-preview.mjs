@@ -40,7 +40,10 @@ if (process.env.VERCEL_ENV === "preview") {
   try {
     const meta = await read("meta");
     if (meta.runId === "SYNTHETIC") throw Error();
-    report = verify({ meta, cubes: await read("cubes"), deals: await read("deals") }, resolve(dir, "lib"));
+    report = verify(
+      { meta, cubes: await read("cubes"), deals: await read("deals"), publicSet: await read("form-d") },
+      resolve(dir, "lib"),
+    );
   } catch {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
