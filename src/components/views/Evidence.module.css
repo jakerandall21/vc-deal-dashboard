@@ -113,10 +113,10 @@
   margin: 10px 0 0;
 }
 .review {
-  margin-top: 40px;
+  margin-top: 26px;
 }
 .controls {
-  gap: 18px;
+  gap: 12px;
 }
 .controls input {
   padding: 8px 14px;
@@ -369,4 +369,34 @@
     gap: 10px;
     max-width: 100%;
   }
+}
+
+.fold {
+  margin: 8px 0 12px;
+  font-size: 14px;
+}
+.fold summary {
+  cursor: pointer;
+  color: var(--evergreen);
+  font-weight: 530;
+  padding: 6px 0;
+}
+.level {
+  font-weight: 560;
+  color: var(--evergreen);
+  font-size: 14px;
+  margin-right: 9px;
+}
+.controls {
+  max-width: 100%;
+}
+.review .rules,
+.review .library {
+  margin: 0;
+}
+.review summary {
+  min-height: 32px;
+}
+.review article:first-of-type {
+  margin-top: 12px;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { evidenceLevels } from "@/lib/financing";
 import { queues, type Queue } from "@/lib/evidence";
 import { axes, type Axis } from "@/lib/intelligence";
 import { useMemo, useCallback } from "react";
@@ -38,6 +39,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "chart",
     "queue",
     "gapOrder",
+    "proof",
     "take",
     "desk",
     "peers",
@@ -152,6 +154,9 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       errors.push("Invalid company comparison.");
     }
   const queue = sp.get("queue") ?? "all";
+  const proof = sp.get("proof") ?? "all";
+  if (!Object.hasOwn(evidenceLevels, proof) && !["all", "public", "debt", "split", "gap"].includes(proof))
+    errors.push("Unknown evidence filter.");
   const take = Number(sp.get("take") ?? 10);
   if (!Object.hasOwn(queues, queue) || ![1, 5, 10].includes(take)) errors.push("Unknown evidence selection.");
   const n = Number(sp.get("n")),
@@ -180,6 +185,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     without: sp.get("without") === "1",
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     queue: queue as Queue,
+    proof,
     gapOrder: sp.get("gapOrder") === "1" && queue !== "largest",
     take,
     chart:
@@ -238,6 +244,7 @@ export function useUrlState(meta: Meta | undefined) {
       if ("chart" in patch && patch.chart !== "evidence") {
         p.delete("queue");
         p.delete("gapOrder");
+        p.delete("proof");
         p.delete("take");
       }
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");

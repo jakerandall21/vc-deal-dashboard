@@ -169,6 +169,36 @@ def run():
         expect(page.get_by_label("Review Queue", exact=True)).to_have_value("repeat")
         go("v=explore&chart=evidence&band=low")
         expect(page.get_by_text("Aggregate only.",exact=False).first).to_be_visible()
+        # Strong and weak evidence must stay disjoint. Keep the protected
+        # source comparison synthetic, including the SEC archive response.
+        record=data["deals.json"][-2]
+        record.update(company="Elm Labs",companyId="new",pre=500,post=600,
+                      synopsis="The round included $50 million of debt and $100 million in equity.")
+        data["form-d.json"]=dict(through="2026q3",filings=[dict(
+            name="Elm Labs Inc.",cik="123",number="021-123",city="Austin",
+            sale=record["date"],filed=record["date"],amendment=False,versions=1,
+            accession="0000000123-25-000001",first="0000000123-25-000001",kind=["Equity"],
+            sold=100,offered=150)])
+        go("v=explore&chart=evidence&queue=mismatch&gapOrder=1&proof=amount")
+        expect(page.get_by_label("Order Evidence")).to_have_value("gap")
+        expect(page.get_by_label("Filter by Evidence")).to_have_value("amount")
+        expect(page.get_by_role("link",name="SEC Filing ↗")).to_be_visible()
+        expect(page.get_by_text("Sold near valuation change",exact=False).first).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        exported=csv_rows("Export Queue")
+        assert len(exported)==1 and exported[0]["Price Check"]=="Increase Below Size"
+        assert exported[0]["SEC Sold ($M)"]=="100" and exported[0]["SEC Offered ($M)"]=="150"
+        assert exported[0]["Post Less Pre and Size ($M)"]=="-50"
+        assert exported[0]["Best Lead"]=="Amount Lead" and None not in exported[0]
+        assert exported[0]["Component Sum ($M)"]=="150" and exported[0]["Component Sum Less Size ($M)"]=="0"
+        page.get_by_label("Filter by Evidence").select_option("split")
+        expect(page.get_by_text("Both Components",exact=True)).to_be_visible()
+        page.get_by_label("Filter by Evidence").select_option("none")
+        expect(page.get_by_text("No rounds match this queue.",exact=False)).to_be_visible()
+        go("v=explore&chart=evidence&queue=largest&from=2019-01")
+        exported=csv_rows("Export Queue")
+        assert len(exported)==50 and exported[-1]["Selection Rank"]=="50"
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors, errors
         browser.close()
         print("Atlas browser regressions passed")

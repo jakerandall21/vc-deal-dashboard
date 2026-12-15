@@ -1,5 +1,5 @@
 import { stated, Readout, ReviewSummary, useFilings, issuerComparison, filingStatus } from "./Financing";
-import { archiveUrl, priceGroups } from "@/lib/financing";
+import { archiveUrl, priceGroups, evidenceLevels } from "@/lib/financing";
 import { useMemo, useState } from "react";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 import { evidenceBook, indexHistory, investigate, queues, sensitivity, type Queue } from "@/lib/evidence";
@@ -280,14 +280,42 @@ export function Evidence(p: Props) {
   const { items, amounts } = book;
   if (!book.valid) return <p role="alert">Record coverage does not balance. Check Methods.</p>;
   const query = search.trim().toLowerCase();
-  const rows = items.filter(
-    (x) => x.flags[st.queue] && (!query || x.d.company.toLowerCase().includes(query)),
+  const base = items.filter((x) => x.flags[st.queue]);
+  const matches = (x: Row, k: string) =>
+    k === "all" ||
+    (k === "gap"
+      ? x.price.mismatch
+      : k === "split"
+        ? !!x.context.split
+        : k === "public"
+          ? x.flags.public
+          : k === "debt"
+            ? x.context.cues.includes("Debt")
+            : x.context.level === k);
+  const rows = base.filter(
+    (x) => matches(x, st.proof) && (!query || x.d.company.toLowerCase().includes(query)),
+  );
+  const proofLabels: Record<string, string> = {
+    all: "All Evidence",
+    ...evidenceLevels,
+    gap: "Valuation Gap",
+    split: "Both Components",
+    public: "Public Match",
+    debt: "Debt Mention",
+  };
+  const proofChoices = Object.fromEntries(
+    Object.entries(proofLabels).map(([k, label]) => [
+      k,
+      label + " · " + fmtN(base.filter((x) => matches(x, k)).length),
+    ]),
   );
   if (st.gapOrder) rows.sort((a, b) => Math.abs(b.price.gap ?? 0) - Math.abs(a.price.gap ?? 0));
   const subtotal = totalRows(rows.map((x) => x.d));
   const choose = (queue: string) =>
-    set({ queue, gapOrder: queue === "largest" ? null : st.gapOrder ? "1" : null });
-  const needsSEC = ["filing", "bridge"].includes(st.queue);
+    set({ queue, proof: null, gapOrder: queue === "largest" ? null : st.gapOrder ? "1" : null });
+  const needsSEC =
+    ["filing", "bridge", "structure", "public"].includes(st.queue) ||
+    !["all", "gap", "split"].includes(st.proof);
   const choices = Object.fromEntries(
     (Object.keys(queues) as Queue[]).map((k) => [
       k,
@@ -326,6 +354,15 @@ export function Evidence(p: Props) {
             "Tolerance ($M)",
             "Implied Change ($M)",
             "Gap / Size (%)",
+            "Evidence Filter",
+            "Best Lead",
+            "Similar Numbers",
+            "Financing Terms",
+            "Fitting Components",
+            "Component Sum ($M)",
+            "Component Sum Less Size ($M)",
+            "Issuer Valuation Basis",
+            "Issuer Valuation (Millions in Source Currency)",
             "Review Notes",
             "Synopsis Terms",
             "Explicit Components",
@@ -375,6 +412,18 @@ export function Evidence(p: Props) {
               price.threshold,
               price.implied === null ? null : Number(price.implied.toFixed(9)),
               price.gap === null ? null : (price.gap * 100) / d.size,
+              proofLabels[st.proof],
+              evidenceLevels[context.level],
+              context.echoes.map((c) => c.text).join(" | "),
+              context.cues.join(" | "),
+              context.components
+                .filter((c) => c.fits)
+                .map((c) => c.text)
+                .join(" | "),
+              context.split?.total ?? null,
+              context.split ? Number((context.split.total - d.size).toFixed(9)) : null,
+              sources.map((a) => a.basis ?? "—").join(" | "),
+              sources.map((a) => a.valuation ?? "—").join(" | "),
               context.notes.join(" | "),
               context.mentions.map((m) => m.term).join(" | "),
               context.components.map((c) => c.text).join(" | "),
@@ -392,6 +441,7 @@ export function Evidence(p: Props) {
               link ? (link.delta ? "Yes" : "No") : null,
               link
                 ? [
+                    link.variant ? "Name variant" : "Normalized name",
                     link.days + " days",
                     link.city ? "City" : "",
                     link.sold ? "Sold near size" : "",
@@ -411,12 +461,24 @@ export function Evidence(p: Props) {
       "Atlas-Evidence",
     );
   }
+  const coverage = (
+    <div className={s.split} data-chart="Coverage and Concentration">
+      <Coverage p={p} book={book} />
+      <Sensitivity p={p} />
+    </div>
+  );
   return (
     <div className={s.evidence}>
-      <div className={s.split} data-chart="Coverage and Concentration">
-        <Coverage p={p} book={book} />
-        <Sensitivity p={p} />
-      </div>
+      {st.queue === "all" || !items.length ? (
+        coverage
+      ) : (
+        <details className={s.fold}>
+          <summary>
+            Coverage and Concentration · {share(l.recorded.cap, l.cur.total.cap)} of Capital Recorded
+          </summary>
+          {coverage}
+        </details>
+      )}
       {!items.length ? (
         <p role="status">No recorded rounds in this selection.</p>
       ) : (
@@ -427,6 +489,15 @@ export function Evidence(p: Props) {
               <h2>Review Queue</h2>
               <div className={s.controls}>
                 <Picker label="Review Queue" value={st.queue} choices={choices} onChange={choose} />
+                <Picker
+                  label="Filter by Evidence"
+                  value={st.proof}
+                  choices={proofChoices}
+                  onChange={(proof) => {
+                    more(10);
+                    set({ proof: proof === "all" ? null : proof });
+                  }}
+                />
                 {st.queue !== "largest" && (
                   <Picker
                     label="Order Evidence"
@@ -456,11 +527,21 @@ export function Evidence(p: Props) {
               </div>
             </div>
             <p role="status">
-              {fmtN(subtotal.n)} rounds · {fmtCap(subtotal.cap)} · Signals can overlap
+              {fmtN(subtotal.n)} rounds · {fmtCap(subtotal.cap)} ·{" "}
+              {fmtN(rows.filter((x) => x.flags.public).length)} with public candidates · Signals can overlap
             </p>
             <Catalog />
             <details className={s.rules}>
               <summary>How Evidence Is Matched</summary>
+              <p>
+                Each record has one best lead, in priority order. Amount Lead has a labeled component or SEC
+                equity amount near the shortfall or increase. Number Only has a similar number without a
+                confirmed role. Term Clue has financing language without a matching amount. Public Source Only
+                has an external candidate without an earlier signal. No Lead means none of these checks found
+                a clue. Both Components requires a labeled equity amount near the increase and a second
+                component near the shortfall, plus a combined amount near round size. It can overlap Valuation
+                Gap, Public Match and Debt Mention.
+              </p>
               <p>
                 Public issuer updates are candidates only. Atlas checks a curated set of issuers against
                 names, including Anysphere for Cursor. A name must map to one company ID across the full
@@ -483,7 +564,17 @@ export function Evidence(p: Props) {
             {rows.slice(0, limit).map((row) => {
               const { d, price, prior } = row;
               const labels = flagList(row).filter(
-                (k) => !["public", "structure", "largest", "short", "excess", "nonpositive"].includes(k),
+                (k) =>
+                  ![
+                    "public",
+                    "structure",
+                    "largest",
+                    "short",
+                    "excess",
+                    "nonpositive",
+                    "bridge",
+                    st.queue,
+                  ].includes(k),
               );
               return (
                 <article className={s.entry} key={d.id}>
@@ -503,6 +594,7 @@ export function Evidence(p: Props) {
                     </small>
                   </div>
                   <div className={s.flags}>
+                    {price.mismatch && <b className={s.level}>{evidenceLevels[row.context.level]}</b>}
                     {labels.map((k) => (
                       <button
                         key={k}
@@ -529,12 +621,18 @@ export function Evidence(p: Props) {
                         {prior.returning.length === 1 ? "Investor" : "Investors"}
                       </small>
                     ) : null}
-                    <details open={st.queue === "filing" || st.queue === "bridge"}>
+                    <details
+                      open={
+                        st.queue === "filing" ||
+                        st.queue === "bridge" ||
+                        ["amount", "split", "gap"].includes(st.proof)
+                      }
+                    >
                       <summary>Review Financing{row.context.link ? " · SEC Form D" : ""}</summary>
                       <Readout row={row} status={status} />
                     </details>
                     {!!row.sources.length && (
-                      <details open={st.queue === "sources"}>
+                      <details open={st.queue === "sources" || st.queue === "largest"}>
                         <summary>View Issuer Evidence ({row.sources.length})</summary>
                         <Sources row={row} />
                       </details>
@@ -555,7 +653,7 @@ export function Evidence(p: Props) {
                   className="txt"
                   onClick={() => {
                     find("");
-                    choose("all");
+                    set({ queue: null, proof: null });
                   }}
                 >
                   Show All Records

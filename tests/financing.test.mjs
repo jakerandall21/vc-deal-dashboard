@@ -114,3 +114,29 @@ test("only a unique unqualified dollar amount disambiguates two nearby rounds", 
     assert.equal(issuerLinks([deal, two], [{ ...item, ...detail }]).size, 0);
   }
 });
+
+test("legal-name variants require city, compatible amount, short window and a single identity", () => {
+  const d = { ...deal, company: "River Labs" };
+  const f = { ...record, name: "River Technologies, Inc." };
+  const match = (extra, history = [d]) => filingLinks(history, [{ ...f, ...extra }]).get("one");
+  assert.equal(match({}).variant, true);
+  for (const fields of [{ city: "Boulder" }, { sold: 235 }, { sale: "2024-01-30" }]) {
+    assert.equal(match(fields), undefined);
+  }
+  assert.equal(match({}, [d, { ...d, id: "xx", company: "River Global", companyId: "other" }]), undefined);
+});
+
+test("separate numerical coincidences, component sums and mixed-security filings", () => {
+  const read = (synopsis, link) => financingContext({ ...deal, synopsis }, [], link);
+  assert.equal(read("").level, "none");
+  assert.equal(read("Loan financing.").level, "language");
+  assert.equal(read("$50 million in total to date.").level, "numeric");
+  assert.equal(read("C$50 million of debt.").level, "language");
+  const both = read("US$200 million of primary equity and $50m in debt.");
+  assert.equal(both.level, "amount");
+  assert.deepEqual(both.split, { equity: 200, other: 50, total: 250 });
+  assert.equal(read("$200 million of equity and $50 million in total.").split, null);
+  const mixed = filingLinks([deal], [{ ...record, kind: ["Equity", "Debt"] }]).get(deal.id);
+  assert.equal(read("", mixed).bridge, false);
+  assert.equal(read("", mixed).level, "language");
+});

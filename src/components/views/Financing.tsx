@@ -102,17 +102,17 @@ export function ReviewSummary({
           </p>
           <p>
             Gap = post-money − pre-money − round size. Review starts above the larger of $1M or 5% of size in
-            either direction. The three categories are exclusive. Amount Leads searches for a stated equity
-            amount near the increase or a financing component near the shortfall. A match is an investigation
-            lead only.
+            either direction. The three categories are exclusive. Atlas checks for a stated equity amount near
+            the increase or a financing component near the shortfall. A match is an investigation lead only.
           </p>
           <p>
             SEC coverage starts in Q1 2019. Latest filing per issuer CIK and SEC file number, with a dated
             first sale and at least $25M offered or sold. Pooled investment funds are excluded by filing
             flags. A normalized name must map to one company ID. First sale must be within 45 days with an
             amount match, or within 14 days with a city match. Up to 90 days requires both city and deal
-            amount. Ambiguous links are withheld. Amount tolerance is 1% with a $10,000 floor. Filings and
-            issuer releases can overlap and never enter market totals.
+            amount. A legal name variant also requires the same city, a matching amount and a first sale
+            within 30 days. Ambiguous links are withheld. Amount tolerance is 1% with a $10,000 floor. Filings
+            and issuer releases can overlap and never enter market totals.
           </p>
           <a
             href="https://www.sec.gov/data-research/sec-markets-data/form-d-data-sets"
@@ -155,7 +155,7 @@ export function ReviewSummary({
                       <span>Top {sample.length}</span>
                       <strong>{fmtCap(totalRows(sample.map((x) => x.d)).cap)}</strong>
                       <span>
-                        {sources(sample)} sourced · {sample.filter((x) => x.flags.mismatch).length} flagged
+                        {sources(sample)} candidates · {sample.filter((x) => x.flags.mismatch).length} flagged
                       </span>
                     </div>
                   );
@@ -251,6 +251,13 @@ export function Readout({ row, status }: { row: Row; status: Status }) {
         <b>{priceGroups[price.group]}</b> · {fmtCap(price.threshold)} tolerance
         {price.gap !== null ? " · " + ((price.gap / d.size) * 100).toFixed(1) + "% of size" : ""}
       </p>
+      {context.split && (
+        <p>
+          <b>Both Components</b> · {detail(context.split.equity)} equity + {detail(context.split.other)} other
+          proceeds = {detail(context.split.total)} · {signed(context.split.total - d.size)} vs. size. Verify
+          both amounts belong to this close.
+        </p>
+      )}
       {context.notes.map((note) => (
         <p key={note}>{note}</p>
       ))}
@@ -259,9 +266,21 @@ export function Readout({ row, status }: { row: Row; status: Status }) {
           <b>Synopsis Terms</b> · {context.mentions.map((m) => m.term).join(" · ")}
         </p>
       )}
+      {context.echoes.length > 0 && (
+        <p>
+          <b>Similar Numbers</b> · {context.echoes.map((x) => x.text).join(" · ")}
+        </p>
+      )}
       {context.components.map((c, i) => (
         <p key={i}>
-          “{c.text}”{c.fits ? " · Amount lead" : ""}
+          “{c.text}”
+          {c.fits && (
+            <b>
+              {" "}
+              · Near {c.equity ? "valuation increase" : "shortfall"} ·{" "}
+              {fmtCap(Math.abs(c.amount - (c.equity ? price.implied! : -price.gap!)))} difference
+            </b>
+          )}
         </p>
       ))}
       {d.synopsis && (
@@ -291,7 +310,8 @@ export function Readout({ row, status }: { row: Row; status: Status }) {
             </span>
           </div>
           <p>
-            Candidate · Name · {Math.abs(link.days)} days from round{link.city ? " · Same city" : ""}
+            Candidate · {link.variant ? "Name variant" : "Normalized name"} · {Math.abs(link.days)} days from
+            round{link.city ? " · Same city" : ""}
             {link.sold ? " · Sold near size" : ""}
             {link.offered ? " · Offered near size" : ""}
             {link.delta ? " · Sold near valuation change" : ""}
@@ -312,7 +332,12 @@ export function Readout({ row, status }: { row: Row; status: Status }) {
       ) : (
         <p>
           {filingStatus(status)}
-          {status ? " · No unique candidate" : ""}
+          {status
+            ? d.date.slice(0, 7) >
+              status.through.slice(0, 4) + "-" + String(Number(status.through[5]) * 3).padStart(2, "0")
+              ? " · Round after archive cutoff"
+              : " · No unique candidate"
+            : ""}
         </p>
       )}
     </div>

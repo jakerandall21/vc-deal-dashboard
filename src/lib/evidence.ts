@@ -1,4 +1,4 @@
-import { filingLinks, financingContext, type Filing, priceGroups } from "./financing";
+import { filingLinks, financingContext, type Filing, priceGroups, evidenceLevels } from "./financing";
 export { pricing } from "./financing";
 import { announcements, type Announcement } from "./announcements";
 import { segmentEvidence, software, tags, themes } from "./classification";
@@ -154,6 +154,14 @@ export function evidenceBook(l: Ledger, meta: Meta, index: ReturnType<typeof ind
     !l.issues.length &&
     equal(amounts.all, l.recorded) &&
     equal(sum(pricingGroups), l.recorded) &&
+    equal(
+      sum(
+        Object.keys(evidenceLevels).map((k) =>
+          totalRows(items.filter((x) => x.flags.mismatch && x.context.level === k).map((x) => x.d)),
+        ),
+      ),
+      amounts.mismatch,
+    ) &&
     equal(sum([amounts.short, amounts.excess, amounts.nonpositive]), amounts.mismatch) &&
     equal(
       sum([amounts.public, totalRows(items.filter((x) => !x.flags.public).map((x) => x.d))]),
