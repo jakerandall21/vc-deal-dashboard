@@ -7,7 +7,7 @@ import { rangeText } from "./views/util";
 import type { Deal } from "@/lib/types";
 import s from "./views/Research.module.css";
 
-type Library = { views: SavedView[]; watched: string[] };
+type Library = { pins?: string[]; recent?: string[]; views: SavedView[]; watched: string[] };
 function subscribe(update: () => void) {
   window.addEventListener("storage", update);
   window.addEventListener("atlas:change", update);
@@ -104,7 +104,10 @@ export function Saved({ p }: { p: Props }) {
             </label>
             <label>
               Period
-              <select value={rolling ? "rolling" : "fixed"} onChange={(e) => roll(e.target.value === "rolling")}>
+              <select
+                value={rolling ? "rolling" : "fixed"}
+                onChange={(e) => roll(e.target.value === "rolling")}
+              >
                 <option value="fixed">{rangeText(meta, p.st.f)} · Fixed</option>
                 <option value="rolling">Rolling · Last {p.st.f.to - p.st.f.from + 1} Months</option>
               </select>
@@ -148,8 +151,8 @@ export function Saved({ p }: { p: Props }) {
             <Icon name="arrow" />
           </button>
           <p className="small">
-            Saved on this browser and site. Views remember URL filters and dates. Rolling views open the latest
-            matching period. Searches and manual classifications stay in this session.
+            Saved on this browser and site. Views remember URL filters and dates. Rolling views open the
+            latest matching period. Searches and manual classifications stay in this session.
           </p>
         </Dialog>
       )}

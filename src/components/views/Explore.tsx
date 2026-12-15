@@ -1,5 +1,7 @@
+import { Breadth, SideBySide } from "./Intelligence";
+import { trail, quadrant, subIndustries } from "@/lib/intelligence";
 import { Attribution, Monitor } from "./Changes";
-import { useState, useEffect, useRef } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { type Props, Picker, share, Icon, Change, RowStatus, download } from "../Atlas";
 import { prior, sum, equal, minus } from "@/lib/ledger";
 import { concentration, movement, type Point, type Movement, lenses } from "@/lib/surface";
@@ -10,9 +12,11 @@ import { rangeText, filterText } from "./util";
 import styles from "./Explore.module.css";
 
 const charts = {
+  breadth: "Breadth",
+  compare: "Compare",
   concentration: "Concentration",
   migration: "Share Change",
-  momentum: "Growth",
+  momentum: "Momentum",
   attribution: "Attribution",
   monitor: "Monthly Changes",
 };
@@ -238,7 +242,10 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
         <span>
           {fmtCap(a.cap)} · {a.n} {a.n === 1 ? "round" : "rounds"}
         </span>
-        <button className="txt" onClick={() => set({ v: "deals", deal: a.id, theme: null, origin: "explore" })}>
+        <button
+          className="txt"
+          onClick={() => set({ v: "deals", deal: a.id, theme: null, origin: "explore" })}
+        >
           View Company <Icon name="arrow" />
         </button>
       </div>
@@ -248,7 +255,8 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
         {below.n > 0 && (
           <>
             <br />
-            Under $100M · {fmtCap(below.cap)} · {fmtN(below.n)} {below.n === 1 ? "deal" : "deals"} · Aggregate Only
+            Under $100M · {fmtCap(below.cap)} · {fmtN(below.n)} {below.n === 1 ? "deal" : "deals"} · Aggregate
+            Only
           </>
         )}
       </p>
@@ -413,6 +421,7 @@ function BubblePlot({
   mx,
   my,
   size,
+  history,
 }: {
   list: Movement[];
   current: Movement;
@@ -420,6 +429,7 @@ function BubblePlot({
   mx: number;
   my: number;
   size: number;
+  history: ReturnType<typeof trail>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [bounds, resize] = useState({ width: 300, height: 360 });
@@ -431,6 +441,10 @@ function BubblePlot({
     return () => observer.disconnect();
   }, []);
   const { width: w, height: h } = bounds;
+  const track = [
+    ...history.map((frame) => frame.items.find((point) => point.id === current.id)),
+    current,
+  ].map((d) => (d ? { x: w * (0.5 + (0.39 * d.x!) / mx), y: h * (0.5 - (0.33 * d.y!) / my) } : null));
   const labels: { x: number; y: number }[] = [];
   const nodes = list.map((d) => {
     const cx = w * (0.5 + (0.39 * d.x!) / mx),
@@ -442,7 +456,13 @@ function BubblePlot({
       const angle = (step * Math.PI) / 8;
       x = cx + Math.cos(angle) * radius;
       y = cy + Math.sin(angle) * radius;
-      if (x > 16 && x < w - 16 && y > 36 && y < h - 36 && labels.every((l) => Math.hypot(x - l.x, y - l.y) > 32))
+      if (
+        x > 16 &&
+        x < w - 16 &&
+        y > 36 &&
+        y < h - 36 &&
+        labels.every((l) => Math.hypot(x - l.x, y - l.y) > 32)
+      )
         break;
     }
     labels.push({ x, y });
@@ -450,7 +470,7 @@ function BubblePlot({
   });
   return (
     <div className={styles.plot} ref={ref}>
-      {["Capital ↑ · Deals ↓", "Capital ↑ · Deals ↑", "Capital ↓ · Deals ↓", "Capital ↓ · Deals ↑"].map((v, i) => (
+      {["Concentration", "Expansion", "Contraction", "Smaller Rounds"].map((v, i) => (
         <small key={v} style={{ [i > 1 ? "bottom" : "top"]: "2%", [i % 2 ? "right" : "left"]: "3%" }}>
           {v}
         </small>
@@ -472,6 +492,24 @@ function BubblePlot({
             opacity=".42"
           />
         ))}
+        {history.length > 0 &&
+          track.map((dot, i) => {
+            const next = track[i + 1];
+            return dot && next ? (
+              <g key={i}>
+                <line
+                  x1={dot.x}
+                  x2={next.x}
+                  y1={dot.y}
+                  y2={next.y}
+                  stroke="#af402a"
+                  strokeWidth="2.5"
+                  strokeDasharray="4 3"
+                />
+                <circle cx={dot.x} cy={dot.y} r={4 + i} fill="white" stroke="#af402a" strokeWidth="2" />
+              </g>
+            ) : null;
+          })}
         {nodes.map(({ x, y, cx, cy, d }) => (
           <g key={d.id}>
             <line x1={x} y1={y} x2={cx} y2={cy} stroke="var(--muted)" />
@@ -484,6 +522,7 @@ function BubblePlot({
           key={d.id}
           aria-pressed={current.id === d.id}
           onFocus={() => pick(d.id)}
+          onPointerEnter={() => pick(d.id)}
           onClick={() => pick(d.id)}
           aria-label={d.name + " · deals " + pct(d.x) + " · capital " + pct(d.y)}
           title={d.name}
@@ -498,12 +537,33 @@ function BubblePlot({
 }
 function Momentum({ items, p, open }: ChartProps) {
   const [id, pick] = useState("");
+  const trace = p.st.trail;
+  const {
+    data,
+    gaps,
+    st: { f, lens, detail },
+  } = p;
+  const history = useMemo(
+    () => (trace ? trail(data, f, lens, gaps, detail) : []),
+    [trace, data, f, lens, gaps, detail],
+  );
   const list = items
     .filter((d) => d.x !== null && d.y !== null && !d.residual)
     .sort((a, b) => b.now.cap - a.now.cap);
   const current = list.find((d) => d.id === id) ?? list[0];
-  if (!current) return <p>No comparable categories. Select a longer period.</p>;
-  const max = (key: "x" | "y") => Math.max(0.1, ...list.map((d) => Math.abs(d[key]!)));
+  if (!current)
+    return (
+      <p>
+        No comparable categories. Select a longer period.{" "}
+        {detail && !f.branch && (
+          <button className="txt" onClick={() => p.set({ detail: null })}>
+            View Branches
+          </button>
+        )}
+      </p>
+    );
+  const max = (key: "x" | "y") =>
+    Math.max(0.1, ...[...list, ...history.flatMap((x) => x.items)].map((d) => Math.abs(d[key]!)));
   const mx = max("x"),
     my = max("y");
   const size = Math.max(1, ...list.map((d) => d.now.cap));
@@ -511,13 +571,40 @@ function Momentum({ items, p, open }: ChartProps) {
     <>
       <div className={styles.intro}>
         <div>
-          <h2>Capital and Deal Count Growth</h2>
-          <p>Circle area represents capital in the selected period.</p>
+          <h2>Industry Momentum Matrix</h2>
+          <p>Circle area shows selected capital. Select a number to inspect an industry.</p>
+        </div>
+        <div className={styles.options}>
+          {!f.leaf && !!prior(f)?.from && (
+            <button
+              className="btn"
+              aria-pressed={trace}
+              onClick={() => p.set({ trail: trace ? null : 1 }, true)}
+            >
+              {trace ? "Hide Trail" : "Show Trail"}
+            </button>
+          )}
+          {!p.st.f.branch && (
+            <Picker
+              label="Industry Level"
+              value={p.st.detail ? "leaves" : "branches"}
+              choices={{ branches: "Branches", leaves: "Sub-Industries" }}
+              onChange={(v) => p.set({ detail: v === "leaves" ? v : null })}
+            />
+          )}
         </div>
       </div>
-      <div className={styles.scatter} data-chart="Capital and Deal Count Growth">
+      <div className={styles.scatter} data-chart="Industry Momentum Matrix">
         <div>
-          <BubblePlot list={list} current={current} pick={pick} mx={mx} my={my} size={size} />
+          <BubblePlot
+            history={history}
+            list={list}
+            current={current}
+            pick={pick}
+            mx={mx}
+            my={my}
+            size={size}
+          />
         </div>
         <div className={styles.aside}>
           <Picker
@@ -527,7 +614,8 @@ function Momentum({ items, p, open }: ChartProps) {
             onChange={pick}
           />
           <div aria-live="polite">
-            <h2>Period Change</h2>
+            <small>{quadrant(current.x, current.y)}</small>
+            <h2>{current.name}</h2>
             <div className={styles.pair}>
               <span>Capital Growth</span>
               <b>{pct(current.y)}</b>
@@ -541,6 +629,30 @@ function Momentum({ items, p, open }: ChartProps) {
               <br />
               Selected · {fmtCap(current.now.cap)} · {fmtN(current.now.n)} deals
             </p>
+            {!!history.length && (
+              <div className={styles.trail}>
+                <small>Window End · Capital / Deals</small>
+                {history.map((h) => {
+                  const point = h.items.find((x) => x.id === current.id);
+                  return (
+                    <div key={h.end} className={styles.pair}>
+                      <span>{monthLabel(data.meta.months[h.end])}</span>
+                      <b>{point ? pct(point.y) + " / " + pct(point.x) : "Unavailable"}</b>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {!p.st.f.leaf && (
+              <button
+                className="btn"
+                onClick={() =>
+                  p.inspect({ kind: p.st.f.branch || p.st.detail ? "leaf" : "branch", id: current.id })
+                }
+              >
+                Quick View <Icon name="right" />
+              </button>
+            )}{" "}
             <button className="txt" onClick={() => open(current)}>
               {p.st.f.leaf ? "View Deals" : "View Breakdown"} <Icon name="arrow" />
             </button>
@@ -569,10 +681,13 @@ function Compare(p: Props) {
       </p>
     );
   if (f.leaf && !data.deals) return <RowStatus data={data} l={l} />;
-  const items = movement(data, f, l, previous);
+  const detailed = st.chart === "momentum" && st.detail && !f.branch;
+  const items = detailed ? subIndustries(data, f, l, previous) : movement(data, f, l, previous);
   if (!items)
     return (
-      <p>Industry can be combined with one of stage, geography or size. Clear a filter to compare categories.</p>
+      <p>
+        Industry can be combined with one of stage, geography or size. Clear a filter to compare categories.
+      </p>
     );
   if (!items.length) return <p>No deals in either period.</p>;
   const delta = sum(items.map((d) => d.delta));
@@ -581,7 +696,7 @@ function Compare(p: Props) {
   const open = (d: Movement) => {
     if (d.residual) return set({ v: "methods" });
     if (f.leaf) return set({ v: "deals", seg: software(data.meta, f.leaf) ? d.id : null, theme: null });
-    set(f.branch ? { l: d.id, v: "industries" } : { b: d.id, v: "industries" });
+    set(f.branch || detailed ? { l: d.id, v: "industries" } : { b: d.id, v: "industries" });
   };
   const props = { items, p, open };
   return (
@@ -657,6 +772,8 @@ export function Explore(p: Props) {
   function render() {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "breadth") return <Breadth key={st.lens} {...p} />;
+    if (st.chart === "compare") return <SideBySide {...p} />;
     if (st.chart === "monitor") return data.deals ? <Monitor {...p} /> : <RowStatus data={data} l={l} />;
     if (st.chart !== "concentration") return <Compare {...p} />;
     const message = unavailable(p);
@@ -690,7 +807,10 @@ export function Explore(p: Props) {
           ))}
         </div>
       </div>
-      <Windows {...p} />
+      {st.chart !== "compare" && <Windows {...p} />}
+      {st.theme && (
+        <p>Theme filters apply to deal records only. Market analysis uses the full cube selection.</p>
+      )}
       {render()}
     </div>
   );

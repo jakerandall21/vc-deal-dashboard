@@ -27,6 +27,7 @@ import { filterText } from "./views/util";
 import { categoryTitle, fmtCap, fmtDate, fmtN } from "@/lib/format";
 
 import { load } from "./load";
+import { Finder } from "./Finder";
 import { Saved } from "./Library";
 import { ChartExport } from "./ChartExport";
 
@@ -192,8 +193,12 @@ function Shell({
   if (f.geo !== null) chips.push({ label: meta.geos[f.geo].name, clear: { geo: null } });
   if (f.band !== null) chips.push({ label: meta.bands[f.band].name, clear: { band: null } });
   if (st.theme)
-    chips.push({ label: themes.find((t) => t.id === st.theme)!.name + " · Rounds Only", clear: { theme: null } });
-  if (st.segment) chips.push({ label: segments.find((t) => t.id === st.segment)!.name, clear: { seg: null } });
+    chips.push({
+      label: themes.find((t) => t.id === st.theme)!.name + " · Rounds Only",
+      clear: { theme: null },
+    });
+  if (st.segment)
+    chips.push({ label: segments.find((t) => t.id === st.segment)!.name, clear: { seg: null } });
   const demo = meta.runId === "SYNTHETIC";
   const warnings = [
     ...run,
@@ -202,7 +207,19 @@ function Shell({
     ...coverage.issues,
     ...meta.checks.filter((c) => c.status === "fail").map((c) => c.name + " · " + c.detail),
   ];
-  const props: Props = { data, st, set, l, previous, review, reviews, blocked: !!warnings.length };
+  const [target, inspect] = useState<Parameters<Props["inspect"]>[0] | null>(null);
+  const props: Props = {
+    gaps: coverage.gaps,
+    inspect,
+    data,
+    st,
+    set,
+    l,
+    previous,
+    review,
+    reviews,
+    blocked: !!warnings.length,
+  };
   if (st.lens !== "all" && warnings.length)
     return (
       <main role="alert">
@@ -276,6 +293,7 @@ function Shell({
           {demo ? "Synthetic Demo" : "PitchBook · " + fmtDate(meta.pulledOn)}
         </button>
         {prelim && <small>Preliminary from {monthLabel(meta.preliminaryFrom)}</small>}
+        <Finder p={props} target={target} change={inspect} />
         <Saved p={props} />
         <ChartExport p={props} />
         <Picker
@@ -287,7 +305,8 @@ function Shell({
         {reviews > 0 && <small>Manual Classifications · {reviews} this session</small>}
         {(!!chips.length || view !== "overview") && (
           <span>
-            {st.lens === "all" ? "Global" : "Adjusted Global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)} deals
+            {st.lens === "all" ? "Global" : "Adjusted Global"} · {fmtCap(l.global.cap)} · {fmtN(l.global.n)}{" "}
+            deals
           </span>
         )}
         {st.lens !== "all" && (
@@ -330,8 +349,8 @@ function Shell({
           <p className="warning">
             <strong>Stage Difference · {exact(l.stageGap)}</strong>
             <br />
-            The stage total includes this amount. The matching records lack a mapped stage and are excluded from
-            the filtered list.{" "}
+            The stage total includes this amount. The matching records lack a mapped stage and are excluded
+            from the filtered list.{" "}
             {view !== "methods" && (
               <button className="txt" onClick={() => set({ v: "methods" })}>
                 See Methods
@@ -349,7 +368,10 @@ function Shell({
               <button
                 className="txt"
                 onClick={() =>
-                  download([["Run", "Discrepancy"], ...warnings.map((w) => [meta.runId, w])], "vc-reconciliation")
+                  download(
+                    [["Run", "Discrepancy"], ...warnings.map((w) => [meta.runId, w])],
+                    "vc-reconciliation",
+                  )
                 }
               >
                 Export all {fmtN(warnings.length)} warnings
@@ -361,7 +383,9 @@ function Shell({
         {view === "explore" && <Explore {...props} />}
         {view === "overview" && <Overview {...props} />}
         {view === "industries" && <Industries {...props} />}
-        {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
+        {view === "deals" && (
+          <Deals {...props} key={JSON.stringify([f, st.theme, st.segment, st.investor])} />
+        )}
         {view === "methods" && (
           <>
             <h1>Methods</h1>
@@ -372,7 +396,8 @@ function Shell({
             {previous && (
               <details className="source">
                 <summary>
-                  Prior Period · {monthLabel(meta.months[before!.from])} – {monthLabel(meta.months[before!.to])}
+                  Prior Period · {monthLabel(meta.months[before!.from])} –{" "}
+                  {monthLabel(meta.months[before!.to])}
                 </summary>
                 <Audit l={previous} data={data} />
               </details>

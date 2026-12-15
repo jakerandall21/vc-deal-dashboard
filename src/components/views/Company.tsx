@@ -1,3 +1,4 @@
+import { parties } from "@/lib/research";
 import { ProfileTools } from "./People";
 import { Fragment, type ReactNode } from "react";
 import { fmtCap, fmtDate } from "@/lib/format";
@@ -57,7 +58,9 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
   const { data, st, set } = props,
     { meta } = data;
   const same = (d: Deal) => (deal.companyId ? d.companyId === deal.companyId : d.id === deal.id);
-  const history = (data.history ?? data.deals ?? []).filter(same).sort((a, b) => b.date.localeCompare(a.date));
+  const history = (data.history ?? data.deals ?? [])
+    .filter(same)
+    .sort((a, b) => b.date.localeCompare(a.date));
   const inScope = all.filter(same),
     selected = totalRows(inScope);
   const r = history.find((d) => d.id === st.round) ?? deal;
@@ -90,7 +93,9 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             set({
               deal: null,
               origin: null,
-              ...(back === "deals" ? { page: i >= st.topN ? Math.floor(i / st.topN) + 1 : null } : { v: back }),
+              ...(back === "deals"
+                ? { page: i >= st.topN ? Math.floor(i / st.topN) + 1 : null }
+                : { v: back }),
             })
           }
         >
@@ -98,7 +103,11 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           Back to {pages[back]}
         </button>
         <div>
-          <button aria-label="Previous Company" disabled={!prev} onClick={() => set({ deal: prev?.id }, true)}>
+          <button
+            aria-label="Previous Company"
+            disabled={!prev}
+            onClick={() => set({ deal: prev?.id }, true)}
+          >
             <Icon name="left" />
           </button>
           <button aria-label="Next Company" disabled={!next} onClick={() => set({ deal: next?.id }, true)}>
@@ -126,8 +135,28 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           {pairs({
             Stage: r.stage === null ? r.type : meta.stages[r.stage].name,
             "Post-Money": r.post !== null ? fmtCap(r.post) : null,
-            "Lead Investors": r.leads,
-            "All Investors": r.investors,
+            "Lead Investors":
+              r.leads &&
+              parties(r.leads).map((name) => (
+                <button
+                  key={name}
+                  className="txt"
+                  onClick={() => props.inspect({ kind: "investor", id: name })}
+                >
+                  {name}
+                </button>
+              )),
+            "All Investors":
+              r.investors &&
+              parties(r.investors).map((name) => (
+                <button
+                  key={name}
+                  className="txt"
+                  onClick={() => props.inspect({ kind: "investor", id: name })}
+                >
+                  {name}
+                </button>
+              )),
           })}
         </section>
         <section className="history" data-chart={deal.company + " · Funding History"}>
@@ -136,7 +165,8 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
-            All recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before exclusions
+            All recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before
+            exclusions
           </p>
           <div className="events">
             {history.map((d) => (
@@ -154,7 +184,8 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             ))}
           </div>
           <div className="historyfoot">
-            {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"} within the selection
+            {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"} within the
+            selection
           </div>
         </section>
       </div>

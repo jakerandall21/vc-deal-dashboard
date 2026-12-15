@@ -1,0 +1,506 @@
+import { useState, useEffect, useMemo, useRef } from "react";
+import { type Props, type ResearchTarget, Icon, share, Change } from "./Atlas";
+import { useLibrary, Watch } from "./Library";
+import { type Patch, clear, pages } from "./state";
+import { companies, companyKey, investorIndex } from "@/lib/research";
+import { source, study } from "@/lib/intelligence";
+import { totalRows, partition, balanced } from "@/lib/ledger";
+import { lenses, bySize } from "@/lib/surface";
+import { supported, monthLabel } from "@/lib/query";
+import { themes } from "@/lib/classification";
+import { fmtCap, fmtN, fmtDate } from "@/lib/format";
+import { rangeText, filterText } from "./views/util";
+import type { Deal } from "@/lib/types";
+import s from "./Finder.module.css";
+
+type Target = ResearchTarget;
+const key = (t: Target) => t.kind + ":" + t.id;
+type Entry = { id: string; title: string; group: string; target?: Target; patch?: Patch };
+const views = {
+  breadth: "Market Breadth",
+  momentum: "Industry Momentum Matrix",
+  compare: "Compare Markets",
+  attribution: "Capital Attribution",
+  monitor: "Monthly Changes",
+  concentration: "Concentration",
+  migration: "Share Change",
+};
+const norm = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+function entries(p: Props) {
+  const {
+      data,
+      st: { f },
+    } = p,
+    { meta } = data;
+  const arr: Entry[] = [];
+  const add = (title: string, group: string, patch: Patch) =>
+    arr.push({ title, group, patch, id: JSON.stringify(patch) });
+  const entity = (title: string, group: string, kind: Target["kind"], id: string) => {
+    const target = { kind, id };
+    arr.push({ id: key(target), title, group, target });
+  };
+  for (const [chart, name] of Object.entries(views))
+    add(
+      name,
+      "Analysis",
+      chart === "monitor"
+        ? { v: "explore", chart, from: meta.dataEnd, to: meta.dataEnd, compare: null }
+        : { v: "explore", chart },
+    );
+  for (const [v, name] of Object.entries(pages)) add(name, "Page", { v });
+  add("Compare Companies", "Deals", { v: "deals", desk: "compare" });
+  add("Investor Activity", "Deals", { v: "deals", desk: "investors" });
+  add("Watchlist", "Deals", { v: "deals", desk: "watch" });
+  add("Clear Filters", "Action", { ...clear, ex: null });
+  for (const [ex, text] of Object.entries(lenses)) add(text, "Round Selection", { ex });
+  for (const year of new Set(meta.months.map((m) => m.slice(0, 4)))) {
+    const ms = meta.months.filter((m) => m.startsWith(year));
+    add(year, "Period · " + monthLabel(ms[0]) + " – " + monthLabel(ms.at(-1)!), {
+      from: ms[0],
+      to: ms.at(-1),
+    });
+  }
+  for (const k of ["stage", "geo", "band"] as const) {
+    const labels = k === "stage" ? meta.stages : k === "geo" ? meta.geos : meta.bands;
+    labels.forEach(({ name, id }, i) => {
+      const reset = !supported({ ...f, [k]: i });
+      const patch: Patch = reset ? { ...clear } : {};
+      if (k === "band" && id !== "ge100") Object.assign(patch, { theme: null, seg: null });
+      patch[k === "stage" ? "st" : k] = id;
+      add(
+        name,
+        { stage: "Stage", geo: "Geography", band: "Size" }[k] + (reset ? " · Resets Filters" : ""),
+        patch,
+      );
+    });
+  }
+  for (const t of themes) add(t.name, "Theme · $100M+", { v: "deals", theme: t.id, band: null, seg: null });
+  for (const x of meta.branches) entity(x.name, "Industry", "branch", x.id);
+  for (const x of meta.leaves) entity(x.name, "Sub-Industry", "leaf", x.id);
+  const rows = source(data).deals ?? [];
+  const seen = new Set<string>();
+  for (const d of rows) {
+    const id = companyKey(d);
+    if (!seen.has(id)) entity(d.company, "Company · " + (d.country ?? meta.geos[d.geo].name), "company", id);
+    seen.add(id);
+  }
+  for (const name of investorIndex(rows).keys()) entity(name, "Investor", "investor", name);
+  return arr.map((item) => ({ ...item, token: norm(item.title) }));
+}
+
+type FinderProps = { p: Props; target: Target | null; change: (target: Target | null) => void };
+export function Finder({ p, target, change }: FinderProps) {
+  const [visible, show] = useState(false);
+  useEffect(() => {
+    const handle = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.altKey && !e.isComposing) {
+        e.preventDefault();
+        if (target) {
+          show(true);
+          change(null);
+        } else if (!document.querySelector("dialog[open]") || visible) show(!visible);
+      }
+    };
+    window.addEventListener("keydown", handle);
+    return () => window.removeEventListener("keydown", handle);
+  }, [visible, target, change]);
+  return (
+    <>
+      <button
+        className={s.trigger}
+        onClick={() => show(true)}
+        aria-label="Search Atlas"
+        aria-keyshortcuts="Meta+k Control+k"
+      >
+        <Icon name="search" />
+        Search <kbd>⌘ K</kbd>
+      </button>
+      {(visible || target) && (
+        <Overlay
+          p={p}
+          target={target}
+          change={change}
+          close={() => {
+            show(false);
+            change(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Overlay({ p, target, change, close }: FinderProps & { close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [stack, push] = useState<(Target | null)[]>([]);
+  const { recent = [], pins = [], update, error } = useLibrary(p);
+  const [q, type] = useState(""),
+    [idx, move] = useState(0);
+  const index = useMemo(() => entries(p), [p]);
+  const query = norm(q);
+  const words = query.split(" ");
+  const ordered = [...new Set([...pins, ...recent])].flatMap((id) => index.find((x) => x.id === id) ?? []);
+  const results = query
+    ? index
+        .filter((x) => words.every((w) => x.token.includes(w)))
+        .sort((x, y) => score(y.token) - score(x.token))
+        .slice(0, 60)
+    : [...ordered, ...index.filter((x) => x.patch && !ordered.includes(x)).slice(0, 13)];
+  function score(name: string) {
+    return name === query ? 3 : name.startsWith(query) ? 2 : name.includes(query) ? 1 : 0;
+  }
+  const selected = Math.min(idx, Math.max(0, results.length - 1));
+  function run(patch: Patch) {
+    close();
+    p.set(patch);
+  }
+  function visit(next: Target) {
+    push([...stack, target]);
+    change(next);
+  }
+  function back() {
+    change(stack.at(-1) ?? null);
+    push(stack.slice(0, -1));
+  }
+  function remember(id: string) {
+    update({ recent: [id, ...recent.filter((x) => x !== id)].slice(0, 7) });
+  }
+  function choose(item?: Entry) {
+    if (!item) return;
+    remember(item.id);
+    if (item.patch) run(item.patch);
+    else if (item.target) visit(item.target);
+  }
+  function pin(id: string) {
+    update({ pins: pins.includes(id) ? pins.filter((i) => i !== id) : [id, ...pins] });
+  }
+  useEffect(() => {
+    const d = dialog.current!;
+    const previous = document.activeElement;
+    d.showModal();
+    return () => {
+      d.close();
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, []);
+  useEffect(() => {
+    const d = dialog.current!;
+    d.scrollTop = 0;
+    d.querySelector<HTMLElement>(target ? "h2" : "input")?.focus({ preventScroll: true });
+  }, [target]);
+  useEffect(() => {
+    if (!target)
+      dialog.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [selected, target, q]);
+  const active = target && index.find((x) => x.id === key(target));
+  const dismiss = (
+    <button className="icon" aria-label="Close" onClick={close}>
+      ×
+    </button>
+  );
+  return (
+    <dialog
+      className={target ? s.drawer : s.finder}
+      ref={dialog}
+      aria-label={target ? "Research Drawer" : "Search Atlas"}
+      onCancel={close}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          const box = e.currentTarget.getBoundingClientRect();
+          if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+            close();
+        }
+      }}
+    >
+      {target ? (
+        <>
+          <div className={s.bar}>
+            {stack.length ? (
+              <button onClick={back}>
+                <Icon name="left" />
+                Back
+              </button>
+            ) : (
+              <strong>Research</strong>
+            )}
+            <button aria-pressed={pins.includes(key(target))} onClick={() => pin(key(target))}>
+              <Icon name="bookmark" />
+              {pins.includes(key(target)) ? "Pinned" : "Pin"}
+            </button>
+            {dismiss}
+          </div>
+          {active ? (
+            <section key={active.id} className={s.inside}>
+              <small>{active.group}</small>
+              <h2 tabIndex={-1}>{active.title}</h2>
+              <Profile p={p} target={target} run={run} visit={visit} />
+            </section>
+          ) : (
+            <p role="status">This record is unavailable.</p>
+          )}
+        </>
+      ) : (
+        <>
+          <div className={s.bar}>
+            <Icon name="search" />
+            <input
+              placeholder="Search Atlas"
+              aria-label="Search Atlas"
+              role="combobox"
+              aria-controls="atlas-results"
+              aria-expanded="true"
+              aria-autocomplete="list"
+              aria-activedescendant={results.length ? "atlas-hit-" + selected : undefined}
+              value={q}
+              onChange={(e) => {
+                type(e.target.value);
+                move(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  choose(results[selected]);
+                } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  move(
+                    (selected + (e.key === "ArrowDown" ? 1 : -1) + results.length) % (results.length || 1),
+                  );
+                } else if (e.key === "p" && e.altKey && results[selected]) {
+                  e.preventDefault();
+                  pin(results[selected].id);
+                }
+              }}
+            />
+            {dismiss}
+          </div>
+          <div className={s.list} role="listbox" id="atlas-results" aria-label="Results">
+            {results.map((item, i) => (
+              <div
+                key={item.id}
+                role="option"
+                id={"atlas-hit-" + i}
+                aria-selected={i === selected}
+                onClick={() => choose(item)}
+                onPointerMove={() => move(i)}
+              >
+                <small>
+                  {pins.includes(item.id)
+                    ? "Pinned"
+                    : !query && recent.includes(item.id)
+                      ? "Recent"
+                      : item.group.split(" · ")[0]}
+                </small>
+                <b>
+                  {item.title}
+                  {item.group.includes(" · ") && (
+                    <small> · {item.group.split(" · ").slice(1).join(" · ")}</small>
+                  )}
+                </b>
+                <Icon name="right" />
+              </div>
+            ))}
+          </div>
+          {!results.length && <p role="status">No matches. Try a company, investor, industry or year.</p>}
+          <div className={s.foot}>
+            <small>↑ ↓ Move · Enter Open · Esc Close</small>
+            {!query && recent.length > 0 && (
+              <button onClick={() => update({ recent: [] })}>Clear Recent</button>
+            )}
+            {results[selected] && (
+              <button onClick={() => pin(results[selected].id)}>
+                <Icon name="bookmark" />
+                {pins.includes(results[selected].id) ? "Unpin" : "Pin"}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </dialog>
+  );
+}
+
+function Profile({
+  p,
+  target,
+  run,
+  visit,
+}: {
+  p: Props;
+  target: Target;
+  run: (patch: Patch) => void;
+  visit: (t: Target) => void;
+}) {
+  const {
+    data,
+    st: { f, lens },
+    gaps,
+  } = p;
+  const { kind, id } = target;
+  const { meta, deals } = source(data);
+  if (p.blocked) return <p role="alert">Research is unavailable. Check reconciliation in Methods.</p>;
+  if (!deals) return <p>{data.rowError ?? "Loading records…"}</p>;
+  const wide = { ...clear, from: meta.months[0], to: meta.dataEnd, ex: null, compare: null, v: "deals" };
+  const related = (item: Target, label: string, stat?: string) => (
+    <button className={s.related} key={key(item)} onClick={() => visit(item)}>
+      <b>{label}</b>
+      {stat && <small>{stat}</small>}
+      <Icon name="right" />
+    </button>
+  );
+  const stats = (n: number, cap: number, third: string, title: string) => (
+    <div className={s.stats}>
+      <div>
+        <small>Capital</small>
+        <strong>{fmtCap(cap)}</strong>
+      </div>
+      <div>
+        <small>Deals</small>
+        <strong>{fmtN(n)}</strong>
+      </div>
+      <div>
+        <small>{title}</small>
+        <strong>{third}</strong>
+      </div>
+    </div>
+  );
+  const expand = (patch: Patch, title: string) => (
+    <button className="btn primary" onClick={() => run(patch)}>
+      {title}
+      <Icon name="arrow" />
+    </button>
+  );
+  const company = (d: Deal) => related({ kind: "company", id: companyKey(d) }, d.company, fmtCap(d.size));
+  if (kind === "branch" || kind === "leaf") {
+    const leaf = kind === "leaf" ? meta.leaves.find((x) => x.id === id) : null;
+    const scope = { ...f, branch: leaf?.branch ?? id, leaf: leaf?.id ?? null };
+    const patch = { v: "industries", b: scope.branch, l: scope.leaf, theme: null };
+    if (!supported(scope))
+      return (
+        <>
+          <p>
+            Industry accepts one additional dimension. Opening this report clears stage, geography and size.
+          </p>
+          {expand({ ...clear, ...patch }, "Clear Filters and Open")}
+        </>
+      );
+    const book = study(data, scope, lens, gaps);
+    if (!book.current) return <p role="alert">{book.error}</p>;
+    const { current: l, previous } = book;
+    const parts = !leaf ? partition(book.data, book.f, "leaf") : null;
+    const rows = companies(l.rows).slice(0, 6);
+    return (
+      <>
+        <p>
+          {rangeText(meta, f)} · {filterText(meta, { ...scope, branch: null, leaf: null })} · {lenses[lens]}
+        </p>
+        {stats(l.cur.total.n, l.cur.total.cap, share(l.cur.total.cap, l.global.cap), "Global Share")}
+        {previous && (
+          <p>
+            Capital <Change value={l.cur.total.cap} old={previous.cur.total.cap} /> · Deals{" "}
+            <Change value={l.cur.total.n} old={previous.cur.total.n} /> vs prior
+          </p>
+        )}
+        {expand(patch, "Open Industry")}
+        {parts && balanced(parts, l) && (
+          <>
+            <h3>Sub-Industries</h3>
+            {parts
+              .sort((a, b) => b.total.cap - a.total.cap)
+              .map((x) => related({ kind: "leaf", id: x.id }, x.name, fmtCap(x.total.cap)))}
+          </>
+        )}
+        <h3>Largest Companies · $100M+</h3>
+        {rows.length ? (
+          rows.map((x) => related({ kind: "company", id: x.id }, x.latest.company, fmtCap(x.total.cap)))
+        ) : (
+          <p>No recorded rounds in this selection.</p>
+        )}
+        {l.low && <p>Under $100M · {fmtCap(l.low.cap)} · Aggregate only</p>}
+      </>
+    );
+  }
+  const rows =
+    kind === "company"
+      ? deals.filter((d) => companyKey(d) === id)
+      : (investorIndex(deals).get(id)?.rounds ?? []);
+  if (!rows.length) return <p>No recorded rounds.</p>;
+  const latest = rows.slice().sort((a, b) => b.date.localeCompare(a.date))[0],
+    totals = totalRows(rows);
+  const history = (
+    <p>
+      All Recorded Rounds · $100M+
+      <br />
+      {monthLabel(meta.months[0])} – {monthLabel(meta.dataEnd)}
+    </p>
+  );
+  if (kind === "company") {
+    const people = investorIndex(rows);
+    const industry = meta.leaves[latest.leaf];
+    return (
+      <>
+        {history}
+        {stats(totals.n, totals.cap, fmtCap(latest.size), "Latest")}
+        <div className={s.actions}>
+          {expand({ ...wide, deal: latest.id }, "Open Company")}
+          <Watch p={p} deal={latest} />
+        </div>
+        {latest.desc && <p>{latest.desc}</p>}
+        {related({ kind: "leaf", id: industry.id }, industry.name)}
+        <h3>Funding History</h3>
+        {rows
+          .slice()
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((d) => (
+            <button key={d.id} className={s.related} onClick={() => run({ ...wide, deal: d.id })}>
+              <b>
+                {fmtDate(d.date)} · {d.series ?? d.type}
+              </b>
+              <small>
+                {d.est ? "Est. " : ""}
+                {fmtCap(d.size)}
+              </small>
+              <Icon name="right" />
+            </button>
+          ))}
+        <h3>Named Investors</h3>
+        {!people.size && <p>No named investors recorded.</p>}
+        {[...people.values()]
+          .sort((a, b) => b.rounds.length - a.rounds.length)
+          .map((x) => related({ kind: "investor", id: x.name }, x.name, x.leads.length ? "Lead" : undefined))}
+      </>
+    );
+  }
+  const partners = investorIndex(rows);
+  const leads = partners.get(id)?.leads.length ?? 0;
+  partners.delete(id);
+  return (
+    <>
+      {history}
+      {stats(totals.n, totals.cap, fmtN(leads), "Leads")}
+      <p>Capital reflects full round values. Investor check sizes are unavailable.</p>
+      {expand({ ...wide, desk: "investors", investor: id }, "Open Investor")}
+      <h3>Largest Recorded Rounds</h3>
+      {rows
+        .slice()
+        .sort(bySize)
+        .slice(0, 8)
+        .map((d) => (
+          <div key={d.id}>{company(d)}</div>
+        ))}
+      <h3>Co-Investors · Shared Rounds</h3>
+      {!partners.size && <p>No co-investors recorded.</p>}
+      {[...partners.values()]
+        .sort((a, b) => b.rounds.length - a.rounds.length)
+        .slice(0, 8)
+        .map((x) => related({ kind: "investor", id: x.name }, x.name, fmtN(x.rounds.length)))}
+    </>
+  );
+}

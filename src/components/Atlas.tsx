@@ -3,6 +3,7 @@ import type { Data, Ledger } from "@/lib/ledger";
 import { exact, minus } from "@/lib/ledger";
 import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
 import type { Setter, UrlState } from "./state";
+export type ResearchTarget = { kind: "company" | "investor" | "branch" | "leaf"; id: string };
 export type Props = {
   data: Data;
   st: UrlState;
@@ -12,8 +13,19 @@ export type Props = {
   reviews: number;
   review: (key: string, id: string) => void;
   blocked: boolean;
+  gaps: import("@/lib/intelligence").Gaps;
+  inspect: (target: ResearchTarget) => void;
 };
-export const colors = ["#005846", "#ff8264", "#a4d5bd", "#f3d694", "#62b2a5", "#ffc2a2", "#d0dfb0", "#d8dcd5"];
+export const colors = [
+  "#005846",
+  "#ff8264",
+  "#a4d5bd",
+  "#f3d694",
+  "#62b2a5",
+  "#ffc2a2",
+  "#d0dfb0",
+  "#d8dcd5",
+];
 const paths = {
   bookmark: "M6 3H18V21L12 17L6 21Z",
   right: "M9 6l6 6-6 6",
@@ -164,7 +176,13 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
           >
             Export Exclusions
           </button>
-          <div className="wrap" style={{ maxHeight: 360 }} tabIndex={0} role="region" aria-label="Excluded Rounds">
+          <div
+            className="wrap"
+            style={{ maxHeight: 360 }}
+            tabIndex={0}
+            role="region"
+            aria-label="Excluded Rounds"
+          >
             <table>
               <thead>
                 <tr>
@@ -202,7 +220,15 @@ export function Audit({ l, data }: { l: Ledger; data: Data }) {
     </>
   );
 }
-export function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+export function Dialog({
+  title,
+  children,
+  close,
+}: {
+  title: string;
+  children: ReactNode;
+  close: () => void;
+}) {
   return (
     <dialog
       aria-label={title}
@@ -227,7 +253,10 @@ export function download(rows: (string | number | null)[][], name: string) {
       .map((x) => {
         const text = String(x ?? "");
         return (
-          '"' + (typeof x === "string" && /^[\s]*[=+@-]/.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"'
+          '"' +
+          (typeof x === "string" && /^[\s]*[=+@-]/.test(text) ? "'" : "") +
+          text.replaceAll('"', '""') +
+          '"'
         );
       })
       .join(","),

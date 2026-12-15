@@ -297,7 +297,8 @@
   margin: 0 0 24px 28px;
   background:
     linear-gradient(90deg, transparent calc(50% - 0.6px), var(--control) 50%, transparent calc(50% + 0.6px)),
-    linear-gradient(transparent calc(50% - 0.6px), var(--control) 50%, transparent calc(50% + 0.6px)), var(--soft);
+    linear-gradient(transparent calc(50% - 0.6px), var(--control) 50%, transparent calc(50% + 0.6px)),
+    var(--soft);
   border-radius: 12px;
 }
 .plot small,
@@ -477,5 +478,30 @@
   .page .tabs button {
     font-size: 13px;
     padding: 7px 10px;
+  }
+}
+
+.trail {
+  margin-bottom: 15px;
+  color: var(--muted);
+}
+.trail .pair {
+  padding: 4px 0;
+  font-size: 13px;
+}
+.plot small:nth-child(-n + 4) {
+  color: var(--evergreen);
+  font-weight: 600;
+}
+.options :global(.btn[aria-pressed="true"]) {
+  background: var(--evergreen);
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bubble {
+    transition:
+      left 0.21s ease,
+      top 0.21s ease,
+      background-color 0.13s ease;
   }
 }

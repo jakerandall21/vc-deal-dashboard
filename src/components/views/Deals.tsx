@@ -1,3 +1,4 @@
+import { companyKey } from "@/lib/research";
 import { Investors, CompanyDesk, useInvestorSelection } from "./People";
 import { useEffect, useRef, useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
@@ -69,16 +70,17 @@ function Rounds({
   props,
   offset = 0,
   needle = "",
+  quick = true,
 }: {
   items: Deal[];
   props: Props;
   offset?: number;
   needle?: string;
+  quick?: boolean;
 }) {
   const {
     data: { meta },
     set,
-    st,
   } = props;
   return (
     <div className="drows">
@@ -106,7 +108,9 @@ function Rounds({
             key={d.id}
             data-deal={d.id}
             title={d.company}
-            onClick={() => set(st.view === "deals" ? { deal: d.id } : { v: "deals", deal: d.id, origin: st.view })}
+            onClick={() =>
+              quick ? props.inspect({ kind: "company", id: companyKey(d) }) : set({ deal: d.id })
+            }
           >
             <span>{offset + i + 1}</span>
             <span>
@@ -163,12 +167,15 @@ export function Deals(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
   const [search, setSearch] = useState("");
-  const investors = useInvestorSelection();
+  const investors = useInvestorSelection(st.investor);
+  const [quick, peek] = useState(false);
   const lastDeal = useRef<string | null>(null);
   useEffect(() => {
     if (st.deal) lastDeal.current = st.deal;
     else if (lastDeal.current) {
-      const row = document.querySelector<HTMLButtonElement>('[data-deal="' + CSS.escape(lastDeal.current) + '"]');
+      const row = document.querySelector<HTMLButtonElement>(
+        '[data-deal="' + CSS.escape(lastDeal.current) + '"]',
+      );
       if (row) {
         row.focus({ preventScroll: true });
         row.scrollIntoView({ block: "center" });
@@ -304,6 +311,9 @@ export function Deals(props: Props) {
               />
             </label>
             <div>
+              <button className="txt" aria-pressed={quick} onClick={() => peek(!quick)}>
+                Quick View{quick ? " ✓" : ""}
+              </button>
               <Picker
                 label="Sort Deals"
                 value={st.sort}
@@ -328,7 +338,7 @@ export function Deals(props: Props) {
             </p>
           )}
           {visible.length ? (
-            <Rounds props={props} offset={offset} items={visible} needle={needle} />
+            <Rounds props={props} offset={offset} items={visible} needle={needle} quick={quick} />
           ) : (
             <p>
               No matching rounds.{" "}
@@ -355,7 +365,10 @@ export function Deals(props: Props) {
                 <Icon name="left" />
                 Previous
               </button>
-              <button disabled={offset + visible.length >= matches.length} onClick={() => set({ page: page + 1 })}>
+              <button
+                disabled={offset + visible.length >= matches.length}
+                onClick={() => set({ page: page + 1 })}
+              >
                 Next
                 <Icon name="arrow" />
               </button>

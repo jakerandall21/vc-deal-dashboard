@@ -25,16 +25,20 @@ function Distribution({ title, rows }: { title: string; rows: ReturnType<typeof 
     </section>
   );
 }
-export function useInvestorSelection() {
-  const [q, search] = useState(""),
-    [selected, select] = useState(""),
+export function useInvestorSelection(initial: string | null) {
+  const [q, search] = useState(initial ?? ""),
+    [selected, select] = useState(initial ?? ""),
     [limit, more] = useState(15);
-  const [by, rank] = useState("leads"),
+  const [by, rank] = useState(initial ? "rounds" : "leads"),
     [fresh, toggle] = useState(false);
   const [scope, cut] = useState("industry");
   return { q, search, selected, select, limit, more, by, rank, fresh, toggle, scope, cut };
 }
-export function Investors({ p, all, selection }: Inputs & { selection: ReturnType<typeof useInvestorSelection> }) {
+export function Investors({
+  p,
+  all,
+  selection,
+}: Inputs & { selection: ReturnType<typeof useInvestorSelection> }) {
   const {
     data: { meta },
     previous,
@@ -105,7 +109,12 @@ export function Investors({ p, all, selection }: Inputs & { selection: ReturnTyp
               <small>Rounds</small>
             </div>
             {list.slice(0, limit).map((x) => (
-              <button className={s.line} key={x.name} onClick={() => select(x.name)} aria-pressed={current === x}>
+              <button
+                className={s.line}
+                key={x.name}
+                onClick={() => select(x.name)}
+                aria-pressed={current === x}
+              >
                 <span>
                   {x.name}
                   <i className={s.weight} style={{ width: (100 * records(x).length) / max + "%" }} />
@@ -125,7 +134,12 @@ export function Investors({ p, all, selection }: Inputs & { selection: ReturnTyp
         {current && (
           <div>
             <div data-chart="Investor Profile">
-              <h2>{current.name}</h2>
+              <div className={s.flex}>
+                <h2>{current.name}</h2>
+                <button className="txt" onClick={() => p.inspect({ kind: "investor", id: current.name })}>
+                  Quick View <Icon name="right" />
+                </button>
+              </div>
               <div className={s.context}>
                 <div>
                   <small>Rounds</small>
@@ -190,8 +204,8 @@ export function Investors({ p, all, selection }: Inputs & { selection: ReturnTyp
         )}
       </div>
       <p>
-        New vs Prior means no named appearance in the comparison period for the selected role. Names come from the
-        recorded investor fields. Spelling variants remain separate.
+        New vs Prior means no named appearance in the comparison period for the selected role. Names come from
+        the recorded investor fields. Spelling variants remain separate.
       </p>
     </section>
   );
@@ -228,7 +242,9 @@ export function CompanyDesk({ p, all }: Inputs) {
         {watch && selected.length >= 2 && (
           <button
             className="txt"
-            onClick={() => set({ desk: "compare", peers: JSON.stringify(selected.slice(0, 5).map((x) => x.id)) })}
+            onClick={() =>
+              set({ desk: "compare", peers: JSON.stringify(selected.slice(0, 5).map((x) => x.id)) })
+            }
           >
             Compare {Math.min(selected.length, 5)} <Icon name="arrow" />
           </button>
@@ -328,8 +344,8 @@ export function CompanyDesk({ p, all }: Inputs) {
             <>
               <h3>Recorded Funding History</h3>
               <p>
-                All $100M+ records since {data.meta.months[0]}, before filters and exclusions. Bars use one scale.
-                Dates run from newest to oldest.
+                All $100M+ records since {data.meta.months[0]}, before filters and exclusions. Bars use one
+                scale. Dates run from newest to oldest.
               </p>
               <div
                 className={s.profiles}
@@ -358,8 +374,8 @@ export function CompanyDesk({ p, all }: Inputs) {
                           <small>Post-Money · {d.post === null ? "—" : fmtCap(d.post)}</small>
                           {prior && (
                             <small>
-                              {Math.round((Date.parse(d.date) - Date.parse(prior.date)) / 86400000)} days since
-                              prior record
+                              {Math.round((Date.parse(d.date) - Date.parse(prior.date)) / 86400000)} days
+                              since prior record
                             </small>
                           )}
                         </div>

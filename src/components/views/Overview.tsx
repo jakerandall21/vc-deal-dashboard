@@ -114,9 +114,7 @@ function Allocation(props: Props) {
   const controls = ["Industry", "Stage", "Geography", "Size", "Theme"];
   function select(id: string) {
     if (mix === "leaf") {
-      if (f.leaf) set({ v: "industries" });
-      else if (f.branch) set({ v: "industries", l: id });
-      else set({ v: "industries", b: id, l: null });
+      props.inspect({ kind: f.branch ? "leaf" : "branch", id });
     } else if (mix === "theme") set({ v: "deals", theme: id });
     else
       set({
@@ -133,8 +131,8 @@ function Allocation(props: Props) {
       return (
         <>
           <p>
-            {fmtCap(data.meta.dealFloor)}+ rounds · {fmtMeasure(denominator, m)} {m === "n" ? "deals" : "invested"}{" "}
-            · Themes may overlap
+            {fmtCap(data.meta.dealFloor)}+ rounds · {fmtMeasure(denominator, m)}{" "}
+            {m === "n" ? "deals" : "invested"} · Themes may overlap
           </p>
           {themes.map((t) => {
             const value = totalRows(rowScope(l.rows, t.id, null))[m],
@@ -224,7 +222,8 @@ export function Overview(props: Props) {
     old = previous?.cur.total;
   const before = prior(f);
   const avg = ratio(cur.cap, cur.n);
-  const big = (scope: Ledger | null) => (scope?.eligible ? ratio(scope.eligible.cap, scope.cur.total.cap) : null);
+  const big = (scope: Ledger | null) =>
+    scope?.eligible ? ratio(scope.eligible.cap, scope.cur.total.cap) : null;
   const portion = big(l);
   return (
     <>
@@ -282,13 +281,28 @@ export function Overview(props: Props) {
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
       <div className="research-links">
+        <button className="txt" onClick={() => set({ v: "explore", chart: "breadth" })}>
+          Market Breadth <Icon name="arrow" />
+        </button>
+        <button className="txt" onClick={() => set({ v: "explore", chart: "momentum" })}>
+          Momentum Matrix <Icon name="arrow" />
+        </button>
+        <button className="txt" onClick={() => set({ v: "explore", chart: "compare" })}>
+          Compare Markets <Icon name="arrow" />
+        </button>
         <button className="txt" onClick={() => set({ v: "explore", chart: "attribution" })}>
           View Attribution <Icon name="arrow" />
         </button>
         <button
           className="txt"
           onClick={() =>
-            set({ v: "explore", chart: "monitor", from: data.meta.dataEnd, to: data.meta.dataEnd, compare: null })
+            set({
+              v: "explore",
+              chart: "monitor",
+              from: data.meta.dataEnd,
+              to: data.meta.dataEnd,
+              compare: null,
+            })
           }
         >
           Latest Monthly Changes <Icon name="arrow" />

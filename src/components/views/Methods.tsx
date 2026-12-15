@@ -100,15 +100,15 @@ export function Methods({
           <>
             <h3>Missing Stages · {exact(sum(gaps.map((g) => g.difference)))}</h3>
             <p>
-              These rounds count toward global and industry totals. In each month and region below, the amount and
-              count without a mapped stage exactly match the shortfall in the indicated stage. Atlas keeps the cube
-              total and leaves each deal’s stage unassigned.
+              These rounds count toward global and industry totals. In each month and region below, the amount
+              and count without a mapped stage exactly match the shortfall in the indicated stage. Atlas keeps
+              the cube total and leaves each deal’s stage unassigned.
             </p>
             <ul>
               {gaps.map((g) => (
                 <li key={g.m + "/" + g.geo}>
-                  {monthLabel(meta.months[g.m])} · {meta.geos[g.geo].name} · {meta.stages[g.stage].name} shortfall
-                  · {exact(g.difference)}
+                  {monthLabel(meta.months[g.m])} · {meta.geos[g.geo].name} · {meta.stages[g.stage].name}{" "}
+                  shortfall · {exact(g.difference)}
                 </li>
               ))}
             </ul>
@@ -136,30 +136,31 @@ export function Methods({
 
         <h3>How Totals Are Built</h3>
         <p>
-          Market totals come from monthly PitchBook pivots. Each chart uses one cube that supports all its filters.
-          Atlas checks monthly capital and counts across all four cubes and their shared dimensions. Where size is
-          available, Atlas also checks the recorded rounds against the $100M+ band each month. An industry filtered
-          by stage or geography has no size breakdown. Its remainder may include missing large rounds, so Atlas
-          labels it unverified. Comparisons use equal-length, non-overlapping periods. The default is the
-          immediately preceding period. In Overview, each bar compares the same number of months at the same
-          position in each range. Partial quarters and years may start in different calendar months.
+          Market totals come from monthly PitchBook pivots. Each chart uses one cube that supports all its
+          filters. Atlas checks monthly capital and counts across all four cubes and their shared dimensions.
+          Where size is available, Atlas also checks the recorded rounds against the $100M+ band each month.
+          An industry filtered by stage or geography has no size breakdown. Its remainder may include missing
+          large rounds, so Atlas labels it unverified. Comparisons use equal-length, non-overlapping periods.
+          The default is the immediately preceding period. In Overview, each bar compares the same number of
+          months at the same position in each range. Partial quarters and years may start in different
+          calendar months.
         </p>
         <ul>
           <li>
-            Industry can be combined with one of stage, geography or size band at a time. Stage, geography and band
-            can be combined freely when no industry is chosen.
+            Industry can be combined with one of stage, geography or size band at a time. Stage, geography and
+            band can be combined freely when no industry is chosen.
           </li>
           <li>
-            The filter form explains unsupported combinations before applying them. Missing intersections are never
-            estimated.
+            The filter form explains unsupported combinations before applying them. Missing intersections are
+            never estimated.
           </li>
           <li>
             United States comes from a separate pivot filtered to US headquarters. Rest of world is all other
             regions outside Europe and Asia.
           </li>
           <li>
-            The $25M to $50M and $50M to $100M bands are differences between pivots pulled in the same session with
-            deal size floors of $50M and $100M.
+            The $25M to $50M and $50M to $100M bands are differences between pivots pulled in the same session
+            with deal size floors of $50M and $100M.
           </li>
         </ul>
         <dl className={s.kv}>
@@ -175,30 +176,55 @@ export function Methods({
 
         <h3>Market Analysis</h3>
         <p>
-          Exclusions apply worldwide before filters. Each period ranks its own $100M+ rounds by size, then latest
-          date, then deal ID. Top 10 and 50 stop at the last available record. Thresholds include the stated
-          amount. The source snapshot stays intact. Adjusted Global less the amount outside the selection equals
-          the adjusted selection.
+          Exclusions apply worldwide before filters. Each period ranks its own $100M+ rounds by size, then
+          latest date, then deal ID. Top 10 and 50 stop at the last available record. Thresholds include the
+          stated amount. The source snapshot stays intact. Adjusted Global less the amount outside the
+          selection equals the adjusted selection.
         </p>
         <p>
-          Concentration divides the cumulative value of ranked records by all selected capital after exclusions.
-          Company ranks group recorded rounds by company ID. Missing IDs stay separate. A curve stops at the last
-          known record. Stages with missing mappings and cuts without a size breakdown cannot establish a complete
-          ranking.
+          Concentration divides the cumulative value of ranked records by all selected capital after
+          exclusions. Company ranks group recorded rounds by company ID. Missing IDs stay separate. A curve
+          stops at the last known record. Stages with missing mappings and cuts without a size breakdown
+          cannot establish a complete ranking.
         </p>
         <p>
-          Share Change is the selected share minus the prior share in percentage points. Relative Change is the
-          selected share divided by the prior share, minus one. Growth uses the same formula for capital and deal
-          count. A zero prior value has no growth rate. Aggregate remainders stay separate from classified
-          companies.
+          Share Change is the selected share minus the prior share in percentage points. Relative Change is
+          the selected share divided by the prior share, minus one. Growth uses the same formula for capital
+          and deal count. A zero prior value has no growth rate. Aggregate remainders stay separate from
+          classified companies.
+        </p>
+        <h3>Market Intelligence</h3>
+        <p>
+          Market Breadth begins with all rounds in the selected filters. Each benchmark independently removes
+          its worldwide list. The monthly Top 10 Share is the portion of each month’s capital in the selection
+          attributable to the ten largest recorded rounds of the entire window worldwide. Capital Growth pairs
+          months by position. Industries Growing counts sub-industries with rising capital among those with
+          positive prior capital.
+        </p>
+        <p>
+          In Momentum, right means more deals and up means more capital. Circle area represents selected
+          capital. The numbers identify categories ranked by current capital. The trail shifts both windows
+          back one, two and three months, preserving the comparison lag and rebuilding worldwide exclusions.
+          Missing bases and unavailable stages leave gaps.
+        </p>
+        <p>
+          Compare Markets changes one dimension at a time. A and B can overlap and each reconciles separately.
+          Dates align by month position. Differences are A minus B, with relative change measured against B.
+          Shares use the worldwide total for the corresponding period and round selection.
+        </p>
+        <p>
+          Search covers the full release. Company and investor quick views use all recorded $100M+ rounds.
+          Industry quick views preserve the active period and compatible filters. Pins and recent selections
+          stay in this browser for this site.
         </p>
         <h3>Software Segments and Themes</h3>
         <p>
-          Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate from
-          PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and the
-          company description, in order. The first matching rule determines the segment. Session reviews override
-          the rule for that company in this tab until reload. Generic software and unclassified rounds stay
-          separate. Theme matches can overlap and affect only the deal list. A dash indicates an unavailable value.
+          Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate
+          from PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and
+          the company description, in order. The first matching rule determines the segment. Session reviews
+          override the rule for that company in this tab until reload. Generic software and unclassified
+          rounds stay separate. Theme matches can overlap and affect only the deal list. A dash indicates an
+          unavailable value.
         </p>
         <details>
           <summary>Matching Rules</summary>
@@ -214,13 +240,13 @@ export function Methods({
         <h3>Research Coverage</h3>
         <p>
           Attribution sums signed changes in mutually exclusive categories. A residual remains separate when
-          individual records do not cover the full selection. Monthly Changes compares activity dates. Snapshot
-          Revisions compares the worldwide source files before exclusions or filters.
+          individual records do not cover the full selection. Monthly Changes compares activity dates.
+          Snapshot Revisions compares the worldwide source files before exclusions or filters.
         </p>
         <p>
-          Investor rankings count distinct recorded rounds per reported name, including co-leads. Names are split
-          at list separators. Spelling differences and punctuation can affect name matching. Round value is the
-          total across associated financings. Investor commitments are unavailable.
+          Investor rankings count distinct recorded rounds per reported name, including co-leads. Names are
+          split at list separators. Spelling differences and punctuation can affect name matching. Round value
+          is the total across associated financings. Investor commitments are unavailable.
         </p>
         <p>
           Company histories use PitchBook company IDs and include recorded rounds of $100M or more before
@@ -229,10 +255,11 @@ export function Methods({
         </p>
         <h3>Industry Tree</h3>
         <p>
-          Each deal is placed in one leaf by its PitchBook primary industry code, so leaves add up to branches and
-          branches add up to the total. The tree has {meta.branches.filter((b) => b.id !== "U").length} branches
-          and {meta.leaves.filter((l) => l.id !== "U").length} leaves, plus Unclassified for deals with no industry
-          code. Themes such as AI or cybersecurity cut across the tree and are shown as overlays.
+          Each deal is placed in one leaf by its PitchBook primary industry code, so leaves add up to branches
+          and branches add up to the total. The tree has {meta.branches.filter((b) => b.id !== "U").length}{" "}
+          branches and {meta.leaves.filter((l) => l.id !== "U").length} leaves, plus Unclassified for deals
+          with no industry code. Themes such as AI or cybersecurity cut across the tree and are shown as
+          overlays.
         </p>
       </div>
 

@@ -1,4 +1,5 @@
 "use client";
+import { axes, type Axis } from "@/lib/intelligence";
 import { useMemo, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { lenses, type Lens } from "@/lib/surface";
@@ -36,6 +37,13 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "chart",
     "desk",
     "peers",
+    "axis",
+    "vs",
+    "investor",
+    "detail",
+    "trend",
+    "benchmark",
+    "trail",
   ]) {
     if (sp.getAll(key).length > 1) errors.push("Duplicate filter: " + key);
   }
@@ -90,7 +98,10 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
   if (!supported(f)) errors.push("Industry can be paired with only one of stage, geography or size.");
   const theme = sp.get("theme"),
     segment = sp.get("seg");
-  if (theme && (!themes.some((t) => t.id === theme) || (f.band !== null && meta.bands[f.band].id !== "ge100")))
+  if (
+    theme &&
+    (!themes.some((t) => t.id === theme) || (f.band !== null && meta.bands[f.band].id !== "ge100"))
+  )
     errors.push("Choose a theme with $100M+ coverage.");
   if (
     segment &&
@@ -123,9 +134,20 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     view,
     lens: ex as Lens,
     peers,
+    axis: (Object.hasOwn(axes, sp.get("axis") ?? "") ? sp.get("axis") : "geo") as Axis,
+    against: sp.get("vs"),
+    benchmark: (["top10", "top50", "m100", "m500", "b1"] as const).find((x) => sp.get("benchmark") === x),
+    trend:
+      (["cap", "n", "average", "growth", "concentration"] as const).find((x) => sp.get("trend") === x) ??
+      "cap",
+    trail: sp.get("trail") === "1",
+    detail: sp.get("detail") === "leaves",
+    investor: sp.get("investor"),
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     chart:
-      ["migration", "momentum", "attribution", "monitor"].find((k) => k === sp.get("chart")) ?? "concentration",
+      ["breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
+        (k) => k === sp.get("chart"),
+      ) ?? "concentration",
     companies: sp.get("unit") === "companies",
     relative: sp.get("relative") === "1",
     theme,
@@ -166,6 +188,9 @@ export function useUrlState(meta: Meta | undefined) {
         "ex",
         "compare",
       ].some((k) => k in patch);
+      if (("desk" in patch || "v" in patch) && !("investor" in patch)) p.delete("investor");
+      if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");
+      if ("axis" in patch && !("vs" in patch)) p.delete("vs");
       if (resets) {
         p.delete("deal");
         p.delete("round");

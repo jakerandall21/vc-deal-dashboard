@@ -103,9 +103,14 @@ test("all filter and breakdown combinations use a single legal cube and preserve
               continue;
             }
             const source = cells.filter((c) =>
-              dims.every((d) => cut[d] === null || cut[d] === (d === "leaf" ? data.meta.leaves[c.leaf].id : c[d])),
+              dims.every(
+                (d) => cut[d] === null || cut[d] === (d === "leaf" ? data.meta.leaves[c.leaf].id : c[d]),
+              ),
             );
-            const expected = source.reduce((t, c) => ({ cap: t.cap + c.cap, n: t.n + c.n }), { cap: 0, n: 0 });
+            const expected = source.reduce((t, c) => ({ cap: t.cap + c.cap, n: t.n + c.n }), {
+              cap: 0,
+              n: 0,
+            });
             assert.deepEqual(res.total, expected);
             if (by) assert.ok(balanced(partition(data, cut, by), ledger(data, cut)));
           }
@@ -516,4 +521,90 @@ test("monthly releases retain totals and detect backfilled IDs only from complet
   assert.throws(() => summarize(before), /disagree/);
   current.deals.pop();
   assert.throws(() => summarize(current), /Incomplete/);
+});
+
+import { breadth, quadrant, study, subIndustries, vary, trail } from "../work/atlas-test/intelligence.js";
+
+test("breadth benchmarks always start from source, including an already excluded input", () => {
+  const original = fixture();
+  const adjusted = project(original, f, "top10");
+  const results = breadth(adjusted, f, "top10", []);
+  const base = results.get("all").current;
+  assert.deepEqual(base.cur.total, { cap: 1000, n: 11 });
+  for (const id of ["top10", "top50", "m100"]) {
+    const book = results.get(id).current;
+    assert.deepEqual(book.cur.total, { cap: 300, n: 6 });
+    assert.deepEqual(book.cur.total, base.low);
+    assert.deepEqual(sum([book.cur.total, book.removedHere]), base.cur.total);
+    assert.deepEqual(
+      book.series.map((x) => x.v.cap),
+      [150, 150],
+    );
+  }
+});
+
+test("independent comparisons preserve other filters and reject unsupported or stale links", () => {
+  const { meta } = fixture();
+  const cut = { ...software, geo: 0 };
+  assert.deepEqual(vary(meta, cut, "top10", "geo", "row"), { f: { ...cut, geo: 1 }, lens: "top10" });
+  assert.equal(vary(meta, cut, "all", "stage", "early"), null);
+  assert.equal(vary(meta, cut, "all", "band", "low"), null);
+  assert.equal(vary(meta, f, "all", "geo", "missing"), null);
+  assert.equal(vary(meta, f, "all", "lens", "fake"), null);
+  assert.equal(vary(meta, f, "all", "period", "2026-02"), null);
+  assert.equal(vary(meta, f, "all", "industry", "l/other").f.branch, "health");
+  assert.equal(vary(meta, cut, "all", "industry", "*").f.geo, 0);
+  assert.equal(vary(meta, { ...f, to: 0 }, "all", "period", "2026-02").f.to, 1);
+  assert.equal(vary(meta, cut, "all", "lens", "top50").lens, "top50");
+  assert.match(breadth(fixture(), cut, "all", []).get("m100").error, /size cube/);
+});
+
+test("matrix keeps zero-base categories in totals and separates flat axes", () => {
+  const data = fixture(),
+    cut = { ...f, from: 1, gran: "month" };
+  const { current, previous } = study(data, cut, "all", []);
+  const points = subIndustries(data, cut, current, previous);
+  assert.deepEqual(sum(points.map((d) => d.now)), current.cur.total);
+  assert.deepEqual(sum(points.map((d) => d.was)), previous.cur.total);
+  assert.deepEqual(
+    points.map((d) => quadrant(d.x, d.y)),
+    ["Contraction", "No Prior Base", "No Prior Base"],
+  );
+  assert.equal(quadrant(-0.25, 0.2), "Concentration");
+  assert.equal(quadrant(0.05, 0.1), "Expansion");
+  assert.equal(quadrant(0.5, -0.2), "Smaller Rounds");
+  assert.equal(quadrant(0, 0.1), "On Axis");
+  assert.equal(subIndustries(data, { ...cut, geo: 0, stage: 0 }, current, previous), null);
+});
+
+test("unknown stage suppresses affected exclusions without suppressing valid cube totals", () => {
+  const data = fixture();
+  data.deals[0].stage = null;
+  const gaps = auditCoverage(data).gaps;
+  const cut = { ...f, stage: 0 };
+  assert.equal(study(data, cut, "all", gaps).current.stageGap.n, 1);
+  assert.match(study(data, cut, "top10", gaps).error, /no mapped stage/);
+  assert.equal(study(data, f, "top10", gaps).current.cur.total.n, 6);
+});
+
+test("trail shifts both periods by the same offset and re-ranks each window", () => {
+  const data = fixture();
+  data.meta.months.push("2026-03", "2026-04", "2026-05");
+  const history = trail(data, { ...f, from: 4, to: 4, compareFrom: 2 }, "top10", [], true);
+  assert.deepEqual(
+    history.map((x) => x.end),
+    [2, 3],
+  );
+  assert.deepEqual(
+    history[0].items.map((x) => x.was),
+    [{ cap: 150, n: 3 }],
+  );
+  assert.deepEqual(sum(history[1].items.map((x) => x.was)), { cap: 150, n: 3 });
+});
+
+test("invalid source rows with offsetting values withhold the comparison", () => {
+  const data = fixture();
+  data.deals[0].size += 1;
+  data.deals.at(-1).size -= 1;
+  assert.match(study(data, f, "all", []).error, /does not reconcile/);
 });

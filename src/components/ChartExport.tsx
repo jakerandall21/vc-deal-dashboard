@@ -39,10 +39,12 @@ async function image(el: HTMLElement, p: Props) {
   const font = getComputedStyle(document.body).fontFamily;
   const subtitle = [
     rangeText(meta, f),
-    old ? "vs " + rangeText(meta, old) : "",
-    filterText(meta, f),
-    lenses[st.lens],
-    st.theme ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name : "",
+    old && !(st.view === "explore" && st.chart === "compare") ? "vs " + rangeText(meta, old) : "",
+    (st.view === "explore" && st.chart === "compare" ? "A · " : "") + filterText(meta, f),
+    st.view === "explore" && st.chart === "breadth"
+      ? "All Rounds and Independent Benchmarks"
+      : lenses[st.lens],
+    st.theme && st.view !== "explore" ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name : "",
     st.segment ? segments.find((t) => t.id === st.segment)?.name : "",
     meta.months[f.to] >= meta.preliminaryFrom ? "Preliminary from " + meta.preliminaryFrom : "",
     p.reviews ? "Session Classifications" : "",
