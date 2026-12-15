@@ -41,6 +41,11 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "vs",
     "investor",
     "role",
+    "panel",
+    "invMix",
+    "fresh",
+    "backTheme",
+    "reviews",
     "topic",
     "without",
     "detail",
@@ -115,6 +120,17 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
   )
     errors.push("This segment requires software deals with $100M+ coverage.");
   if (sp.get("topic") && !themes.some((t) => t.id === sp.get("topic"))) errors.push("Unknown theme in link.");
+  const panel = sp.get("panel") ?? "profile";
+  const invMix = sp.get("invMix") ?? "industry";
+  if (
+    !["profile", "partners", "similar", "repeat"].includes(panel) ||
+    !["industry", "geo", "stage"].includes(invMix) ||
+    !["rounds", "leads"].includes(sp.get("role") ?? "rounds") ||
+    !["0", "1"].includes(sp.get("fresh") ?? "0")
+  )
+    errors.push("Unknown investor view.");
+  const backTheme = sp.get("backTheme");
+  if (backTheme && !themes.some((t) => t.id === backTheme)) errors.push("Unknown return theme.");
   const v = sp.get("v") ?? "";
   const view: View = Object.hasOwn(pages, v) ? (v as View) : "overview";
   let peers: string[] = [];
@@ -147,6 +163,11 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     trail: sp.get("trail") === "1",
     detail: sp.get("detail") === "leaves",
     investor: sp.get("investor"),
+    panel,
+    invMix: invMix as "industry" | "geo" | "stage",
+    fresh: sp.get("fresh") === "1",
+    backTheme,
+    reviewSet: sp.get("reviews"),
     role: sp.get("role") === "leads" ? "leads" : "rounds",
     topic: sp.get("topic") ?? theme ?? "ai",
     without: sp.get("without") === "1",
@@ -202,6 +223,8 @@ export function useUrlState(meta: Meta | undefined) {
       ].some((k) => k in patch);
       if (("desk" in patch || "v" in patch) && !("investor" in patch)) p.delete("investor");
       if (("v" in patch || "desk" in patch) && !("role" in patch)) p.delete("role");
+      if ("v" in patch || "desk" in patch) for (const key of ["invMix", "panel", "fresh"]) p.delete(key);
+      if (["b", "l", "v", "theme", "band"].some((k) => k in patch)) p.delete("backTheme");
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");
       if ("axis" in patch && !("vs" in patch)) p.delete("vs");
       if (resets) {

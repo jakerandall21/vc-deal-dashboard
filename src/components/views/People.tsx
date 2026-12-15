@@ -1,22 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useMemo, useState } from "react";
+import { investorHistory } from "@/lib/signals";
 import { InvestorReport } from "./InvestorReport";
 import { companies, companyKey, investorIndex, participants, parties } from "@/lib/research";
 import { rowScope, totalRows } from "@/lib/ledger";
 import { fmtCap, fmtN, fmtDate } from "@/lib/format";
 import type { Deal } from "@/lib/types";
-import { Icon, Picker, share, type Props } from "../Atlas";
+import { scoped } from "./util";
+import { Icon, Picker, download, share, type Props } from "../Atlas";
 import { Watch, useLibrary } from "../Library";
 import s from "./Research.module.css";
 
 type Inputs = { p: Props; all: Deal[] };
-export function useInvestorSelection(initial: string | null, role: string | null) {
+export function useInvestorSelection() {
   const [q, search] = useState(""),
-    [selected, select] = useState(initial ?? ""),
     [limit, more] = useState(15);
-  const [by, rank] = useState(role ?? "rounds"),
-    [fresh, toggle] = useState(false);
-
-  return { q, search, selected, select, limit, more, by, rank, fresh, toggle };
+  return { q, search, limit, more };
 }
 export function Investors({
   p,
@@ -24,7 +22,24 @@ export function Investors({
   selection,
 }: Inputs & { selection: ReturnType<typeof useInvestorSelection> }) {
   const { previous, st } = p;
-  const { q, search, selected, select, limit, more, by, rank, fresh, toggle } = selection;
+  const { q, search, limit, more } = selection;
+  const { role: by, investor: selected, fresh } = st;
+  const profile = useRef<HTMLDivElement>(null);
+  const ranking = useRef<HTMLDivElement>(null);
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width:780px)").matches;
+    if (mobile && selected && !document.activeElement?.hasAttribute("data-deal")) {
+      profile.current?.focus({ preventScroll: true });
+      profile.current?.scrollIntoView({ block: "start" });
+    } else if (!selected && last.current) {
+      const trigger = ranking.current?.querySelector<HTMLButtonElement>(
+        '[data-name="' + CSS.escape(last.current) + '"]',
+      );
+      (trigger ?? ranking.current?.querySelector("input"))?.focus();
+    }
+    last.current = selected;
+  }, [selected]);
   const index = useMemo(() => investorIndex(all), [all]);
   const old = useMemo(
     () => (previous ? investorIndex(rowScope(previous.rows, st.theme, st.segment)) : null),
@@ -34,19 +49,14 @@ export function Investors({
   const records = (entry: ReturnType<typeof investorIndex> extends Map<string, infer T> ? T : never) =>
     leads ? entry.leads : entry.rounds;
   const prior = (name: string) => (old?.has(name) ? records(old.get(name)!).length : 0);
-  const list = [...index.values()]
-    .filter(
-      (x) =>
-        records(x).length &&
-        x.name.toLowerCase().includes(q.trim().toLowerCase()) &&
-        (!fresh || !old || !prior(x.name)),
-    )
+  const eligible = [...index.values()]
+    .filter((x) => records(x).length && (!fresh || !old || !prior(x.name)))
     .sort((a, b) => records(b).length - records(a).length || a.name.localeCompare(b.name));
-  const current = list.find((x) => x.name === selected) ?? list[0];
+  const list = eligible.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const current = selected ? eligible.find((x) => x.name === selected) : eligible[0];
   const shown = list.slice(0, limit);
-  if (current && !shown.includes(current)) shown.unshift(current);
-  const rows = current ? records(current) : [];
-
+  const rows = current ? investorHistory(all, current.name, leads) : [];
+  const go = (name: string) => p.set({ investor: name, role: by });
   const coverage = totalRows(all.filter((d) => (leads ? parties(d.leads).length : participants(d).length)));
   const max = list[0] ? records(list[0]).length : 1;
   return (
@@ -55,7 +65,11 @@ export function Investors({
         <h2>Investor Intelligence</h2>
         <div className={s.tools}>
           {old && (
-            <button className={s.watch} aria-pressed={fresh} onClick={() => toggle(!fresh)}>
+            <button
+              className={s.watch}
+              aria-pressed={fresh}
+              onClick={() => p.set({ fresh: fresh ? null : 1, investor: null })}
+            >
               New vs Prior
             </button>
           )}
@@ -63,18 +77,7 @@ export function Investors({
             label="Investor Role"
             choices={{ leads: "Lead Investors", rounds: "All Participants" }}
             value={by}
-            onChange={(v) => {
-              rank(v);
-              search("");
-              toggle(false);
-              p.set(
-                {
-                  role: v,
-                  investor: current && (v === "rounds" || current.leads.length) ? current.name : null,
-                },
-                true,
-              );
-            }}
+            onChange={(v) => p.set({ role: v, investor: selected })}
           />
         </div>
       </div>
@@ -82,13 +85,8 @@ export function Investors({
         {fmtN(coverage.n)} of {fmtN(all.length)} rounds have {leads ? "named leads" : "named investors"} ·{" "}
         {share(coverage.n, all.length)} coverage. Investors may overlap. Each round counts once per name.
       </p>
-      {st.investor && (!index.has(st.investor) || !records(index.get(st.investor)!).length) && (
-        <p role="status">
-          The requested investor has no rounds in this role and selection. Showing the current ranking.
-        </p>
-      )}
-      <div className={s.investors}>
-        <div>
+      <div className={s.investors} data-focused={selected ? "yes" : "no"}>
+        <div ref={ranking}>
           <input
             type="search"
             aria-label="Find Investor"
@@ -99,20 +97,27 @@ export function Investors({
               more(15);
             }}
           />
-          <div className={s.ranking} data-chart="Investor Ranking">
+          <div
+            className={s.ranking}
+            data-chart={leads ? "Lead Investor Ranking" : "Participant Ranking"}
+            data-scope={[
+              q.trim() ? "Search · " + q.trim() : "",
+              fmtN(shown.length) + " of " + fmtN(list.length) + " Investors",
+            ]
+              .filter(Boolean)
+              .join(" / ")}
+          >
             <div className={s.line}>
               <small>Investor</small>
               <small>Prior</small>
-              <small>Rounds</small>
+              <small>{leads ? "Led" : "Rounds"}</small>
             </div>
             {shown.map((x) => (
               <button
                 className={s.line}
                 key={x.name}
-                onClick={() => {
-                  select(x.name);
-                  p.set({ investor: x.name, role: by }, true);
-                }}
+                data-name={x.name}
+                onClick={() => go(x.name)}
                 aria-pressed={current === x}
               >
                 <span>
@@ -124,6 +129,47 @@ export function Investors({
               </button>
             ))}
           </div>
+          {shown.length > 0 && (
+            <button
+              className="txt"
+              onClick={() =>
+                download(
+                  scoped(
+                    [
+                      [
+                        "Rank",
+                        "Investor",
+                        "Prior",
+                        leads ? "Lead Rounds" : "Participant Rounds",
+                        "Deal IDs",
+                        "Search",
+                        "Displayed",
+                        "Matching Investors",
+                        "Run",
+                      ],
+                      ...shown.map((x, i) => [
+                        i + 1,
+                        x.name,
+                        old ? prior(x.name) : null,
+                        records(x).length,
+                        records(x)
+                          .map((d) => d.id)
+                          .join(" | "),
+                        q.trim(),
+                        shown.length,
+                        list.length,
+                        p.data.meta.runId,
+                      ]),
+                    ],
+                    p,
+                  ),
+                  "investor-ranking",
+                )
+              }
+            >
+              Export Ranking <Icon name="export" />
+            </button>
+          )}
           {!list.length && <p>No matching investors.</p>}
           {limit < list.length && (
             <button className="txt" onClick={() => more(limit + 15)}>
@@ -131,38 +177,49 @@ export function Investors({
             </button>
           )}
         </div>
-        {current && (
-          <div>
-            <InvestorReport
-              key={JSON.stringify([current.name, by, st.lens])}
-              p={p}
-              name={current.name}
-              rows={rows}
-              all={all}
-              prior={old ? (old.has(current.name) ? records(old.get(current.name)!) : []) : null}
-              leads={leads}
-              index={index}
-              go={(name) => {
-                select(name);
-                search("");
-                toggle(false);
-                p.set({ investor: name, role: by }, true);
-              }}
-            />
-            <h3>Transaction History</h3>
-            {rows
-              .slice()
-              .sort((a, b) => b.date.localeCompare(a.date))
-              .map((d) => (
-                <button key={d.id} data-deal={d.id} className={s.line} onClick={() => p.set({ deal: d.id })}>
+        <div className={s.profile} ref={profile} tabIndex={-1}>
+          {selected && (
+            <button className={"txt " + s.backRank} onClick={() => p.set({ investor: null })}>
+              <Icon name="left" /> Back to Ranking
+            </button>
+          )}
+          {current ? (
+            <>
+              {!shown.includes(current) && <small>Selected Investor · Outside the Visible Ranking</small>}
+              <InvestorReport
+                key={JSON.stringify([current.name, by, st.lens])}
+                p={p}
+                name={current.name}
+                rows={rows}
+                all={all}
+                prior={old ? (old.has(current.name) ? records(old.get(current.name)!) : []) : null}
+                leads={leads}
+                index={index}
+                go={(name) => p.set({ investor: name, fresh: null })}
+              />
+              <h3>Transaction History</h3>
+              {rows.map((d) => (
+                <button
+                  key={d.id}
+                  data-deal={d.id}
+                  className={s.line}
+                  onClick={() => p.set({ deal: d.id, investor: current.name })}
+                >
                   <span>{d.company}</span>
                   <small>{fmtDate(d.date)}</small>
                   <b>{fmtCap(d.size)}</b>
                   <Icon name="right" />
                 </button>
               ))}
-          </div>
-        )}
+            </>
+          ) : (
+            <p role="status">
+              {selected
+                ? selected + " has no qualifying rounds in this ranking."
+                : "No investors in this selection."}
+            </p>
+          )}
+        </div>
       </div>
       <p>
         New vs Prior means no named appearance in the comparison period for the selected role. Names come from

@@ -64,7 +64,7 @@ export interface Cubes {
 }
 
 export interface Deal {
-  reviewedSegment?: string; // session-only owner correction
+  reviewedSegment?: string; // local to this site, snapshot and taxonomy version
   id: string;
   companyId: string;
   company: string;

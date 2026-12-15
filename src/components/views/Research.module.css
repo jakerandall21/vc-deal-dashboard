@@ -184,7 +184,11 @@
 .trend {
   height: 180px;
   gap: 0;
-  background: repeating-linear-gradient(to top, transparent 0 calc(25% - 1px), var(--line) calc(25% - 1px) 25%);
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 calc(25% - 1px),
+    var(--line) calc(25% - 1px) 25%
+  );
   margin: 16px 0;
 }
 .trend button {
@@ -574,4 +578,34 @@ button.step:hover,
 }
 .ranking .line:not([aria-pressed="true"]):hover .weight {
   background: var(--coral);
+}
+
+.profile {
+  min-width: 0;
+  scroll-margin-top: 100px;
+}
+.profile:focus {
+  outline: none;
+}
+.backRank {
+  margin-bottom: 16px;
+}
+@media (min-width: 781px) {
+  .profile:has([data-chart="Investor Profile"]) .backRank {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  .investors[data-focused="yes"] > div:first-child,
+  .investors[data-focused="no"] .profile {
+    display: none;
+  }
+  .investors[data-focused="no"] > div:first-child {
+    max-height: none;
+    overflow: visible;
+  }
+  .profile:focus-visible {
+    outline: 2px solid var(--evergreen);
+    outline-offset: 2px;
+  }
 }

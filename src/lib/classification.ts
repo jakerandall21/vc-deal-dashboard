@@ -1,8 +1,7 @@
 import type { Deal, Meta } from "./types";
 
-// Version 3 prioritizes specific products over broad labels such as "AI".
-// Each rule searches structured terms first and then the description.
-export const taxonomyVersion = "3.0";
+// Rank by specificity and source. Equally supported products stay unresolved.
+export const taxonomyVersion = "4.0";
 
 export const segments = [
   {
@@ -95,6 +94,7 @@ export const segments = [
     name: "Other Software",
     test: /\b(saas|software as a service|b2b software|business software|cloud based software|software platform)\b/,
   },
+  { id: "review", name: "Needs Review" },
   { id: "untagged", name: "Unclassified Software" },
 ];
 export const themes = [
@@ -161,14 +161,29 @@ export function segmentEvidence(d: Deal) {
     });
     return hits.length ? [{ id: rule.id, name: rule.name, hits }] : [];
   });
-  const first = matches[0];
+  const previous = matches[0]?.id ?? "untagged";
+  function priority(match: (typeof matches)[number]) {
+    if (match.id === "other") return 0;
+    const structured = match.hits.some((h) => h.source !== "Description");
+    const broad = match.id === "enterprise" || match.id === "agents";
+    return (
+      (structured ? 10 : 0) +
+      (broad ? 1 : 5) +
+      (match.hits.some((h) => h.source === "Vertical" || h.source === "Emerging Space") ? 1 : 0)
+    );
+  }
+  const best = Math.max(...matches.map(priority));
+  const candidates = matches.filter((x) => priority(x) === best);
+  const first = candidates[0];
   const manual = segments.find((s) => s.id === d.reviewedSegment);
   const specific = matches.filter((x) => x.id !== "other");
   const decision = manual
     ? { id: manual.id, term: "Manual Review", source: "Local Review" }
-    : first
-      ? { id: first.id, ...first.hits[0] }
-      : { id: "untagged", term: null, source: "No specific evidence" };
+    : candidates.length > 1
+      ? { id: "review", term: null, source: "Competing Product Matches" }
+      : first
+        ? { id: first.id, ...first.hits[0] }
+        : { id: "untagged", term: null, source: "No specific evidence" };
   const strength = manual
     ? "Reviewed"
     : !specific.length
@@ -178,7 +193,7 @@ export function segmentEvidence(d: Deal) {
         : first.hits.some((h) => h.source !== "Description")
           ? "Strong"
           : "Inferred";
-  return { decision, matches, strength };
+  return { decision, matches, strength, previous };
 }
 export function classify(d: Deal) {
   return segmentEvidence(d).decision;

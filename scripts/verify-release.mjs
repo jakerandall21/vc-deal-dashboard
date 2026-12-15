@@ -5,13 +5,22 @@ const require = createRequire(import.meta.url);
 // Keep customer records, names and financial values out of errors and logs.
 export function verify(input, lib) {
   const { meta, deals } = input;
-  const { ledger, auditCoverage, auditCubes, validateRows, sum, equal, totalRows } = require(
-    resolve(lib, "ledger.js"),
-  );
+  const {
+    ledger,
+    auditBounds,
+    auditCoverage,
+    auditCubes,
+    validateRows,
+    splitLeaf,
+    rowScope,
+    sum,
+    equal,
+    totalRows,
+  } = require(resolve(lib, "ledger.js"));
   const { scenarioChecks, project } = require(resolve(lib, "surface.js"));
   const { software, themes } = require(resolve(lib, "classification.js"));
   const { investorIndex, parties, participants } = require(resolve(lib, "research.js"));
-  const { themeBook, softwareEvidence, mix } = require(resolve(lib, "signals.js"));
+  const { themeBook, softwareEvidence, mix, investorHistory } = require(resolve(lib, "signals.js"));
   const check = (ok, label) => {
     if (!ok) throw Error(label);
   };
@@ -19,7 +28,9 @@ export function verify(input, lib) {
   const { issues, gaps } = auditCoverage(input);
   check(!issues.length && !auditCubes(input).length, "Source mismatch");
   check(
-    meta.checks.every((x) => x.status !== "fail"),
+    Array.isArray(meta.checks) &&
+      meta.checks.length > 0 &&
+      meta.checks.every((x) => ["pass", "flag"].includes(x.status)),
     "Failed source check",
   );
   const sw = meta.leaves.find((x) => software(meta, x.id));
@@ -36,15 +47,52 @@ export function verify(input, lib) {
     stage: null,
     band: null,
   };
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  let stageChecks = 0;
+  for (const gap of gaps) {
+    for (const band of [null, floor])
+      for (const geo of [null, gap.geo]) {
+        const cut = { ...f, from: gap.m, to: gap.m, stage: gap.stage, geo, band };
+        const book = ledger(input, cut, gaps);
+        check(book.stageGap.n > 0 && book.low && (band === null || !book.low.n), "Stage difference");
+        for (const t of themes) {
+          const result = themeBook(book, t.id);
+          check(result.valid && equal(result.residual, book.low), "Stage allocation");
+          stageChecks++;
+        }
+      }
+  }
   const primary = scenarioChecks(input, f),
     full = scenarioChecks(input, { ...f, from: 0 });
   const scenarios = [...primary, ...full];
-  let count = 0;
+  let count = 0,
+    segmentPaths = 0,
+    historyPaths = 0;
+  const sameIds = (left, right) => {
+    const ids = new Set(left.map((x) => x.id));
+    return ids.size === left.length && left.length === right.length && right.every((d) => ids.has(d.id));
+  };
   for (const { lens, window, issues } of scenarios) {
     check(!issues.length, "Exclusion mismatch");
     const data = project(input, window, lens);
     const l = ledger(data, window);
-    const leaf = ledger(data, { ...window, leaf: sw.id, branch: sw.branch });
+    const cut = { ...window, leaf: sw.id, branch: sw.branch };
+    const leaf = ledger(data, cut);
+    const softwareRows = [];
+    const tagSets = themes.map((t) => new Set(themeBook(leaf, t.id).known.map((d) => d.id)));
+    for (const part of splitLeaf(data, cut, leaf) ?? []) {
+      if (part.residual || !part.total.n) continue;
+      const rows = rowScope(leaf.rows, null, part.id);
+      check(equal(totalRows(rows), part.total), "Segment drill");
+      softwareRows.push(...rows);
+      segmentPaths++;
+      for (const [i, t] of themes.entries()) {
+        const subset = rowScope(rows, t.id, null);
+        const tagged = rows.filter((d) => tagSets[i].has(d.id));
+        check(sameIds(subset, tagged), "Theme subset");
+      }
+    }
+    check(sameIds(softwareRows, leaf.rows), "Segment coverage");
     check(equal(sum(softwareEvidence(leaf.rows)), leaf.recorded), "Software evidence");
     const books = themes.map((t) => themeBook(l, t.id));
     for (const [i, book] of books.entries()) {
@@ -57,6 +105,16 @@ export function verify(input, lib) {
     const index = investorIndex(l.rows);
     for (const lead of [false, true]) {
       const set = new Map();
+      // Rebuild the most active portfolios directly from deal records in each role.
+      const active = [...index.values()]
+        .map((x) => ({ name: x.name, rows: lead ? x.leads : x.rounds }))
+        .filter((x) => x.rows.length)
+        .sort((a, b) => b.rows.length - a.rows.length);
+      for (const x of active.slice(0, 3)) {
+        const history = investorHistory(l.rows, x.name, lead);
+        check(sameIds(x.rows, history) && equal(totalRows(x.rows), totalRows(history)), "Investor history");
+        historyPaths++;
+      }
       for (const x of index.values()) {
         const ds = lead ? x.leads : x.rounds;
         check(new Set(ds.map((d) => d.id)).size === ds.length, "Repeated name");
@@ -80,5 +138,9 @@ export function verify(input, lib) {
     softwareChecks: scenarios.length,
     investorChecks: 2 * scenarios.length,
     stageGaps: gaps.length,
+    stageChecks,
+    segmentPaths,
+    historyPaths,
+    boundsChecked: auditBounds(input).checked,
   };
 }

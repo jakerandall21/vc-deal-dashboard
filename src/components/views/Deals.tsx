@@ -1,3 +1,4 @@
+import { investorHistory } from "@/lib/signals";
 import { companyKey } from "@/lib/research";
 import { Investors, CompanyDesk, useInvestorSelection } from "./People";
 import { useEffect, useRef, useState } from "react";
@@ -8,47 +9,55 @@ import { bySize, lenses } from "@/lib/surface";
 import { segments } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
+import { scoped } from "./util";
 import { Company, Mark } from "./Company";
 
 function rows({ l, st }: Props) {
   return rowScope(l.rows, st.theme, st.segment).sort(bySize);
 }
-function exportRows(ds: Deal[], { data: { meta }, st }: Props, offset: number) {
+function exportRows(ds: Deal[], p: Props, offset: number) {
+  const {
+    data: { meta },
+    st,
+  } = p;
   download(
-    [
+    scoped(
       [
-        "Rank",
-        "Company",
-        "Deal Date",
-        "Deal Size ($M)",
-        "Size Estimated",
-        "Deal Type",
-        "Series",
-        "Post-money ($M)",
-        "Lead Investors",
-        "Leaf",
-        "HQ Country",
-        "PitchBook Deal ID",
-        "Run",
-        "Round Selection",
+        [
+          "Rank",
+          "Company",
+          "Deal Date",
+          "Deal Size ($M)",
+          "Size Estimated",
+          "Deal Type",
+          "Series",
+          "Post-money ($M)",
+          "Lead Investors",
+          "Leaf",
+          "HQ Country",
+          "PitchBook Deal ID",
+          "Run",
+          "Round Selection",
+        ],
+        ...ds.map((d, i) => [
+          offset + i + 1,
+          d.company,
+          d.date,
+          d.size,
+          d.est ? "yes" : "",
+          d.type,
+          d.series,
+          d.post,
+          d.leads,
+          meta.leaves[d.leaf].name,
+          d.country,
+          d.id,
+          meta.runId,
+          lenses[st.lens],
+        ]),
       ],
-      ...ds.map((d, i) => [
-        offset + i + 1,
-        d.company,
-        d.date,
-        d.size,
-        d.est ? "yes" : "",
-        d.type,
-        d.series,
-        d.post,
-        d.leads,
-        meta.leaves[d.leaf].name,
-        d.country,
-        d.id,
-        meta.runId,
-        lenses[st.lens],
-      ]),
-    ],
+      p,
+    ),
     "top-deals-" + meta.runId,
   );
 }
@@ -167,7 +176,7 @@ export function Deals(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
   const [search, setSearch] = useState("");
-  const investors = useInvestorSelection(st.investor, st.role);
+  const investors = useInvestorSelection();
   const [quick, peek] = useState(false);
   const lastDeal = useRef<string | null>(null);
   useEffect(() => {
@@ -199,15 +208,17 @@ export function Deals(props: Props) {
     visible = matches.slice(offset, offset + st.topN);
   const fraction = share(total.cap, l.cur.total.cap);
   const ready = !!data.deals && !l.below;
-  const selected = all.find((d) => d.id === st.deal);
+  const portfolio =
+    st.desk === "investors" && st.investor ? investorHistory(all, st.investor, st.role === "leads") : null;
+  const selected = (portfolio ?? all).find((d) => d.id === st.deal);
   if (st.deal && ready)
     return selected ? (
       <Company
         key={selected.id}
         props={props}
         deal={selected}
-        list={st.desk === "rounds" ? matches : all}
-        all={all}
+        list={portfolio ?? (st.desk === "rounds" ? matches : all)}
+        all={portfolio ?? all}
       />
     ) : (
       <>
@@ -225,7 +236,9 @@ export function Deals(props: Props) {
           {leaf && (
             <>
               <Icon name="right" />
-              <button onClick={() => set({ v: "industries" })}>{leaf.name}</button>
+              <button onClick={() => set({ v: "industries", theme: st.backTheme ?? st.theme })}>
+                {leaf.name}
+              </button>
             </>
           )}
         </div>

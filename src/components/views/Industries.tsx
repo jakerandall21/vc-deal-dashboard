@@ -1,8 +1,9 @@
 import { IndustryReport } from "./Research";
-import { useState } from "react";
-import { software } from "@/lib/classification";
+import { Fragment, useState } from "react";
+import { software, themes } from "@/lib/classification";
 import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
-import { balanced, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
+import s from "./Signals.module.css";
+import { balanced, rowScope, totalRows, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
 import { Icon, Change, Dialog, RowStatus, share, colors, Audit, type Props } from "../Atlas";
 import { useHighlight } from "../useHighlight";
 import { DealPreview } from "./Deals";
@@ -40,9 +41,17 @@ export function Industries(props: Props) {
   const old =
     before && previous ? (leaf ? splitLeaf(data, before, previous) : partition(data, before, "leaf")) : null;
   const z = l.cur.total;
-  function choose(row: Slice) {
+  const taxonomy = software(meta, f.leaf);
+  const overlay = themes.find((t) => t.id === st.theme);
+  function choose(row: Slice, subset = false) {
     if (row.residual) return open("residual");
-    if (leaf) return set({ v: "deals", seg: row.id === "all" ? null : row.id });
+    if (leaf)
+      return set({
+        v: "deals",
+        theme: subset ? st.theme : null,
+        backTheme: st.theme,
+        seg: row.id === "all" ? null : row.id,
+      });
     if (branch) set({ l: row.id });
     else set({ b: row.id });
   }
@@ -69,26 +78,34 @@ export function Industries(props: Props) {
     return (
       <>
         {software(meta, f.leaf) && <Review {...props} />}
-        <div data-chart="Industry Breakdown">
-          <div className="stack" aria-hidden>
-            {list
-              .filter((r) => r.total[m] > 0)
-              .map((r) => (
-                <div
-                  key={r.id}
-                  {...highlight(r.id)}
-                  className={r.residual ? "hatch" : ""}
-                  style={{ backgroundColor: r.color, flex: r.total[m] }}
-                  title={r.name + " · " + share(r.total[m], z[m])}
-                  onClick={() => choose(r)}
-                >
-                  {r.total[m] / z[m] > 0.135 && (
-                    <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
-                  )}
-                </div>
-              ))}
-          </div>
-          <div className={"ranks " + (m === "n" ? "count" : "cap")}>
+        <div
+          data-chart="Industry Breakdown"
+          data-scope={leaf ? "All Segments · Before Theme Filters" : undefined}
+        >
+          {leaf && overlay && (
+            <p className="small">Full segment totals · {overlay.name} subsets are shown separately.</p>
+          )}
+          {!taxonomy && (
+            <div className="stack" aria-hidden>
+              {list
+                .filter((r) => r.total[m] > 0)
+                .map((r) => (
+                  <div
+                    key={r.id}
+                    {...highlight(r.id)}
+                    className={r.residual ? "hatch" : ""}
+                    style={{ backgroundColor: r.color, flex: r.total[m] }}
+                    title={r.name + " · " + share(r.total[m], z[m])}
+                    onClick={() => choose(r)}
+                  >
+                    {r.total[m] / z[m] > 0.135 && (
+                      <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
+                    )}
+                  </div>
+                ))}
+            </div>
+          )}
+          <div className={(taxonomy ? s.segments + " " : "") + "ranks " + (m === "n" ? "count" : "cap")}>
             <div className="irank captions">
               <span>
                 {leaf
@@ -110,28 +127,56 @@ export function Industries(props: Props) {
             </div>
             {list
               .filter((r) => !leaf || r.total.n || r.residual || old?.some((x) => x.id === r.id && x.total.n))
-              .map((r) => (
-                <button
-                  key={r.id}
-                  {...highlight(r.id)}
-                  className={"irank " + (r.residual ? "resid" : "")}
-                  onClick={() => choose(r)}
-                >
-                  <span>
-                    <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
-                    {r.name}
-                    {r.residual && <small>Aggregate Only</small>}
-                  </span>
-                  <span className="tr">
-                    <Spark values={r.trend.map((x) => x[m])} />
-                  </span>
-                  <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
-                  <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
-                  <span>{share(r.total[m], z[m])}</span>
-                  <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
-                  <Icon name={r.residual ? "info" : "right"} />
-                </button>
-              ))}
+              .map((r) => {
+                const subset =
+                  leaf && overlay && !r.residual
+                    ? totalRows(rowScope(l.rows, overlay.id, r.id === "all" ? null : r.id))
+                    : null;
+                return (
+                  <Fragment key={r.id}>
+                    <button
+                      {...highlight(r.id)}
+                      className={"irank " + (r.residual ? "resid" : "")}
+                      onClick={() => choose(r)}
+                    >
+                      <span>
+                        {taxonomy ? (
+                          <em aria-hidden className={s.weight}>
+                            <b
+                              className={r.residual ? "hatch" : ""}
+                              style={{ width: (100 * r.total[m]) / Math.max(z[m], 1) + "%" }}
+                            />
+                          </em>
+                        ) : (
+                          <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
+                        )}
+                        {r.name}
+                        {r.residual && <small>Aggregate Only</small>}
+                      </span>
+                      <span className="tr">
+                        <Spark values={r.trend.map((x) => x[m])} />
+                      </span>
+                      <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
+                      <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
+                      <span>{share(r.total[m], z[m])}</span>
+                      <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
+                      <Icon name={r.residual ? "info" : "right"} />
+                    </button>
+                    {subset && subset.n > 0 && (
+                      <button
+                        className={"txt " + s.subset}
+                        onClick={() => choose(r, true)}
+                        aria-label={
+                          r.name + " · " + overlay!.name + " Subset · " + fmtN(subset.n) + " Rounds"
+                        }
+                      >
+                        {overlay!.name} Subset · {fmtN(subset.n)} Rounds · {fmtCap(subset.cap)}{" "}
+                        <Icon name="right" />
+                      </button>
+                    )}
+                  </Fragment>
+                );
+              })}
           </div>
         </div>
         <div className="explain">

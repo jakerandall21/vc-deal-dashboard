@@ -87,6 +87,13 @@ export function Dashboard() {
     );
   return <Market data={data} st={st} set={set} />;
 }
+function reviewStamp(run: string, decisions: Map<string, string>) {
+  if (!decisions.size) return null;
+  const label = JSON.stringify([taxonomyVersion, run, [...decisions].sort(([a], [b]) => a.localeCompare(b))]);
+  let hash = 2166136261;
+  for (const c of label) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
+  return (hash >>> 0).toString(36);
+}
 function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
   const { meta, cubes } = data;
   const storage = "atlas.reviews." + taxonomyVersion + "." + meta.runId;
@@ -102,6 +109,10 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
     } catch {}
     return new Map();
   });
+  const stamp = reviewStamp(meta.runId, reviews);
+  useEffect(() => {
+    if (stamp && !st.reviewSet) set({ reviews: stamp }, true);
+  }, [stamp, st.reviewSet, set]);
   const [localOnly, storageIssue] = useState(false);
   const coverage = useMemo(() => auditCoverage(data), [data]);
   const adjusted = useMemo(() => {
@@ -128,6 +139,7 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
       storageIssue(true);
     }
     write(next);
+    set({ reviews: reviewStamp(meta.runId, next) }, true);
   }
   const run = useMemo(() => {
     try {
@@ -164,6 +176,14 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
     );
   return (
     <>
+      {st.reviewSet && st.reviewSet !== stamp && (
+        <p role="alert">
+          This link used a different set of local software classifications. Segment totals may differ.{" "}
+          <button className="txt" onClick={() => set({ reviews: stamp }, true)}>
+            Use This Browser’s Decisions
+          </button>
+        </p>
+      )}
       {localOnly && <p role="alert">Browser storage unavailable. Changes last until reload.</p>}
       <Shell
         data={adjusted}
@@ -403,9 +423,7 @@ function Shell({
         {view === "explore" && <Explore {...props} />}
         {view === "overview" && <Overview {...props} />}
         {view === "industries" && <Industries {...props} />}
-        {view === "deals" && (
-          <Deals {...props} key={JSON.stringify([f, st.theme, st.segment, st.investor, st.role])} />
-        )}
+        {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
         {view === "methods" && (
           <>
             <h1>Methods</h1>

@@ -379,15 +379,15 @@ test("category movement totals bridge comparison periods, including entries and 
 test("ordered software classification uses explicit evidence and reversible review", () => {
   const d = { verticals: "SaaS", keywords: "cybersecurity", desc: "A developer of large language models." };
   assert.deepEqual(classify(d), {
-    id: "models",
-    source: "Description",
-    term: "developer of large language models",
+    id: "security",
+    source: "Keyword",
+    term: "cybersecurity",
   });
   assert.equal(classify({ ...d, reviewedSegment: "vertical" }).id, "vertical");
   assert.equal(classify({ desc: "Uses large language models to automate payroll" }).id, "workforce");
   assert.equal(classify({ spaces: "GPU cloud" }).id, "compute");
   assert.equal(classify({ verticals: "AI" }).id, "untagged");
-  assert.equal(classify({ keywords: "cybersecurity and data infrastructure" }).id, "security");
+  assert.equal(classify({ keywords: "cybersecurity and data infrastructure" }).id, "review");
 });
 
 test("Methods rebuilds every scenario for both windows and flags missing records", () => {
@@ -766,4 +766,115 @@ test("preview checks exercise the release and fail on a changed source amount", 
   assert.equal(report.themeChecks, themes.length * (report.defaultScenarios + report.historyScenarios));
   input.deals[0].size++;
   assert.throws(() => verify(input, "work/atlas-test"));
+});
+
+test("stage differences never enter a verified low band or disappear from the theme series", () => {
+  const data = fixture();
+  data.deals[0].stage = null;
+  data.meta.checks = [{ status: "pass" }];
+  const { gaps } = auditCoverage(data);
+  for (const band of [null, 1])
+    for (const gran of ["month", "quarter", "year"]) {
+      const l = ledger(data, { ...f, stage: 0, band, gran }, gaps);
+      const x = themeBook(l, "ai");
+      assert.ok(x.valid);
+      assert.deepEqual(x.stageGap, { n: 1, cap: 200 });
+      assert.deepEqual(x.residual, band === null ? { n: 5, cap: 250 } : { n: 0, cap: 0 });
+      assert.deepEqual(sum(x.series.map((v) => v.offset)), x.stageGap);
+      assert.deepEqual(sum(x.series.map((v) => v.gap)), l.low);
+      assert.equal(themeBook({ ...l, stageOffsets: new Map() }, "ai").valid, false);
+    }
+  assert.equal(verify(data, "work/atlas-test").stageChecks, 16);
+});
+
+test("preview rejects empty checks and stage or geography swaps that preserve the other margins", () => {
+  const input = fixture();
+  input.meta.checks = [];
+  assert.throws(() => verify(input, "work/atlas-test"), /source check/);
+  for (const axis of ["stage", "geo"]) {
+    const data = fixture();
+    data.meta.checks = [{ status: "pass" }];
+    // Give two equal-sized rounds different leaves in all three industry cubes.
+    data.deals[3].leaf = 0;
+    for (const cube of ["it", "ig", "is"]) data.cubes[cube].leaf[4] = 0;
+    if (axis === "geo") {
+      data.deals[4].geo = 0;
+      data.cubes.ig.geo[5] = data.cubes.tgs.geo[5] = 0;
+      data.deals[4].stage = 1;
+      data.cubes.it.stage[5] = data.cubes.tgs.stage[5] = 1;
+    }
+    assert.deepEqual(auditCubes(data), []);
+    assert.deepEqual(auditCoverage(data).issues, []);
+    const [a, b] = data.deals.slice(3);
+    [a[axis], b[axis]] = [b[axis], a[axis]];
+    assert.match(auditCoverage(data).issues.join(" "), /Impossible remainder/);
+    assert.throws(() => verify(data, "work/atlas-test"), /Source mismatch/);
+  }
+});
+
+import { investorHistory, mixDimensions } from "../work/atlas-test/signals.js";
+
+test("specific product evidence outranks generic software and ambiguous ties stay reviewable", () => {
+  const cloud = segmentEvidence({ verticals: "Cloud Management", keywords: "Enterprise software" });
+  assert.equal(cloud.decision.id, "cloud");
+  assert.equal(cloud.previous, "enterprise");
+  assert.equal(classify({ keywords: "E-commerce platform, enterprise software" }).id, "commerce");
+  assert.equal(
+    classify({ verticals: "Developer tools", desc: "Manages payments and fraud detection" }).id,
+    "developers",
+  );
+  const d = { keywords: "workflow automation, CRM" };
+  assert.equal(classify(d).id, "review");
+  assert.equal(classify({ ...d, reviewedSegment: "sales" }).id, "sales");
+  const input = fixture();
+  input.deals[0] = { ...input.deals[0], verticals: null, ...d };
+  const l = ledger(input, software);
+  const parts = splitLeaf(input, software, l);
+  assert.ok(balanced(parts, l));
+  assert.deepEqual(parts.find((x) => x.id === "review").total, totalRows(rowScope(l.rows, null, "review")));
+});
+
+test("investment mix removes fixed dimensions and suppresses identical constant distributions", () => {
+  const { meta, deals } = fixture();
+  const rows = deals.slice(0, 3).map((d) => ({ ...d, investors: "A; B", stage: 0, geo: 0 }));
+  assert.deepEqual(peers(meta, investorIndex(rows), "A", false), []);
+  rows[1].geo = 1;
+  assert.deepEqual(
+    mixDimensions(meta, rows)
+      .filter((x) => x.variable)
+      .map((x) => x.name),
+    ["Geography"],
+  );
+  const other = rows.map((d) => ({ ...d, id: "other" + d.id, investors: "C", geo: 1 }));
+  const scores = peers(meta, investorIndex([...rows, ...other]), "A", false);
+  assert.equal(scores.find((x) => x.name === "C").score, 1 / 3);
+});
+
+test("lead history is date ordered, has no unrelated companies and never mutates the ledger", () => {
+  const rows = fixture().deals.map((d, i) => ({
+    ...d,
+    leads: i === 1 ? "X" : i === 2 ? "Y" : null,
+    investors: i < 3 ? "X" : null,
+  }));
+  const original = structuredClone(rows);
+  assert.deepEqual(
+    investorHistory(rows, "X", true).map((x) => x.id),
+    ["d1"],
+  );
+  assert.deepEqual(
+    investorHistory(rows, "X", false).map((x) => x.id),
+    ["d2", "d0", "d1"],
+  );
+  assert.deepEqual(rows, original);
+});
+
+test("descriptor losses include disappearing terms and expose the prior records", () => {
+  const prior = fixture().deals.map((d) => ({ ...d, keywords: "AI,carbon accounting" }));
+  const now = prior.map((d) => ({ ...d, keywords: "AI, observability" }));
+  const changes = signals(now, prior, "ai");
+  const gone = changes.find((x) => x.name === "carbon accounting");
+  assert.equal(gone.delta, -5);
+  assert.equal(gone.records.length, 0);
+  assert.deepEqual(gone.priorRecords, prior);
+  assert.equal(changes[0].delta, 5);
 });

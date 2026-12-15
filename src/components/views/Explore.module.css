@@ -505,3 +505,49 @@
       background-color 0.13s ease;
   }
 }
+
+.page[data-themes] .heading {
+  align-items: center;
+}
+.page[data-themes] .heading p {
+  margin-bottom: 3px;
+}
+.page[data-themes] .tabs button {
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.page[data-themes] h1 {
+  font-size: clamp(28px, 2.9vw, 42px);
+}
+@media (max-width: 1100px) {
+  .page[data-themes] .tabs button {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+}
+
+.analysisMenu {
+  display: none;
+}
+@media (max-width: 760px) {
+  .page .heading .tabs {
+    display: none;
+  }
+  .analysisMenu {
+    display: block;
+  }
+  .page .heading {
+    align-items: center;
+    gap: 4px 16px;
+  }
+  .page .heading p {
+    margin: 4px 0;
+  }
+  .page .windows {
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .page .windows .legend {
+    row-gap: 3px;
+  }
+}

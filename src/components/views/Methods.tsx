@@ -221,9 +221,12 @@ export function Methods({
         <p>
           Atlas rules v{taxonomyVersion} use current company attributes. These are derived labels, separate
           from PitchBook’s industry codes. Each product rule searches verticals, emerging spaces, keywords and
-          the company description, in order. The first matching rule determines the segment. Reviews apply by
-          company ID within this software leaf and stay in this browser for this release and taxonomy version.
-          Records without company IDs remain separate. Choose Automatic to undo a review.
+          the company description. Specific structured product matches outrank broad labels. Vertical and
+          emerging space evidence breaks ties ahead of keywords. Descriptions fill gaps. Equal top matches go
+          to Needs Review. Reviews apply by company ID within this software leaf and stay in this browser for
+          this release and taxonomy version. Records without company IDs remain separate. Select Automatic and
+          apply to revert a review. A shared link carries a review fingerprint. Decisions stay on this site in
+          this browser.
         </p>
         <p>
           Evidence strength describes the rule match. Strong uses one specific product rule supported by
@@ -239,10 +242,10 @@ export function Methods({
         </p>
         <p>
           Investor overlap counts distinct shared rounds in the selected role. Diagonal cells show each name’s
-          total. Coral intensity divides the shared count by the larger investor count. Similarity is the mean
-          of three distribution overlaps by industry, geography and stage, summing the smaller of the two
-          round shares in each category. Unmapped stage is separate. Repeat backing requires a common company
-          ID.
+          total. Coral intensity divides the shared count by the larger investor count. Investment Mix Overlap
+          averages industry, geography and stage overlaps. Fixed dimensions are omitted. Each overlap sums the
+          smaller of the two round shares in each category. Unmapped stage is separate. Repeat backing
+          requires a common company ID.
         </p>
         <details>
           <summary>Matching Rules</summary>

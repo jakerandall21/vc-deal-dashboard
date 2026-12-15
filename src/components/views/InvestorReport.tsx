@@ -3,9 +3,9 @@ import { type Props, Change, Icon, Picker, share, download } from "../Atlas";
 import type { Deal } from "@/lib/types";
 import { totalRows, minus, exact } from "@/lib/ledger";
 import { investorIndex, parties } from "@/lib/research";
-import { activity, network, peers, repeated, shared } from "@/lib/signals";
+import { mixDimensions, activity, network, peers, repeated, shared } from "@/lib/signals";
 import { fmtN, fmtCap } from "@/lib/format";
-import { rangeText } from "./util";
+import { rangeText, scoped } from "./util";
 import { Mix, Records } from "./Signals";
 import s from "./Signals.module.css";
 
@@ -20,8 +20,7 @@ type Inputs = {
   go: (name: string) => void;
 };
 export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: Inputs) {
-  const [axis, setAxis] = useState<"industry" | "geo" | "stage">("industry");
-  const [panel, open] = useState("profile");
+  const { invMix: axis, panel } = p.st;
   const [selection, choose] = useState<{ name: string; rows: Deal[] } | null>(null);
   const { st, data } = p,
     { meta } = data;
@@ -32,6 +31,14 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
   const max = Math.max(1, ...report.map((x) => x.totals?.n ?? 0));
   const matrix = useMemo(() => network(index, name, leads), [index, name, leads]);
   const similar = useMemo(() => peers(meta, index, name, leads), [meta, index, name, leads]);
+  const fixed = mixDimensions(
+    meta,
+    all.filter((d) =>
+      leads ? parties(d.leads).length : !!(parties(d.leads).length || parties(d.investors).length),
+    ),
+  )
+    .filter((x) => !x.variable)
+    .map((x) => x.name);
   const repeat = repeated(rows);
   const partners = [...investorIndex(rows).values()]
     .filter((x) => x.name !== name)
@@ -84,14 +91,14 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
         {Object.entries({
           profile: "Activity",
           partners: "Network",
-          similar: "Similar Investors",
+          similar: "Mix Overlap",
           repeat: "Repeat Backing",
         }).map(([k, title]) => (
           <button
             key={k}
             aria-pressed={panel === k}
             onClick={() => {
-              open(k);
+              p.set({ panel: k, investor: name });
               choose(null);
             }}
           >
@@ -126,7 +133,10 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
               {meta.months[st.f.to] >= meta.preliminaryFrom ? " * Preliminary" : ""}
             </small>
           </section>
-          <section data-chart={name + " · Investment Mix"}>
+          <section
+            data-chart={name + " · Investment Mix"}
+            data-scope={axis === "geo" ? "Geography" : axis === "stage" ? "Stage" : "Industry"}
+          >
             <div className={s.heading}>
               <h3>Investment Mix</h3>
               <Picker
@@ -134,7 +144,7 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
                 value={axis}
                 choices={{ industry: "Industry", geo: "Geography", stage: "Stage" }}
                 onChange={(v) => {
-                  setAxis(v as typeof axis);
+                  p.set({ invMix: v, investor: name });
                   choose(null);
                 }}
               />
@@ -178,7 +188,11 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
                       return (
                         <button
                           key={y.name}
-                          aria-label={x.name + " and " + y.name + " · " + common.length + " shared rounds"}
+                          aria-label={
+                            x === y
+                              ? x.name + " · " + common.length + " total rounds"
+                              : x.name + " and " + y.name + " · " + common.length + " shared rounds"
+                          }
                           title={
                             x === y
                               ? x.name + " · Total rounds"
@@ -224,11 +238,12 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
         </>
       )}
       {panel === "similar" && (
-        <section data-chart={name + " · Similar Investors"}>
-          <h3>Similar Investors</h3>
+        <section data-chart={name + " · Investment Mix Overlap"}>
+          <h3>Investment Mix Overlap</h3>
           <p>
-            Similarity averages the overlapping shares of rounds by industry, region and stage. Each investor
-            needs three or more qualifying rounds. Shared deals are shown separately.
+            Overlap compares the distribution of rounds by industry, geography and stage. Each investor needs
+            at least three rounds. Two firms can have identical mixes without sharing any deals.
+            {fixed.length > 0 && <strong> Fixed dimensions omitted · {fixed.join(", ")}.</strong>}
           </p>
           {similar.map((x) => (
             <button key={x.name} className={s.line} onClick={() => go(x.name)}>
@@ -245,7 +260,13 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
               <Icon name="right" />
             </button>
           ))}
-          {!similar.length && <p>Too few recorded rounds to compare investors in this selection.</p>}
+          {!similar.length && (
+            <p>
+              {fixed.length === 3
+                ? "All dimensions are fixed. Broaden the selection to compare investors."
+                : "Too few recorded rounds to compare investors in this selection."}
+            </p>
+          )}
         </section>
       )}
       {panel === "repeat" && (
@@ -283,18 +304,21 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
           className="txt"
           onClick={() =>
             download(
-              [
-                ["Investor", "Company", "Deal ID", "Date", "Lead", "Full round ($M)", "Run"],
-                ...rows.map((d) => [
-                  name,
-                  d.company,
-                  d.id,
-                  d.date,
-                  parties(d.leads).includes(name) ? "Yes" : "No",
-                  d.size,
-                  meta.runId,
-                ]),
-              ],
+              scoped(
+                [
+                  ["Investor", "Company", "Deal ID", "Date", "Lead", "Full round ($M)", "Run"],
+                  ...rows.map((d) => [
+                    name,
+                    d.company,
+                    d.id,
+                    d.date,
+                    parties(d.leads).includes(name) ? "Yes" : "No",
+                    d.size,
+                    meta.runId,
+                  ]),
+                ],
+                p,
+              ),
               "investor-activity",
             )
           }

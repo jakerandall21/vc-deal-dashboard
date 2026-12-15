@@ -2,11 +2,11 @@ import { Fragment, useMemo, useState, useRef, useEffect } from "react";
 import type { Deal } from "@/lib/types";
 import { type Props, Icon, Picker, Change, share, Audit, download } from "../Atlas";
 import { fmtN, fmtCap, fmtMillions, fmtDate, categoryTitle } from "@/lib/format";
-import { totalRows, exact, prior, minus } from "@/lib/ledger";
+import { totalRows, exact, minus } from "@/lib/ledger";
 import { companies, investorIndex, companyKey } from "@/lib/research";
 import { mix, signals, themeBook } from "@/lib/signals";
 import { tagEvidence, themes } from "@/lib/classification";
-import { filterText, rangeText } from "./util";
+import { scoped } from "./util";
 import s from "./Signals.module.css";
 
 type Choice = { name: string; records: Deal[]; n: number; cap: number };
@@ -122,17 +122,29 @@ export function Records({
 function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p: Props; exclude: boolean }) {
   const [cursor, move] = useState<number | null>(null);
   const series = book.series;
+  const plot = useRef<HTMLDivElement>(null);
+  const [limit, resize] = useState(series.length);
+  useEffect(() => {
+    const watcher = new ResizeObserver(([entry]) => {
+      const capacity = Math.max(12, Math.floor(entry.contentRect.width / 14));
+      resize(capacity >= series.length ? series.length : Math.floor(capacity / 12) * 12);
+    });
+    if (plot.current) watcher.observe(plot.current);
+    return () => watcher.disconnect();
+  }, [series.length]);
   const m = p.st.f.measure;
   const top = series.map((x) => x[exclude ? "rest" : "hit"][m]);
   const bottom = series.map((x) => x[exclude ? "hit" : "rest"][m]);
   const max = Math.max(1, ...top.map((x, i) => x + bottom[i]));
   const i = Math.min(cursor ?? series.length - 1, series.length - 1);
+  const end = series.length - Math.floor((series.length - 1 - i) / limit) * limit;
+  const start = Math.max(0, end - limit);
   const format = m === "n" ? fmtN : fmtCap;
   const label = (j: number) =>
     series[j].p.label + (series[j].p.preliminary ? "*" : "") + (series[j].p.partial ? " · Partial" : "");
   return (
     <>
-      <div className={s.trend} data-chart="Theme Activity">
+      <div className={s.trend} data-chart="Theme Activity" data-scope={label(start) + " – " + label(end - 1)}>
         <div className={s.heading}>
           <h3>{m === "cap" ? "Capital" : "Deals"} by Period</h3>
           <div aria-live="polite">
@@ -142,33 +154,53 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
             <small>of {format(top[i] + bottom[i])} with metadata</small>
           </div>
         </div>
-        <div className={s.bars}>
-          {series.map((v, j) => (
-            <div
-              key={v.p.key}
-              className={j === i ? s.active : ""}
-              style={{ height: (100 * (top[j] + bottom[j])) / max + "%" }}
-            >
-              <div
-                style={{ height: (top[j] + bottom[j] ? (100 * top[j]) / (top[j] + bottom[j]) : 0) + "%" }}
-              />
-            </div>
-          ))}
+        <div className={s.bars} ref={plot}>
+          {series.map(
+            (v, j) =>
+              j >= start &&
+              j < end && (
+                <div
+                  key={v.p.key}
+                  className={j === i ? s.active : ""}
+                  style={{ height: (100 * (top[j] + bottom[j])) / max + "%" }}
+                >
+                  <div
+                    style={{ height: (top[j] + bottom[j] ? (100 * top[j]) / (top[j] + bottom[j]) : 0) + "%" }}
+                  />
+                </div>
+              ),
+          )}
           <input
             type="range"
             value={i}
             aria-label="Inspect Theme Periods"
-            min={0}
-            max={series.length - 1}
+            min={start}
+            max={end - 1}
             aria-valuetext={label(i) + " · " + format(top[i])}
             onChange={(e) => move(+e.target.value)}
+            onKeyDown={(e) => {
+              const destination =
+                e.key === "Home"
+                  ? 0
+                  : e.key === "End"
+                    ? series.length - 1
+                    : e.key === "ArrowLeft" || e.key === "ArrowDown"
+                      ? i - 1
+                      : e.key === "ArrowRight" || e.key === "ArrowUp"
+                        ? i + 1
+                        : null;
+              if (destination !== null) {
+                e.preventDefault();
+                move(Math.max(0, Math.min(series.length - 1, destination)));
+              }
+            }}
             onPointerMove={(e) => {
               if (e.pointerType === "mouse") {
                 const r = e.currentTarget.getBoundingClientRect();
                 move(
                   Math.min(
-                    series.length - 1,
-                    Math.max(0, Math.floor((series.length * (e.clientX - r.left)) / r.width)),
+                    end - 1,
+                    start + Math.max(0, Math.floor(((end - start) * (e.clientX - r.left)) / r.width)),
                   ),
                 );
               }
@@ -176,18 +208,77 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
           />
         </div>
         <div className={s.heading}>
-          <small>{label(0)}</small>
-          <small>Peak Total · {format(Math.max(...top.map((x, j) => x + bottom[j])))}</small>
-          {series.length > 1 && <small>{label(series.length - 1)}</small>}
+          {limit < series.length && (
+            <button
+              className="icon"
+              aria-label="Earlier Periods"
+              data-no-export
+              disabled={!start}
+              onClick={() => move(start - 1)}
+            >
+              <Icon name="left" />
+            </button>
+          )}
+          <small>{label(start)}</small>
+          <small>Peak · {format(Math.max(...top.map((x, j) => x + bottom[j])))}</small>
+          {end - start > 1 && <small>{label(end - 1)}</small>}
+          {limit < series.length && (
+            <button
+              className="icon"
+              aria-label="Later Periods"
+              data-no-export
+              disabled={end === series.length}
+              onClick={() => move(end)}
+            >
+              <Icon name="right" />
+            </button>
+          )}
         </div>
         <div className={s.legend}>
-          <span>Selected Group</span>
+          <span>
+            {exclude ? "Without " : "With "}
+            {themes.find((t) => t.id === p.st.topic)?.name} Tag
+          </span>
           <span>Other Described Rounds</span>
           {series.some((x) => x.p.preliminary) && <small>* Preliminary</small>}
         </div>
       </div>
       <details className="source">
         <summary>Period Values</summary>
+        <button
+          className="txt"
+          onClick={() =>
+            download(
+              scoped(
+                [
+                  [
+                    "Period",
+                    "Tagged ($M)",
+                    "Tagged Deals",
+                    "Without Tag ($M)",
+                    "Without Tag Deals",
+                    "Missing ($M)",
+                    "Missing Deals",
+                    "Stage Difference ($M)",
+                    "Stage Difference Deals",
+                    p.l.low ? "Under $100M ($M)" : "Unverified Remainder ($M)",
+                    "Remainder Deals",
+                    "Run",
+                  ],
+                  ...series.map((x, j) => [
+                    label(j),
+                    ...[x.hit, x.rest, x.absent, x.offset, x.gap].flatMap((v) => [v.cap, v.n]),
+                    p.data.meta.runId,
+                  ]),
+                ],
+                p,
+              ),
+              "theme-coverage",
+            )
+          }
+        >
+          Export Periods <Icon name="export" />
+        </button>
         <div tabIndex={0} role="region" className="wrap" aria-label="Theme Period Values">
           <table>
             <thead>
@@ -199,13 +290,17 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
                 <th>Deals</th>
                 <th>Missing Metadata ($M)</th>
                 <th>Deals</th>
+                <th>Stage Difference ($M)</th>
+                <th>Deals</th>
+                <th>{p.l.low ? "Under $100M" : "Unverified Remainder"} ($M)</th>
+                <th>Deals</th>
               </tr>
             </thead>
             <tbody>
               {series.map((x, j) => (
                 <tr key={x.p.key}>
                   <th>{label(j)}</th>
-                  {[x.hit, x.rest, x.absent].map((v, k) => (
+                  {[x.hit, x.rest, x.absent, x.offset, x.gap].map((v, k) => (
                     <Fragment key={k}>
                       <td>{fmtMillions(v.cap)}</td>
                       <td>{fmtN(v.n)}</td>
@@ -233,6 +328,7 @@ export function ThemeReport(p: Props) {
   const [pick, select] = useState<{ name: string; rows: Deal[] } | null>(null);
   const [focus, choose] = useState<string | null>(null);
   const [limit, more] = useState(5);
+  const [declining, decline] = useState(false);
   const [leader, rank] = useState("companies");
   const m = st.f.measure;
   const companiesList = useMemo(() => companies(rows), [rows]);
@@ -244,6 +340,9 @@ export function ThemeReport(p: Props) {
     [rows],
   );
   const related = useMemo(() => signals(rows, old, topic.id), [rows, old, topic.id]);
+  const descriptors = declining
+    ? related.filter((x) => x.delta < 0).reverse()
+    : related.filter((x) => !old || x.delta >= 0);
   if (l.below || !data.deals)
     return (
       <p>
@@ -256,7 +355,7 @@ export function ThemeReport(p: Props) {
   const current = totalRows(rows),
     former = old ? totalRows(old) : null;
   const covered = minus(l.recorded, book.unknown);
-  const before = prior(st.f);
+
   const chooseRows = (name: string, rows: Deal[]) => {
     select({ name, rows });
   };
@@ -264,7 +363,18 @@ export function ThemeReport(p: Props) {
   return (
     <div className={s.report}>
       <div className={s.heading}>
-        <h2>Theme Intelligence</h2>
+        <div className={s.themes}>
+          {book.overlap.map((t) => (
+            <button
+              aria-pressed={topic.id === t.id}
+              key={t.id}
+              onClick={() => set({ topic: t.id, without: null })}
+            >
+              <span>{t.name}</span>
+            </button>
+          ))}
+        </div>
+
         <div className={s.tools}>
           <Picker
             label="Theme Measure"
@@ -279,19 +389,6 @@ export function ThemeReport(p: Props) {
             onChange={(v) => set({ g: v === "year" ? "y" : v === "quarter" ? "q" : null })}
           />
         </div>
-      </div>
-      <div className={s.themes}>
-        {book.overlap.map((t) => (
-          <button
-            aria-pressed={topic.id === t.id}
-            key={t.id}
-            onClick={() => set({ topic: t.id, without: null })}
-          >
-            <span>{t.name}</span>
-            <strong>{m === "cap" ? fmtCap(t.all.cap) : fmtN(t.all.n)}</strong>
-            <small>{share(t.all[m], l.recorded[m])} of recorded</small>
-          </button>
-        ))}
       </div>
       <div className={s.heading}>
         <div className="tabs">
@@ -330,10 +427,7 @@ export function ThemeReport(p: Props) {
           </small>
         </div>
       </div>
-      <small>
-        {links} · {filterText(meta, st.f)}
-        {before ? " · Change vs " + rangeText(meta, before) : ""}
-      </small>
+
       {exclude && (
         <p>
           Only rounds with descriptors and no matching {topic.name} tag. Missing descriptors and
@@ -342,6 +436,31 @@ export function ThemeReport(p: Props) {
       )}
       {!current.n && <p role="status">No recorded rounds match this group.</p>}
       <Timeline book={book} p={p} exclude={exclude} />
+      <details className="source">
+        <summary>Compare All Themes</summary>
+        <div className="wrap" tabIndex={0} role="region" aria-label="Theme Comparison">
+          <table>
+            <thead>
+              <tr>
+                <th>Theme</th>
+                <th>Capital ($M)</th>
+                <th>Deals</th>
+                <th>Recorded Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {book.overlap.map((t) => (
+                <tr key={t.id}>
+                  <th>{t.name}</th>
+                  <td>{fmtMillions(t.all.cap)}</td>
+                  <td>{fmtN(t.all.n)}</td>
+                  <td>{share(t.all[m], l.recorded[m])}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
       <div className={s.grid}>
         <section data-chart={links + " · Industry Mix"}>
           <h3>Industry Mix</h3>
@@ -428,14 +547,29 @@ export function ThemeReport(p: Props) {
           )}
         </section>
         <section>
-          <h3>{old ? "Emerging Descriptors" : "Related Descriptors"}</h3>
-          <small>At least two rounds · Ranked by {old ? "change in count" : "count"}</small>
-          {!related.length && <p>No recurring descriptors.</p>}
-          {related.slice(0, 6).map((r) => (
+          <div className={s.heading}>
+            <h3>{old ? "Descriptor Changes" : "Related Descriptors"}</h3>
+            {old && (
+              <Picker
+                label="Descriptor Direction"
+                choices={{ up: "Rising & Flat", down: "Declining" }}
+                value={declining ? "down" : "up"}
+                onChange={(v) => decline(v === "down")}
+              />
+            )}
+          </div>
+          <small>
+            {old ? "At least two rounds in either period · Prior → Current" : "At least two rounds"}
+          </small>
+          {!descriptors.length && <p>No matching descriptors.</p>}
+          {descriptors.slice(0, 6).map((r) => (
             <details key={r.name} className={s.detail}>
               <summary>
                 <span>{categoryTitle(r.name)}</span>
-                <b>{fmtN(r.n)}</b>
+                <b>
+                  {r.old !== null ? fmtN(r.old) + " → " : ""}
+                  {fmtN(r.n)}
+                </b>
                 {old && (
                   <small>
                     {r.delta > 0 ? "+" : ""}
@@ -467,21 +601,19 @@ export function ThemeReport(p: Props) {
           </thead>
           <tbody>
             {[
-              topic.name + " Tag",
-              "Without " + topic.name + " Tag",
-              "Missing Descriptors",
-              l.low ? "Deals Under $100M" : "Remaining Aggregate",
-              "Selected Total",
-            ].map((title, i) => {
-              const z = [book.matched, book.untagged, book.unknown, book.residual, l.cur.total][i];
-              return (
-                <tr key={i} className={i === 4 ? "selected-total" : ""}>
-                  <th>{title}</th>
-                  <td>{fmtMillions(z.cap)}</td>
-                  <td>{fmtN(z.n)}</td>
-                </tr>
-              );
-            })}
+              { title: topic.name + " Tag", z: book.matched },
+              { title: "Without " + topic.name + " Tag", z: book.untagged },
+              { title: "Missing Descriptors", z: book.unknown },
+              ...(book.stageGap.n ? [{ title: "Stage Difference · $100M+", z: book.stageGap }] : []),
+              { title: l.low ? "Deals Under $100M" : "Unverified Remainder", z: book.residual },
+              { title: "Selected Total", z: l.cur.total },
+            ].map(({ title, z }) => (
+              <tr key={title} className={title === "Selected Total" ? "selected-total" : ""}>
+                <th>{title}</th>
+                <td>{fmtMillions(z.cap)}</td>
+                <td>{fmtN(z.n)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -500,21 +632,24 @@ export function ThemeReport(p: Props) {
           disabled={!rows.length}
           onClick={() =>
             download(
-              [
-                ["Company", "Round ID", "Date", "Size ($M)", "Group", "Evidence", "Run"],
-                ...rows.map((d) => [
-                  d.company,
-                  d.id,
-                  d.date,
-                  d.size,
-                  links,
-                  tagEvidence(d)
-                    .filter((t) => t.id === topic.id)
-                    .map((t) => t.source + " · " + t.text)
-                    .join(", ") || "No matching descriptor",
-                  meta.runId,
-                ]),
-              ],
+              scoped(
+                [
+                  ["Company", "Round ID", "Date", "Size ($M)", "Group", "Evidence", "Run"],
+                  ...rows.map((d) => [
+                    d.company,
+                    d.id,
+                    d.date,
+                    d.size,
+                    links,
+                    tagEvidence(d)
+                      .filter((t) => t.id === topic.id)
+                      .map((t) => t.source + " · " + t.text)
+                      .join(", ") || "No matching descriptor",
+                    meta.runId,
+                  ]),
+                ],
+                p,
+              ),
               "theme-evidence",
             )
           }

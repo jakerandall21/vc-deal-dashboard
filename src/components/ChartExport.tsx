@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Dialog, Icon, type Props } from "./Atlas";
-import { rangeText, filterText } from "./views/util";
-import { lenses } from "@/lib/surface";
+import { rangeText, filterText, scopeFields } from "./views/util";
+
 import { prior } from "@/lib/ledger";
 import { themes, segments } from "@/lib/classification";
 import s from "./views/Research.module.css";
@@ -37,22 +37,28 @@ async function image(el: HTMLElement, p: Props) {
   const ctx = canvas.getContext("2d")!;
   const w = (canvas.width = Math.max(chart.width + 144, 1200));
   const font = getComputedStyle(document.body).fontFamily;
+  const fields = scopeFields(p);
   const subtitle = [
     rangeText(meta, f),
     old && !(st.view === "explore" && st.chart === "compare") ? "vs " + rangeText(meta, old) : "",
     (st.view === "explore" && st.chart === "compare" ? "A · " : "") + filterText(meta, f),
     st.view === "explore" && st.chart === "breadth"
       ? "All Rounds and Independent Benchmarks"
-      : lenses[st.lens],
+      : fields.Exclusions,
+    el.dataset.scope,
+    fields.Role,
+    fields.Ranking,
     st.view === "explore" && st.chart === "themes"
       ? (st.without ? "Without " : "With ") +
         themes.find((t) => t.id === st.topic)?.name +
         " Tag · Recorded $100M+"
       : "",
-    st.theme && st.view !== "explore" ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name : "",
+    st.theme && st.view !== "explore" && !el.dataset.scope?.includes("Before Theme Filters")
+      ? "Rounds Only · " + themes.find((t) => t.id === st.theme)?.name
+      : "",
     st.segment ? segments.find((t) => t.id === st.segment)?.name : "",
     meta.months[f.to] >= meta.preliminaryFrom ? "Preliminary from " + meta.preliminaryFrom : "",
-    p.reviews ? "Local Classifications" : "",
+    p.reviews ? "Local Classifications · " + fields["Local Reviews"] : "",
   ]
     .filter(Boolean)
     .join("   /   ");

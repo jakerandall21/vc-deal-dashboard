@@ -1,0 +1,151 @@
+"""Run with Python Playwright against a local Atlas build. Every data request is synthetic."""
+import csv
+import os
+from urllib.parse import parse_qs, urlparse
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def fixture():
+    months = [f"{2019 + m // 12}-{m % 12 + 1:02}" for m in range(84)]
+    meta = dict(
+        months=months, dataEnd=months[-1], pulledOn="2026-01-15", preliminaryFrom="2025-11",
+        runId="SYNTHETIC", universe="Test", checks=[], codeMap=[], notes=[], cubeTotals={}, dealFloor=100,
+        branches=[dict(id="tech", name="Technology")],
+        leaves=[dict(id="software", branch="tech", name="Business & productivity software")],
+        geos=[dict(id="us", name="United States")],
+        stages=[dict(id="seed", name="Seed"), dict(id="early", name="Early Stage")],
+        bands=[dict(id="low", name="Under $100M"), dict(id="ge100", name="$100M+")],
+    )
+    dims = dict(it=["leaf", "stage"], ig=["leaf", "geo"], **{"is": ["leaf", "band"]},
+                tgs=["stage", "geo", "band"])
+    cubes = {k: dict(dims=v, **{x: [] for x in ["m", "cap", "n"] + v}) for k, v in dims.items()}
+    deals = []
+    for m in range(len(months)):
+        for i, amount in enumerate([200, 150, 125, 50]):
+            cell = dict(m=m, leaf=0, geo=0, stage=int(i == 2), cap=amount, n=1, band=int(i != 3))
+            for cube in cubes.values():
+                for key in cell:
+                    if key in cube:
+                        cube[key].append(cell[key])
+            if i == 3:
+                continue
+            deals.append(dict(
+                m=m, id=f"d{m}-{i}", companyId=f"c{i}", company=["Arbor", "Birch", "Cedar"][i],
+                date=months[m]+"-15", size=amount, stage=None if (m,i)==(83,0) else cell["stage"],
+                leaf=0, geo=0, type="VC", city="Austin", country="US", investors="Acorn",
+                leads="New Fund" if (m,i)==(83,0) else ["Oak", "Maple", "Elm"][i],
+                verticals="Workflow automation" if i!=2 else "Cloud management",
+                keywords=["AI", "Blockchain", "Enterprise software, AI"][i],
+                desc="Cybersecurity" if i == 0 else None,
+            ))
+    return {"meta.json":meta, "cubes.json":cubes, "deals.json":deals}
+
+
+def run():
+    data = fixture()
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+        page = browser.new_page(viewport={"width":1280, "height":900})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        def mock(route):
+            key = urlparse(route.request.url).path.split("/")[-1]
+            if key in data:
+                route.fulfill(json=data[key])
+            else:
+                route.fulfill(status=404)
+
+        page.route("**/api/data/**", mock)
+
+        def go(query):
+            page.goto("http://127.0.0.1:"+str(int(os.getenv("PORT", "3000")))+"/?"+query)
+            expect(page.get_by_text("Synthetic Demo", exact=True).first).to_be_visible()
+
+        def button(label):
+            return page.get_by_role("button", name=label, exact=True)
+
+        def csv_rows(label):
+            with page.expect_download() as download:
+                button(label).click()
+            with download.value.path().open(encoding="utf-8-sig") as f:
+                return list(csv.DictReader(f))
+
+        go("v=explore&chart=themes&st=seed&band=ge100")
+        table = page.get_by_label("Theme Reconciliation")
+        expect(table.get_by_text("Stage Difference · $100M+").locator("..")).to_contain_text("200")
+        assert table.get_by_text("Deals Under $100M").locator("..").locator("td").all_text_contents()==["0","0"]
+        page.get_by_text("Period Values", exact=True).click()
+        periods = csv_rows("Export Periods")
+        assert sum(float(r["Stage Difference ($M)"]) for r in periods)==200
+        assert all(float(r["Under $100M ($M)"])==0 for r in periods)
+
+        go("v=industries&l=software&theme=crypto")
+        segment = page.locator("button.irank").filter(has_text="Workflow Automation")
+        expect(segment).to_contain_text("24")
+        segment.click()
+        expect(page.locator(".dintro")).to_contain_text("24 rounds")
+        button("Business & Productivity Software").click()
+        page.locator("button[aria-label*='Workflow Automation'][aria-label*='Subset']").click()
+        expect(page.locator(".dintro")).to_contain_text("12 rounds")
+        assert parse_qs(urlparse(page.url).query)["theme"]==["crypto"]
+        button("Business & Productivity Software").click()
+        button("Review Classifications").click()
+        page.get_by_label("Evidence Strength").select_option("Mixed")
+        field=page.get_by_label("Segment for Arbor")
+        field.select_option("security")
+        expect(page.get_by_role("dialog")).to_contain_text("Outside Selection")
+        button("Apply Classification").click()
+        expect(button("Undo")).to_be_visible()
+        expect(page.get_by_label("Segment for Cedar")).to_be_focused()
+        assert len(csv_rows("Export All Decisions")) == 84
+        button("Undo").click()
+        expect(field).to_have_value("")
+        page.keyboard.press("Escape")
+
+        go("v=deals&desk=investors")
+        button("New vs Prior").click()
+        page.locator('[data-name="New Fund"]').click()
+        button("Network").click()
+        page.wait_for_url("**panel=partners*")
+        page.reload()
+        expect(button("New vs Prior")).to_have_attribute("aria-pressed","true")
+        expect(button("Network")).to_have_attribute("aria-pressed","true")
+        tx = page.locator("button[data-deal]")
+        expect(tx).to_have_count(1)
+        tx.click()
+        expect(button("Next Company")).to_be_disabled()
+        expect(button("Previous Company")).to_be_disabled()
+        button("Back to New Fund").click()
+        expect(tx).to_be_focused()
+        expect(button("Network")).to_have_attribute("aria-pressed","true")
+        go("v=deals&desk=investors&role=leads&investor=Maple")
+        page.get_by_label("Find Investor").fill("Oak")
+        expect(page.locator('[data-chart="Investor Profile"] h2')).to_have_text("Maple")
+        ranking=csv_rows("Export Ranking")
+        assert len(ranking)==1 and ranking[0]["Investor"]=="Oak" and ranking[0]["Role"]=="Lead Rounds"
+        assert len(ranking[0]["Deal IDs"].split(" | "))==int(ranking[0]["Lead Rounds"])==11
+        page.set_viewport_size({"width":320,"height":800})
+        button("Back to Ranking").click()
+        trigger = page.locator('[data-name="Oak"]')
+        trigger.click()
+        expect(button("Back to Ranking")).to_be_in_viewport()
+        button("Back to Ranking").click()
+        expect(trigger).to_be_focused()
+        go("v=explore&chart=themes&from=2019-01")
+        slider=page.get_by_label("Inspect Theme Periods")
+        expect(button("Earlier Periods")).to_be_enabled()
+        slider.press("Home")
+        expect(slider).to_have_value("0")
+        slider.press("End")
+        expect(slider).to_have_value("83")
+        assert slider.evaluate("el=>el.parentNode.children[1].getBoundingClientRect().width")>=10
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        assert not errors, errors
+        browser.close()
+        print("Atlas browser regressions passed")
+
+
+if __name__ == "__main__":
+    run()

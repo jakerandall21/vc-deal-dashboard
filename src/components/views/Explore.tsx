@@ -771,6 +771,13 @@ function Compare(p: Props) {
 
 export function Explore(p: Props) {
   const { st, set, data, l, previous, blocked } = p;
+  function changeChart(chart: string) {
+    set(
+      chart === "monitor"
+        ? { chart, from: data.meta.months[st.f.to], to: data.meta.months[st.f.to], compare: null }
+        : { chart },
+    );
+  }
   function render() {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
@@ -787,25 +794,18 @@ export function Explore(p: Props) {
     return <Curve key={String(st.companies)} points={points} old={old} p={p} />;
   }
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-themes={st.chart === "themes" || undefined}>
       <div className={styles.heading}>
         <div>
-          <h1>Market Analysis</h1>
+          <h1>{st.chart === "themes" ? "Theme Intelligence" : "Market Analysis"}</h1>
           <p>{filterText(data.meta, st.f)}</p>
+        </div>
+        <div className={styles.analysisMenu}>
+          <Picker label="Analysis View" value={st.chart} choices={charts} onChange={changeChart} />
         </div>
         <div className={"tabs " + styles.tabs}>
           {Object.entries(charts).map(([chart, name]) => (
-            <button
-              key={chart}
-              aria-pressed={chart === st.chart}
-              onClick={() =>
-                set(
-                  chart === "monitor"
-                    ? { chart, from: data.meta.months[st.f.to], to: data.meta.months[st.f.to], compare: null }
-                    : { chart },
-                )
-              }
-            >
+            <button key={chart} aria-pressed={chart === st.chart} onClick={() => changeChart(chart)}>
               {name}
             </button>
           ))}

@@ -95,13 +95,13 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
               deal: null,
               origin: null,
               ...(back === "deals"
-                ? { page: i >= st.topN ? Math.floor(i / st.topN) + 1 : null }
+                ? { page: st.desk === "rounds" && i >= st.topN ? Math.floor(i / st.topN) + 1 : null }
                 : { v: back }),
             })
           }
         >
           <Icon name="left" />
-          Back to {pages[back]}
+          Back to {back === "deals" && st.desk === "investors" ? st.investor : pages[back]}
         </button>
         <div>
           <button

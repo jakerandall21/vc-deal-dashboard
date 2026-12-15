@@ -154,7 +154,8 @@ function selected(data: Data, f: Filters, by: "m" | "band" | null) {
   const res = query(cubes, meta, f, by);
   if (!res) throw Error("Unsupported scope");
   if (!removed?.length) return res;
-  if (f.stage !== null && unknownStage(data, f)) throw Error("Cannot allocate an unmapped exclusion to a stage");
+  if (f.stage !== null && unknownStage(data, f))
+    throw Error("Cannot allocate an unmapped exclusion to a stage");
   const floor = meta.bands.findIndex((b) => b.id === "ge100");
   for (const d of filterRows({ ...data, deals: removed }, f)) {
     const v = { cap: d.size, n: 1 };
@@ -200,7 +201,7 @@ export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
     z.cap = addCap(z.cap, d.size);
     byMonth.set(d.m, z);
   }
-  const offsets: Agg[] = [];
+  const offsets = new Map<number, Agg>();
   if (!below && data.deals) {
     for (let m = f.from; m <= f.to; m++) {
       const actual = byMonth.get(m) ?? zero,
@@ -213,12 +214,14 @@ export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
             .map((g) => g.difference),
         );
         if (equal(sum([actual, gap]), expected)) {
-          offsets.push(gap);
+          offsets.set(m, gap);
           continue;
         }
       }
       if (high ? !equal(diff, zero) : diff.n > 0 || diff.cap > 1e-9)
-        issues.push(`${meta.months[m]} · rows minus ${high ? "floor cube" : "selected total"}: ${exact(diff)}`);
+        issues.push(
+          `${meta.months[m]} · rows minus ${high ? "floor cube" : "selected total"}: ${exact(diff)}`,
+        );
     }
   }
   if (eligible && low && !equal(sum([eligible, low]), cur.total))
@@ -233,7 +236,8 @@ export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
     cur,
     rows,
     recorded,
-    stageGap: sum(offsets),
+    stageGap: sum(offsets.values()),
+    stageOffsets: offsets,
     eligible,
     low,
     below,
@@ -285,7 +289,9 @@ export function partition(data: Data, f: Filters, dim: Dim): Slice[] | null {
           : { ...f, branch: id }
         : {
             ...f,
-            [dim]: { stage: meta.stages, geo: meta.geos, band: meta.bands }[dim].findIndex((d) => d.id === id),
+            [dim]: { stage: meta.stages, geo: meta.geos, band: meta.bands }[dim].findIndex(
+              (d) => d.id === id,
+            ),
           };
     const res = selected(data, next, "m");
     return { id, name, total: res.total, trend: seriesByPeriod(meta, f, res.byKey).map((d) => d.v) };
@@ -396,5 +402,44 @@ export function auditCoverage({ meta, cubes, deals }: Data) {
       issues.push(key + " · " + label + " · records minus tgs $100M+ band · " + exact(diff));
     }
   }
+  if (!issues.length) issues.push(...auditBounds({ meta, cubes, deals }).issues);
   return { issues, gaps };
+}
+
+// Industry × stage and industry × geography are all-size cubes. The recorded
+// population is a lower bound. Never join those two cubes or infer a stage.
+export function auditBounds({ meta, cubes, deals }: Data) {
+  const issues: string[] = [];
+  let checked = 0;
+  for (const [cube, axis] of [
+    ["it", "stage"],
+    ["ig", "geo"],
+  ] as const) {
+    const c = cubes[cube],
+      cells = new Map<string, Agg>();
+    function add(m: number, leaf: number, index: number, delta: Agg) {
+      const key = [m, leaf, index].join("/");
+      cells.set(key, sum([cells.get(key) ?? zero, delta]));
+    }
+    for (let i = 0; i < c.m.length; i++) add(c.m[i], c.leaf![i], c[axis]![i], { n: c.n[i], cap: c.cap[i] });
+    for (const d of deals ?? []) {
+      const index = d[axis];
+      if (index !== null) add(d.m, d.leaf, index, { n: -1, cap: -d.size });
+    }
+    checked += cells.size;
+    for (const [key, residual] of cells) {
+      if (residual.n < 0 || residual.cap < 0 || (!residual.n && residual.cap !== 0)) {
+        const [m, leaf, index] = key.split("/").map(Number);
+        issues.push(
+          [
+            meta.months[m],
+            meta.leaves[leaf].name,
+            (axis === "stage" ? meta.stages : meta.geos)[index].name,
+            "Impossible remainder " + exact(residual),
+          ].join(" · "),
+        );
+      }
+    }
+  }
+  return { checked, issues };
 }
