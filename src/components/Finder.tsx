@@ -136,7 +136,7 @@ export function Finder({ p, target, change }: FinderProps) {
         aria-keyshortcuts="Meta+k Control+k"
       >
         <Icon name="search" />
-        Search <kbd>⌘ K</kbd>
+        Search <kbd aria-hidden="true" />
       </button>
       {(visible || target) && (
         <Overlay

@@ -4,6 +4,9 @@
   font-weight: 550;
   gap: 5px;
 }
+.trigger kbd::before {
+  content: "⌘ K";
+}
 .trigger kbd {
   font: inherit;
   color: var(--muted);

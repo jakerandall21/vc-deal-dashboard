@@ -61,6 +61,7 @@ test("Candidates require bidirectional unique keys even outside the filtered per
   const other = { ...deal, companyId: "b", id: "bb", date: "2023-02-01" };
   const matched = enrich([deal], setup()).get("aa");
   assert.equal(matched.candidate.cik, "1234");
+  assert.equal(matched.flags.registration, true);
   assert.equal(matched.candidate.registration[1], "S-1");
   assert.equal(matched.host, "cloud.example");
   assert.equal(matched.flags.tags, false);

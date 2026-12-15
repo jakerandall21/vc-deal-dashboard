@@ -121,6 +121,10 @@ export const fields = {
     "SEC Issuer Candidate",
     "Exact normalized company and city on an original non-pooled Form D of any size. One Company ID per CIK in both directions. A candidate can use evidence filed later.",
   ],
+  registration: [
+    "S-1 or F-1 on File",
+    "Recorded rounds with a candidate SEC issuer and an S-1 or F-1 under the same CIK. The first registration in the archive can precede or follow the round. This does not establish an IPO.",
+  ],
   valuation: [
     "Valuation Pair",
     "Both pre-money and post-money values are positive. Coverage measures availability, not arithmetic agreement.",
@@ -193,6 +197,7 @@ export function enrich(history: Deal[], registry?: RegistryIndex) {
     const capped = leads >= 12 || participants >= 40;
     const flags: Record<Field, boolean | null> = {
       issuer: registry ? !!candidate : null,
+      registration: registry ? !!candidate?.registration : null,
       valuation: (d.pre ?? 0) > 0 && (d.post ?? 0) > 0,
       lead: leads > 0,
       roster: leads + participants > 0 && !capped,

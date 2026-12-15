@@ -115,10 +115,12 @@ type Row = ReturnType<typeof coverage>["rows"][number];
 function explanation(row: Row, field: Field) {
   const { candidate: c, d } = row;
   switch (field) {
+    case "registration":
     case "issuer":
       return c ? (
         <>
           <Link href={archiveUrl(c)}>Form D · {fmtDate(c.day)}</Link>
+          {field === "registration" && !c.registration && " · No Registration Found"}
           {c.registration && (
             <Link href={archiveUrl(c, c.registration[2])}>
               {c.registration[1]} · {fmtDate(c.registration[0])}
@@ -344,9 +346,11 @@ function CoverageBook(p: Props) {
             {partial ? "—" : fmtMeasure(selected.present[m], m)} <small> / {fmtMeasure(total, m)}</small>
           </strong>
           <p>{fields[field][1]}</p>
-          {field === "issuer" && (
+          {(field === "issuer" || field === "registration") && !partial && (
             <p>
-              SEC through {monthLabel(secEnd)} · Company evidence only. Dates can fall outside the selection.
+              {fmtN(new Set(book.rows.filter((r) => r.flags[field]).map((r) => r.d.companyId)).size)} distinct
+              companies covered · SEC through {monthLabel(secEnd)} · Company evidence only. Dates can fall
+              outside the selection.
             </p>
           )}
           {registry === null && (

@@ -256,7 +256,7 @@ def run():
         groups=csv_rows("Export Groups")
         assert len(groups)==12 and sum(int(x["Covered Deals"]) for x in groups)==36
         summary=csv_rows("Export Summary")
-        assert len(summary)==8 and int(summary[0]["Unavailable Deals"])==36
+        assert len(summary)==9 and int(summary[0]["Unavailable Deals"])==36
         exported=csv_rows("Export Coverage")
         assert len(exported)==36 and exported[0]["SEC Candidate Status"]=="Unavailable"
         page.get_by_label("Selected Field").get_by_role("button",name="Arbor").first.click()
