@@ -316,7 +316,7 @@ function Shell({
           </button>
           <nav aria-label="Views">
             {Object.entries(pages).map(([v, title]) => (
-              <button key={v} aria-current={v === view ? "page" : undefined} onClick={() => set({ v })}>
+              <button key={v} aria-current={v === view ? "page" : undefined} onClick={() => set(v==="explore" ? {v,chart:"review"} : { v })}>
                 {title}
               </button>
             ))}

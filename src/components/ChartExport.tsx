@@ -115,7 +115,7 @@ export function ChartExport({ p }: { p: Props }) {
   const [options, set] = useState<HTMLElement[] | null>(null),
     [busy, wait] = useState(false),
     [error, fail] = useState(false);
-  if (p.blocked || p.st.view === "methods") return null;
+  if (p.blocked || p.st.view === "methods" || (p.st.view==="explore" && p.st.chart==="research")) return null;
   return (
     <>
       <button

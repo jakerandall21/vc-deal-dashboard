@@ -251,6 +251,13 @@ export function Readout({ row, status }: { row: Row; status: Status }) {
         <b>{priceGroups[price.group]}</b> · {fmtCap(price.threshold)} tolerance
         {price.gap !== null ? " · " + ((price.gap / d.size) * 100).toFixed(1) + "% of size" : ""}
       </p>
+      {row.comparison && (
+        <p>
+          <b>Since {fmtDate(row.comparison.date)}</b> · Prior post {fmtCap(row.comparison.post)} → current pre{" "}
+          {fmtCap(row.comparison.pre)} · {row.comparison.multiple.toFixed(2)}×. Prior recorded $100M+ round
+          only. Share classes and intervening smaller rounds are unverified.
+        </p>
+      )}
       {context.split && (
         <p>
           <b>Both Components</b> · {detail(context.split.equity)} equity + {detail(context.split.other)} other

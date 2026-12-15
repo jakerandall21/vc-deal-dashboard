@@ -281,7 +281,8 @@ export function Overview(props: Props) {
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
       <div className="research-links">
-        <button className="txt" onClick={() => set({ v: "explore", chart: "evidence",queue:null, take:null })}>
+        <button className="txt" onClick={()=>set({v:"explore",chart:"review"})}>Market Review <Icon name="arrow"/></button>
+        <button className="txt" onClick={() => set({ v: "explore", chart: "evidence",queue:null, take:null,proof:null,gapOrder:null })}>
           Evidence <Icon name="arrow" />
         </button>
         <button className="txt" onClick={() => set({ v: "explore", chart: "breadth" })}>
@@ -302,7 +303,7 @@ export function Overview(props: Props) {
           Theme Intelligence <Icon name="arrow" />
         </button>
         <button className="txt" onClick={() => set({ v: "explore", chart: "attribution" })}>
-          View Attribution <Icon name="arrow" />
+          Attribution <Icon name="arrow" />
         </button>
         <button
           className="txt"

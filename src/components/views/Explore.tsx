@@ -1,3 +1,4 @@
+import { MarketReview, FinancingResearch } from "./MarketReview";
 import { Evidence } from "./Evidence";
 import { ThemeReport } from "./Signals";
 import { Breadth, SideBySide } from "./Intelligence";
@@ -14,6 +15,8 @@ import { rangeText, filterText } from "./util";
 import styles from "./Explore.module.css";
 
 const charts = {
+  review: "Review",
+  research: "Financings",
   breadth: "Breadth",
   themes: "Themes",
   compare: "Compare",
@@ -773,7 +776,10 @@ function Compare(p: Props) {
 
 export function Explore(p: Props) {
   const { st, set, data, l, previous, blocked } = p;
+  const primary = ["review", "research", "breadth", "themes", "momentum", "evidence"];
+  const other = Object.entries(charts).filter(([id]) => !primary.includes(id));
   function changeChart(chart: string) {
+    if (chart === "more") return;
     set(
       chart === "monitor"
         ? { chart, from: data.meta.months[st.f.to], to: data.meta.months[st.f.to], compare: null }
@@ -781,8 +787,10 @@ export function Explore(p: Props) {
     );
   }
   function render() {
+    if (st.chart === "research") return <FinancingResearch {...p} />;
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "review") return <MarketReview {...p} />;
     if (st.chart === "evidence")
       return !data.deals || l.below ? (
         <RowStatus data={data} l={l} />
@@ -806,30 +814,44 @@ export function Explore(p: Props) {
       <div className={styles.heading}>
         <div>
           <h1>
-            {st.chart === "themes"
-              ? "Theme Intelligence"
-              : st.chart === "evidence"
-                ? "Evidence"
-                : "Market Analysis"}
+            {st.chart === "review"
+              ? "Market Review"
+              : st.chart === "research"
+                ? "Financing Research"
+                : st.chart === "themes"
+                  ? "Theme Intelligence"
+                  : st.chart === "evidence"
+                    ? "Evidence"
+                    : "Market Analysis"}
           </h1>
-          <p>{filterText(data.meta, st.f)}</p>
+          <p>
+            {st.chart === "research" ? "Public Sources · All Markets and Dates" : filterText(data.meta, st.f)}
+          </p>
         </div>
         <div className={styles.analysisMenu}>
           <Picker label="Analysis View" value={st.chart} choices={charts} onChange={changeChart} />
         </div>
         <div className={"tabs " + styles.tabs}>
-          {Object.entries(charts).map(([chart, name]) => (
-            <button key={chart} aria-pressed={chart === st.chart} onClick={() => changeChart(chart)}>
-              {name}
-            </button>
-          ))}
+          {Object.entries(charts)
+            .filter(([id]) => primary.includes(id))
+            .map(([chart, name]) => (
+              <button key={chart} aria-pressed={chart === st.chart} onClick={() => changeChart(chart)}>
+                {name}
+              </button>
+            ))}
+          <Picker
+            label="More Analysis"
+            value={primary.includes(st.chart) ? "more" : st.chart}
+            choices={{ more: "More", ...Object.fromEntries(other) }}
+            onChange={changeChart}
+          />
         </div>
       </div>
-      {st.chart !== "compare" && <Windows {...p} />}
+      {st.chart !== "compare" && st.chart !== "research" && <Windows {...p} />}
       {st.theme && st.chart === "evidence" && (
         <p>Evidence uses all recorded rounds in the market selection before theme filters.</p>
       )}
-      {st.theme && st.chart !== "themes" && st.chart !== "evidence" && (
+      {st.theme && st.chart !== "research" && st.chart !== "themes" && st.chart !== "evidence" && (
         <p>Theme filters apply to deal records only. Market analysis uses the full cube selection.</p>
       )}
       {render()}

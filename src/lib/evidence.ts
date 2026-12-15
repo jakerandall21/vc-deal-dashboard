@@ -71,12 +71,18 @@ export const queues = {
   ai: "AI in Description Only",
   duplicate: "Same-Day Rounds",
   repeat: "Repeat Financing",
+  higher: "Higher Pre-Money",
+  lower: "Lower Pre-Money",
+  flat: "Unchanged Pre-Money",
+  repriced: "Valuation Comparisons",
 };
 export type Queue = keyof typeof queues;
 
 export function indexHistory(history: Deal[], filings: Filing[] = []) {
   const links = issuerLinks(history);
   const prior = new Map<string, { date: string | null; sameDay: boolean; returning: string[] }>();
+  // Never skip over an unpriced intervening round or pick between same-day IDs.
+  const comparisons = new Map<string, { post: number; pre: number; date: string; multiple: number }>();
   const companies = new Map<string, Deal[]>();
   for (const d of history) {
     if (!d.companyId) continue;
@@ -90,6 +96,21 @@ export function indexHistory(history: Deal[], filings: Filing[] = []) {
       let end = i + 1;
       while (end < rounds.length && rounds[end].date === rounds[i].date) end++;
       for (const d of rounds.slice(i, end)) {
+        const last = rounds[i - 1];
+        if (
+          end === i + 1 &&
+          last?.post &&
+          last.post > 0 &&
+          d.pre &&
+          d.pre > 0 &&
+          last.date !== rounds[i - 2]?.date
+        )
+          comparisons.set(d.id, {
+            post: last.post,
+            pre: d.pre,
+            date: last.date,
+            multiple: d.pre / last.post,
+          });
         prior.set(d.id, {
           date: rounds[i - 1]?.date ?? null,
           sameDay: end - i > 1,
@@ -100,10 +121,11 @@ export function indexHistory(history: Deal[], filings: Filing[] = []) {
       i = end;
     }
   }
-  return { links, prior, sec: filingLinks(history, filings) };
+  return { links, prior, comparisons, sec: filingLinks(history, filings) };
 }
 export function investigate(d: Deal, meta: Meta, index: ReturnType<typeof indexHistory>, rank?: number) {
   const prior = index.prior.get(d.id);
+  const comparison = index.comparisons.get(d.id);
   const sources = index.links.get(d.id) ?? [];
   const context = financingContext(d, sources, index.sec.get(d.id));
   const price = context.price;
@@ -134,8 +156,12 @@ export function investigate(d: Deal, meta: Meta, index: ReturnType<typeof indexH
     ai: !!ai && ai.test.test((d.desc ?? "").toLowerCase()) && !tags(d).some((t) => t.id === ai.id),
     duplicate: !!prior?.sameDay,
     repeat: !!prior?.date,
+    repriced: !!comparison,
+    higher: !!comparison && comparison.pre > comparison.post,
+    lower: !!comparison && comparison.pre < comparison.post,
+    flat: !!comparison && comparison.pre === comparison.post,
   };
-  return { d, flags, sources, price, prior, context, rank };
+  return { d, flags, sources, price, prior, context, rank, comparison };
 }
 
 export function evidenceBook(l: Ledger, meta: Meta, index: ReturnType<typeof indexHistory>) {
@@ -169,6 +195,14 @@ export function evidenceBook(l: Ledger, meta: Meta, index: ReturnType<typeof ind
       amounts.mismatch,
     ) &&
     equal(sum([amounts.unpaired, pairs]), l.recorded) &&
+    equal(sum([amounts.higher, amounts.lower, amounts.flat]), amounts.repriced) &&
+    equal(
+      sum([
+        amounts.repriced,
+        totalRows(items.filter((x) => x.flags.repeat && !x.comparison).map((x) => x.d)),
+      ]),
+      amounts.repeat,
+    ) &&
     equal(sum([amounts.short, amounts.excess, amounts.nonpositive]), amounts.mismatch) &&
     equal(
       sum([amounts.public, totalRows(items.filter((x) => !x.flags.public).map((x) => x.d))]),

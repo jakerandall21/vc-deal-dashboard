@@ -207,6 +207,42 @@ def run():
         exported=csv_rows("Export Queue")
         assert len(exported)==50 and exported[-1]["Selection Rank"]=="50"
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # The review inherits selection, exact global exclusions and evidence.
+        go("v=explore&chart=review")
+        page.get_by_label("Round Scenarios").get_by_role("button",name=re.compile("Exclude Global Top 10")).click()
+        expect(page.get_by_label("Round Selection")).to_have_value("top10")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        rows=csv_rows("Export Drivers")
+        assert len(rows)==1 and int(rows[0]["Current Deals"])==38 and float(rows[0]["Current ($M)"])==4300
+        page.get_by_label("Round Scenarios").get_by_role("button",name=re.compile("All Rounds")).click()
+        expect(page.get_by_label("Round Selection")).to_have_value("all")
+        button("Next Six Financings").click()
+        expect(page.get_by_label("Selected Financing")).to_contain_text("7 of 36")
+        page.reload()
+        expect(page.get_by_label("Selected Financing")).to_contain_text("7 of 36")
+        button("Previous Six Financings").click()
+        expect(page.get_by_label("Selected Financing")).to_contain_text("1 of 36")
+        button("Next Financing").click()
+        expect(button("Previous Financing")).to_be_enabled()
+        button("Back to List").click()
+        assert page.evaluate('document.activeElement.getAttribute("aria-pressed")')=="true"
+        page.get_by_label("Review Financings").select_option("mismatch")
+        expect(page.get_by_label("Selected Financing")).to_contain_text("Elm Labs")
+        expect(page.get_by_label("Selected Financing")).to_contain_text("Both Components")
+        button("Open Queue").click()
+        expect(page.get_by_label("Review Queue",exact=True)).to_have_value("mismatch")
+        page.get_by_label("Analysis View").select_option("research")
+        button("Breakdowns Only").click()
+        expect(page).to_have_url(re.compile("breakdowns=1"))
+        page.reload()
+        expect(button("Breakdowns Only")).to_have_attribute("aria-pressed","true")
+        assert len(csv_rows("Export Statements"))==15
+        page.get_by_label("Research Investor").select_option("Sequoia Capital")
+        expect(page).to_have_url(re.compile("backer=Sequoia"))
+        assert len(csv_rows("Export Statements"))==4
+        page.get_by_label("Research Issuer").select_option("Databricks")
+        expect(page.get_by_text("Unfunded Revolver",exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors, errors
         browser.close()
         print("Atlas browser regressions passed")

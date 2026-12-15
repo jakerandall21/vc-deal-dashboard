@@ -1031,3 +1031,38 @@ test("a staging candidate must match all monthly controls and cannot redefine a 
   });
   assert.equal(differences(prior, next).revisions.changed, 0);
 });
+
+test("valuation comparisons use only the directly preceding unique recorded close", () => {
+  const row = { id: "1", company: "Example", companyId: "a", date: "2025-01-01", post: 1000, pre: 800 };
+  const next = { ...row, id: "2", date: "2025-03-01", pre: 900 };
+  const compare = (rows) => indexHistory(rows).comparisons.get("2");
+  assert.deepEqual(compare([next, row]), { post: 1000, pre: 900, date: row.date, multiple: 0.9 });
+  for (const mid of [
+    { ...row, id: "3" },
+    { ...next, id: "3" },
+    { ...row, post: 0, date: "2025-02-01", id: "3" },
+  ])
+    assert.equal(compare([row, mid, next]), undefined);
+  assert.equal(compare([row, { ...next, companyId: "different" }]), undefined);
+  assert.equal(compare([row, { ...next, pre: 0 }]), undefined);
+});
+
+test("repeat pricing and unpriced observations reconcile in count and capital", () => {
+  const input = fixture();
+  input.deals.forEach((d, i) =>
+    Object.assign(d, {
+      companyId: "same",
+      date: input.meta.months[d.m] + "-0" + (i + 1),
+      post: 1000,
+      pre: [500, 1100, 1000, 800, null][i],
+    }),
+  );
+  const l = ledger(input, f);
+  const book = evidenceBook(l, input.meta, indexHistory(input.deals));
+  assert.equal(book.valid, true);
+  assert.deepEqual(
+    ["repeat", "repriced", "higher", "flat", "lower"].map((k) => book.amounts[k].n),
+    [4, 3, 1, 1, 1],
+  );
+  assert.deepEqual(sum([book.amounts.higher, book.amounts.flat, book.amounts.lower]), book.amounts.repriced);
+});

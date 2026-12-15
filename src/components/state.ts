@@ -40,6 +40,11 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "queue",
     "gapOrder",
     "proof",
+    "issuer",
+    "backer",
+    "breakdowns",
+    "reviewList",
+    "focusRound",
     "take",
     "desk",
     "peers",
@@ -184,14 +189,29 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     topic: sp.get("topic") ?? theme ?? "ai",
     without: sp.get("without") === "1",
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
+    reviewList:
+      (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
+    focusRound: sp.get("focusRound"),
+    breakdowns: sp.get("breakdowns") === "1",
+    issuer: sp.get("issuer"),
+    backer: sp.get("backer"),
     queue: queue as Queue,
     proof,
     gapOrder: sp.get("gapOrder") === "1" && queue !== "largest",
     take,
     chart:
-      ["evidence", "themes", "breadth", "compare", "migration", "momentum", "attribution", "monitor"].find(
-        (k) => k === sp.get("chart"),
-      ) ?? "concentration",
+      [
+        "review",
+        "research",
+        "evidence",
+        "themes",
+        "breadth",
+        "compare",
+        "migration",
+        "momentum",
+        "attribution",
+        "monitor",
+      ].find((k) => k === sp.get("chart")) ?? "concentration",
     companies: sp.get("unit") === "companies",
     relative: sp.get("relative") === "1",
     theme: view === "explore" && sp.get("chart") === "themes" ? null : theme,
@@ -241,12 +261,26 @@ export function useUrlState(meta: Meta | undefined) {
       if (("v" in patch || "desk" in patch) && !("role" in patch)) p.delete("role");
       if ("v" in patch || "desk" in patch) for (const key of ["invMix", "panel", "fresh"]) p.delete(key);
       if (["b", "l", "v", "theme", "band"].some((k) => k in patch)) p.delete("backTheme");
+      if (("chart" in patch && patch.chart !== "research") || ("v" in patch && patch.v !== "explore")) {
+        p.delete("issuer");
+        p.delete("backer");
+        p.delete("breakdowns");
+      }
       if ("chart" in patch && patch.chart !== "evidence") {
         p.delete("queue");
         p.delete("gapOrder");
         p.delete("proof");
         p.delete("take");
       }
+      if (
+        ("chart" in patch && patch.chart !== "review") ||
+        ("v" in patch && patch.v !== "explore" && patch.origin !== "explore")
+      ) {
+        p.delete("reviewList");
+        p.delete("focusRound");
+      }
+      if (["ex", "st", "geo", "from", "to", "b", "l", "band", "reviewList"].some((k) => k in patch))
+        p.delete("focusRound");
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");
       if ("axis" in patch && !("vs" in patch)) p.delete("vs");
       if (resets) {

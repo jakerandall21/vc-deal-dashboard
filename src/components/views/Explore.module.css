@@ -551,3 +551,22 @@
     row-gap: 3px;
   }
 }
+.page .heading .tabs button {
+  font-size: 14px;
+  padding: 7px 10px;
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .page .heading .tabs {
+    display: none;
+  }
+  .page .analysisMenu {
+    display: block;
+  }
+}
+
+.page .heading .tabs :global(.f) {
+  font-size: 14px;
+  padding: 7px 10px;
+  font-weight: 530;
+  color: var(--evergreen);
+}

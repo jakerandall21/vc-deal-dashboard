@@ -210,6 +210,12 @@ export function verify(input, lib) {
     issuerCandidates: complete.amounts.sources.n,
     priceFlags: complete.amounts.mismatch.n,
     repeatFinancings: complete.amounts.repeat.n,
+    priorPricing: {
+      paired: complete.amounts.repriced.n,
+      higher: complete.amounts.higher.n,
+      lower: complete.amounts.lower.n,
+      flat: complete.amounts.flat.n,
+    },
     boundsChecked: auditBounds(input).checked,
   };
 }

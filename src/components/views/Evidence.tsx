@@ -21,7 +21,7 @@ const sourceTiming = (a: Announcement, d: Deal) => {
     ? "Round Date"
     : Math.abs(days) + " Day" + (Math.abs(days) === 1 ? "" : "s") + (days < 0 ? " Before" : " Later");
 };
-function Sources({ row }: { row: Row }) {
+export function Sources({ row }: { row: Row }) {
   return (
     <div className={s.sources}>
       {row.sources.map((a) => (
@@ -310,6 +310,9 @@ export function Evidence(p: Props) {
             "Post ($M)",
             "Post Less Pre and Size ($M)",
             "Previous Recorded Date",
+            "Prior Recorded Post ($M)",
+            "Current Pre / Prior Recorded Post",
+            "Valuation Direction",
             "Returning Names",
             "Source Dates",
             "Issuer Amounts (Millions; Source Currency)",
@@ -368,6 +371,9 @@ export function Evidence(p: Props) {
               d.post,
               price.gap === null ? null : Number(price.gap.toFixed(9)),
               prior?.date ?? null,
+              row.comparison?.post ?? null,
+              row.comparison?.multiple ?? null,
+              row.comparison ? (row.flags.higher ? "Higher" : row.flags.lower ? "Lower" : "Flat") : null,
               prior?.returning.join(" | ") ?? null,
               sources.map((a) => a.date).join(" | "),
               sources.map((a) => (a.currency ?? "USD") + " " + a.qualifier + a.amount).join(" | "),
@@ -536,6 +542,13 @@ export function Evidence(p: Props) {
               {fmtN(subtotal.n)} rounds · {fmtCap(subtotal.cap)} ·{" "}
               {fmtN(rows.filter((x) => x.flags.public).length)} with public candidates · Signals can overlap
             </p>
+            {["higher", "lower", "flat", "repriced"].includes(st.queue) && (
+              <p>
+                Current pre-money compared with the preceding recorded $100M+ post-money for the same company
+                ID across full history. Same-day ties are excluded. Smaller rounds and share-class differences
+                may be missing.
+              </p>
+            )}
             <Catalog />
             <details className={s.rules}>
               <summary>How Evidence Is Matched</summary>
@@ -572,6 +585,10 @@ export function Evidence(p: Props) {
               const labels = flagList(row).filter(
                 (k) =>
                   ![
+                    "repriced",
+                    "higher",
+                    "lower",
+                    "flat",
                     "public",
                     "structure",
                     "largest",
@@ -619,6 +636,12 @@ export function Evidence(p: Props) {
                       <small className={s.gap}>
                         {priceGroups[price.group]} · {price.gap > 0 ? "+" : ""}
                         {fmtCap(price.gap)}
+                      </small>
+                    )}
+                    {row.comparison && (
+                      <small>
+                        Prior post {fmtCap(row.comparison.post)} → current pre {fmtCap(row.comparison.pre)} ·{" "}
+                        {row.comparison.multiple.toFixed(2)}×
                       </small>
                     )}
                     {prior?.returning.length ? (
