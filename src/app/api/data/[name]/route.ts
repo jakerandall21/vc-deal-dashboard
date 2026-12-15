@@ -7,7 +7,14 @@ import { createDecipheriv } from "node:crypto";
 // sensitive env var DATA_KEY. Local development: plain ./data/{name} (gitignored).
 // The whole deployment sits behind Vercel Authentication, so only signed-in members of
 // the Vercel team reach this handler.
-const ALLOWED = new Set(["meta.json", "cubes.json", "deals.json", "versions.json", "form-d.json"]);
+const ALLOWED = new Set([
+  "meta.json",
+  "cubes.json",
+  "deals.json",
+  "versions.json",
+  "form-d.json",
+  "issuers.json",
+]);
 
 export async function GET(req: Request, ctx: { params: Promise<{ name: string }> }) {
   const { name } = await ctx.params;
@@ -19,8 +26,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ name: string }>
   };
   try {
     // A public-only reference set. Read on demand and join inside Atlas.
-    if (name === "form-d.json") {
-      const body = await readFile(path.join(process.cwd(), "research", "form-d.json.gz"));
+    if (name === "form-d.json" || name === "issuers.json") {
+      const body = await readFile(path.join(process.cwd(), "research", name + ".gz"));
       return new Response(new Uint8Array(body), {
         headers: { ...headers, "Content-Type": "application/octet-stream", "X-Data-Gzip": "1" },
       });

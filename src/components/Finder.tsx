@@ -19,6 +19,8 @@ const key = (t: Target) => t.kind + ":" + t.id;
 type Entry = { id: string; title: string; group: string; target?: Target; patch?: Patch };
 const views = {
   review:"Market Review",research:"Financing Research · Public Issuers and Investors",
+  coverage: "Data Coverage · Quality and SEC Issuers",
+  context: "Market Context · Treasury Yields and SEC Registrations",
   breadth: "Market Breadth",
   themes: "Theme Intelligence",
   momentum: "Industry Momentum Matrix",

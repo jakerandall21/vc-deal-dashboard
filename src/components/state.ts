@@ -37,6 +37,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "ex",
     "compare",
     "chart",
+    "field",
+    "missing",
     "queue",
     "gapOrder",
     "proof",
@@ -199,8 +201,12 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     proof,
     gapOrder: sp.get("gapOrder") === "1" && queue !== "largest",
     take,
+    field: sp.get("field"),
+    missing: sp.get("missing") === "1",
     chart:
       [
+        "coverage",
+        "context",
         "review",
         "research",
         "evidence",
@@ -265,6 +271,10 @@ export function useUrlState(meta: Meta | undefined) {
         p.delete("issuer");
         p.delete("backer");
         p.delete("breakdowns");
+      }
+      if ("chart" in patch && patch.chart !== "coverage") {
+        p.delete("field");
+        p.delete("missing");
       }
       if ("chart" in patch && patch.chart !== "evidence") {
         p.delete("queue");

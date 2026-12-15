@@ -106,6 +106,29 @@ export function verify(input, lib) {
     gaps: rows.filter((x) => x.flags.mismatch).length,
   });
   check(complete.valid && complete.amounts.largest.n === Math.min(deals.length, 50), "Incomplete evidence");
+  const { coverage, coverageGroups, enrich, registryIndex, monthly, secEnd } = require(
+    resolve(lib, "coverage.js"),
+  );
+  if (input.registry) check(input.registry.through === input.publicSet.through, "Public release mismatch");
+  const extended = enrich(deals, input.registry ? registryIndex(input.registry) : undefined);
+  const base = coverage(ledger(input, { ...f, from: 0 }), extended);
+  check(base.valid && extended.size === deals.length, "Incomplete coverage");
+  for (const { field } of base.stats)
+    for (const axis of ["month", "year", "leaf"])
+      check(coverageGroups(base, field, axis).valid, "Group mismatch");
+  const candidates = base.rows.filter((x) => x.candidate);
+  const publicCoverage = {
+    companies: new Set(candidates.map((x) => x.d.companyId)).size,
+    rounds: candidates.length,
+    registrations: new Set(candidates.filter((x) => x.candidate.registration).map((x) => x.d.companyId)).size,
+    rates: base.rows.filter((x) => x.rates).length,
+    ambiguous: base.rows.filter((x) => x.issuer === "Ambiguous").length,
+    checks: 0,
+  };
+  check(
+    publicCoverage.companies === new Set(candidates.map((x) => x.candidate.cik)).size,
+    "Entity collision",
+  );
   const scenarios = [...primary, ...full];
   let count = 0,
     segmentPaths = 0,
@@ -121,6 +144,22 @@ export function verify(input, lib) {
     const cut = { ...window, leaf: sw.id, branch: sw.branch };
     const leaf = ledger(data, cut);
     for (const selection of [l, leaf]) {
+      const monthlyRows = monthly(selection, meta.months, window.from, window.to);
+      check(equal(sum(monthlyRows.map((x) => x.vc)), selection.cur.total), "Monthly context mismatch");
+      if (input.registry)
+        check(
+          monthlyRows.every(
+            (x) =>
+              x.rates &&
+              x.rates.date.slice(0, 7) < x.month &&
+              (x.month <= secEnd
+                ? x.funds > 0 && x.registrations > 0
+                : x.funds === null && x.registrations === null),
+          ),
+          "External series coverage",
+        );
+      check(coverage(selection, extended).valid, "Coverage mismatch");
+      publicCoverage.checks += base.stats.length;
       const audit = evidenceBook(selection, meta, evidenceIndex);
       check(audit.valid, "Evidence breakdown");
       for (const n of [1, 5, 10]) {
@@ -185,6 +224,7 @@ export function verify(input, lib) {
     }
   }
   return {
+    publicCoverage,
     sourcePassed: meta.checks.filter((c) => c.status === "pass").length,
     sourceTotal: meta.checks.length,
     defaultScenarios: primary.length,

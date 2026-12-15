@@ -1,0 +1,675 @@
+{
+  "version": 1,
+  "through": "2026q3",
+  "ratesThrough": "2026-11",
+  "issuers": 93077,
+  "keys": 101107,
+  "series": {
+    "2018-12": {
+      "day": "2018-12-31",
+      "two": 248,
+      "ten": 269
+    },
+    "2019-01": {
+      "day": "2019-01-31",
+      "two": 245,
+      "ten": 263,
+      "funds": 110,
+      "registrations": 41
+    },
+    "2019-02": {
+      "day": "2019-02-28",
+      "two": 252,
+      "ten": 273,
+      "funds": 117,
+      "registrations": 53
+    },
+    "2019-03": {
+      "day": "2019-03-29",
+      "two": 227,
+      "ten": 241,
+      "funds": 195,
+      "registrations": 68
+    },
+    "2019-04": {
+      "day": "2019-04-30",
+      "two": 227,
+      "ten": 251,
+      "funds": 210,
+      "registrations": 88
+    },
+    "2019-05": {
+      "day": "2019-05-31",
+      "two": 195,
+      "ten": 214,
+      "funds": 177,
+      "registrations": 81
+    },
+    "2019-06": {
+      "day": "2019-06-28",
+      "two": 175,
+      "ten": 200,
+      "funds": 198,
+      "registrations": 77
+    },
+    "2019-07": {
+      "day": "2019-07-31",
+      "two": 189,
+      "ten": 202,
+      "funds": 198,
+      "registrations": 69
+    },
+    "2019-08": {
+      "day": "2019-08-30",
+      "two": 150,
+      "ten": 150,
+      "funds": 228,
+      "registrations": 64
+    },
+    "2019-09": {
+      "day": "2019-09-30",
+      "two": 163,
+      "ten": 168,
+      "funds": 241,
+      "registrations": 84
+    },
+    "2019-10": {
+      "day": "2019-10-31",
+      "two": 152,
+      "ten": 169,
+      "funds": 182,
+      "registrations": 67
+    },
+    "2019-11": {
+      "day": "2019-11-29",
+      "two": 161,
+      "ten": 178,
+      "funds": 172,
+      "registrations": 60
+    },
+    "2019-12": {
+      "day": "2019-12-31",
+      "two": 158,
+      "ten": 192,
+      "funds": 224,
+      "registrations": 53
+    },
+    "2020-01": {
+      "day": "2020-01-31",
+      "two": 133,
+      "ten": 151,
+      "funds": 213,
+      "registrations": 80
+    },
+    "2020-02": {
+      "day": "2020-02-28",
+      "two": 86,
+      "ten": 113,
+      "funds": 192,
+      "registrations": 60
+    },
+    "2020-03": {
+      "day": "2020-03-31",
+      "two": 23,
+      "ten": 70,
+      "funds": 272,
+      "registrations": 56
+    },
+    "2020-04": {
+      "day": "2020-04-30",
+      "two": 20,
+      "ten": 64,
+      "funds": 246,
+      "registrations": 69
+    },
+    "2020-05": {
+      "day": "2020-05-29",
+      "two": 16,
+      "ten": 65,
+      "funds": 211,
+      "registrations": 74
+    },
+    "2020-06": {
+      "day": "2020-06-30",
+      "two": 16,
+      "ten": 66,
+      "funds": 239,
+      "registrations": 132
+    },
+    "2020-07": {
+      "day": "2020-07-31",
+      "two": 11,
+      "ten": 55,
+      "funds": 306,
+      "registrations": 127
+    },
+    "2020-08": {
+      "day": "2020-08-31",
+      "two": 14,
+      "ten": 72,
+      "funds": 281,
+      "registrations": 127
+    },
+    "2020-09": {
+      "day": "2020-09-30",
+      "two": 13,
+      "ten": 69,
+      "funds": 289,
+      "registrations": 167
+    },
+    "2020-10": {
+      "day": "2020-10-30",
+      "two": 14,
+      "ten": 88,
+      "funds": 349,
+      "registrations": 145
+    },
+    "2020-11": {
+      "day": "2020-11-30",
+      "two": 16,
+      "ten": 84,
+      "funds": 289,
+      "registrations": 125
+    },
+    "2020-12": {
+      "day": "2020-12-31",
+      "two": 13,
+      "ten": 93,
+      "funds": 412,
+      "registrations": 164
+    },
+    "2021-01": {
+      "day": "2021-01-29",
+      "two": 11,
+      "ten": 111,
+      "funds": 363,
+      "registrations": 219
+    },
+    "2021-02": {
+      "day": "2021-02-26",
+      "two": 14,
+      "ten": 144,
+      "funds": 390,
+      "registrations": 300
+    },
+    "2021-03": {
+      "day": "2021-03-31",
+      "two": 16,
+      "ten": 174,
+      "funds": 537,
+      "registrations": 325
+    },
+    "2021-04": {
+      "day": "2021-04-30",
+      "two": 16,
+      "ten": 165,
+      "funds": 714,
+      "registrations": 163
+    },
+    "2021-05": {
+      "day": "2021-05-28",
+      "two": 14,
+      "ten": 158,
+      "funds": 682,
+      "registrations": 141
+    },
+    "2021-06": {
+      "day": "2021-06-30",
+      "two": 25,
+      "ten": 145,
+      "funds": 697,
+      "registrations": 192
+    },
+    "2021-07": {
+      "day": "2021-07-30",
+      "two": 19,
+      "ten": 124,
+      "funds": 706,
+      "registrations": 184
+    },
+    "2021-08": {
+      "day": "2021-08-31",
+      "two": 20,
+      "ten": 130,
+      "funds": 731,
+      "registrations": 148
+    },
+    "2021-09": {
+      "day": "2021-09-30",
+      "two": 28,
+      "ten": 152,
+      "funds": 771,
+      "registrations": 178
+    },
+    "2021-10": {
+      "day": "2021-10-29",
+      "two": 48,
+      "ten": 155,
+      "funds": 1050,
+      "registrations": 186
+    },
+    "2021-11": {
+      "day": "2021-11-30",
+      "two": 52,
+      "ten": 143,
+      "funds": 859,
+      "registrations": 170
+    },
+    "2021-12": {
+      "day": "2021-12-31",
+      "two": 73,
+      "ten": 152,
+      "funds": 1123,
+      "registrations": 129
+    },
+    "2022-01": {
+      "day": "2022-01-31",
+      "two": 118,
+      "ten": 179,
+      "funds": 920,
+      "registrations": 110
+    },
+    "2022-02": {
+      "day": "2022-02-28",
+      "two": 144,
+      "ten": 183,
+      "funds": 852,
+      "registrations": 85
+    },
+    "2022-03": {
+      "day": "2022-03-31",
+      "two": 228,
+      "ten": 232,
+      "funds": 1181,
+      "registrations": 78
+    },
+    "2022-04": {
+      "day": "2022-04-29",
+      "two": 270,
+      "ten": 289,
+      "funds": 1143,
+      "registrations": 107
+    },
+    "2022-05": {
+      "day": "2022-05-31",
+      "two": 253,
+      "ten": 285,
+      "funds": 899,
+      "registrations": 88
+    },
+    "2022-06": {
+      "day": "2022-06-30",
+      "two": 292,
+      "ten": 298,
+      "funds": 652,
+      "registrations": 83
+    },
+    "2022-07": {
+      "day": "2022-07-29",
+      "two": 289,
+      "ten": 267,
+      "funds": 799,
+      "registrations": 79
+    },
+    "2022-08": {
+      "day": "2022-08-31",
+      "two": 345,
+      "ten": 315,
+      "funds": 577,
+      "registrations": 100
+    },
+    "2022-09": {
+      "day": "2022-09-30",
+      "two": 422,
+      "ten": 383,
+      "funds": 563,
+      "registrations": 102
+    },
+    "2022-10": {
+      "day": "2022-10-31",
+      "two": 451,
+      "ten": 410,
+      "funds": 686,
+      "registrations": 67
+    },
+    "2022-11": {
+      "day": "2022-11-30",
+      "two": 438,
+      "ten": 368,
+      "funds": 575,
+      "registrations": 82
+    },
+    "2022-12": {
+      "day": "2022-12-30",
+      "two": 441,
+      "ten": 388,
+      "funds": 472,
+      "registrations": 90
+    },
+    "2023-01": {
+      "day": "2023-01-31",
+      "two": 421,
+      "ten": 352,
+      "funds": 522,
+      "registrations": 74
+    },
+    "2023-02": {
+      "day": "2023-02-28",
+      "two": 481,
+      "ten": 392,
+      "funds": 333,
+      "registrations": 77
+    },
+    "2023-03": {
+      "day": "2023-03-31",
+      "two": 406,
+      "ten": 348,
+      "funds": 641,
+      "registrations": 84
+    },
+    "2023-04": {
+      "day": "2023-04-28",
+      "two": 404,
+      "ten": 344,
+      "funds": 554,
+      "registrations": 85
+    },
+    "2023-05": {
+      "day": "2023-05-31",
+      "two": 440,
+      "ten": 364,
+      "funds": 547,
+      "registrations": 75
+    },
+    "2023-06": {
+      "day": "2023-06-30",
+      "two": 487,
+      "ten": 381,
+      "funds": 522,
+      "registrations": 110
+    },
+    "2023-07": {
+      "day": "2023-07-31",
+      "two": 488,
+      "ten": 397,
+      "funds": 576,
+      "registrations": 85
+    },
+    "2023-08": {
+      "day": "2023-08-31",
+      "two": 485,
+      "ten": 409,
+      "funds": 562,
+      "registrations": 80
+    },
+    "2023-09": {
+      "day": "2023-09-29",
+      "two": 503,
+      "ten": 459,
+      "funds": 395,
+      "registrations": 86
+    },
+    "2023-10": {
+      "day": "2023-10-31",
+      "two": 507,
+      "ten": 488,
+      "funds": 549,
+      "registrations": 96
+    },
+    "2023-11": {
+      "day": "2023-11-30",
+      "two": 473,
+      "ten": 437,
+      "funds": 370,
+      "registrations": 98
+    },
+    "2023-12": {
+      "day": "2023-12-29",
+      "two": 423,
+      "ten": 388,
+      "funds": 431,
+      "registrations": 102
+    },
+    "2024-01": {
+      "day": "2024-01-31",
+      "two": 427,
+      "ten": 399,
+      "funds": 549,
+      "registrations": 107
+    },
+    "2024-02": {
+      "day": "2024-02-29",
+      "two": 464,
+      "ten": 425,
+      "funds": 423,
+      "registrations": 77
+    },
+    "2024-03": {
+      "day": "2024-03-28",
+      "two": 459,
+      "ten": 420,
+      "funds": 487,
+      "registrations": 73
+    },
+    "2024-04": {
+      "day": "2024-04-30",
+      "two": 504,
+      "ten": 469,
+      "funds": 639,
+      "registrations": 130
+    },
+    "2024-05": {
+      "day": "2024-05-31",
+      "two": 489,
+      "ten": 451,
+      "funds": 538,
+      "registrations": 102
+    },
+    "2024-06": {
+      "day": "2024-06-28",
+      "two": 471,
+      "ten": 436,
+      "funds": 491,
+      "registrations": 142
+    },
+    "2024-07": {
+      "day": "2024-07-31",
+      "two": 429,
+      "ten": 409,
+      "funds": 629,
+      "registrations": 92
+    },
+    "2024-08": {
+      "day": "2024-08-30",
+      "two": 391,
+      "ten": 391,
+      "funds": 534,
+      "registrations": 102
+    },
+    "2024-09": {
+      "day": "2024-09-30",
+      "two": 366,
+      "ten": 381,
+      "funds": 450,
+      "registrations": 120
+    },
+    "2024-10": {
+      "day": "2024-10-31",
+      "two": 416,
+      "ten": 428,
+      "funds": 519,
+      "registrations": 118
+    },
+    "2024-11": {
+      "day": "2024-11-29",
+      "two": 413,
+      "ten": 418,
+      "funds": 497,
+      "registrations": 95
+    },
+    "2024-12": {
+      "day": "2024-12-31",
+      "two": 425,
+      "ten": 458,
+      "funds": 628,
+      "registrations": 125
+    },
+    "2025-01": {
+      "day": "2025-01-31",
+      "two": 422,
+      "ten": 458,
+      "funds": 638,
+      "registrations": 133
+    },
+    "2025-02": {
+      "day": "2025-02-28",
+      "two": 399,
+      "ten": 424,
+      "funds": 461,
+      "registrations": 94
+    },
+    "2025-03": {
+      "day": "2025-03-31",
+      "two": 389,
+      "ten": 423,
+      "funds": 598,
+      "registrations": 96
+    },
+    "2025-04": {
+      "day": "2025-04-30",
+      "two": 360,
+      "ten": 417,
+      "funds": 510,
+      "registrations": 106
+    },
+    "2025-05": {
+      "day": "2025-05-30",
+      "two": 389,
+      "ten": 441,
+      "funds": 621,
+      "registrations": 124
+    },
+    "2025-06": {
+      "day": "2025-06-30",
+      "two": 372,
+      "ten": 424,
+      "funds": 536,
+      "registrations": 119
+    },
+    "2025-07": {
+      "day": "2025-07-31",
+      "two": 394,
+      "ten": 437,
+      "funds": 685,
+      "registrations": 120
+    },
+    "2025-08": {
+      "day": "2025-08-29",
+      "two": 359,
+      "ten": 423,
+      "funds": 545,
+      "registrations": 161
+    },
+    "2025-09": {
+      "day": "2025-09-30",
+      "two": 360,
+      "ten": 416,
+      "funds": 642,
+      "registrations": 164
+    },
+    "2025-10": {
+      "day": "2025-10-31",
+      "two": 360,
+      "ten": 411,
+      "funds": 816,
+      "registrations": 130
+    },
+    "2025-11": {
+      "day": "2025-11-28",
+      "two": 347,
+      "ten": 402,
+      "funds": 528,
+      "registrations": 111
+    },
+    "2025-12": {
+      "day": "2025-12-31",
+      "two": 347,
+      "ten": 418,
+      "funds": 804,
+      "registrations": 157
+    },
+    "2026-01": {
+      "day": "2026-01-30",
+      "two": 352,
+      "ten": 426,
+      "funds": 758,
+      "registrations": 123
+    },
+    "2026-02": {
+      "day": "2026-02-27",
+      "two": 338,
+      "ten": 397,
+      "funds": 716,
+      "registrations": 104
+    },
+    "2026-03": {
+      "day": "2026-03-31",
+      "two": 379,
+      "ten": 430,
+      "funds": 832,
+      "registrations": 104
+    },
+    "2026-04": {
+      "day": "2026-04-30",
+      "two": 388,
+      "ten": 440,
+      "funds": 943,
+      "registrations": 115
+    },
+    "2026-05": {
+      "day": "2026-05-29",
+      "two": 398,
+      "ten": 445,
+      "funds": 754,
+      "registrations": 114
+    },
+    "2026-06": {
+      "day": "2026-06-30",
+      "two": 414,
+      "ten": 444,
+      "funds": 844,
+      "registrations": 127
+    },
+    "2026-07": {
+      "day": "2026-07-31",
+      "two": 428,
+      "ten": 475,
+      "funds": 949,
+      "registrations": 135
+    },
+    "2026-08": {
+      "day": "2026-08-31",
+      "two": 434,
+      "ten": 475,
+      "funds": 714,
+      "registrations": 102
+    },
+    "2026-09": {
+      "day": "2026-09-30",
+      "two": 488,
+      "ten": 529,
+      "funds": 801,
+      "registrations": 107
+    },
+    "2026-10": {
+      "day": "2026-10-30",
+      "two": 456,
+      "ten": 494
+    },
+    "2026-11": {
+      "day": "2026-11-30",
+      "two": 474,
+      "ten": 493
+    }
+  }
+}

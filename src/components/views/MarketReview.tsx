@@ -477,7 +477,13 @@ export function MarketReview(p: Props) {
           className="txt"
           onClick={() => set({ v: "explore", chart: "evidence", queue: null, proof: null, gapOrder: null })}
         >
-          Evidence and Data Quality <Icon name="arrow" />
+          Round Evidence <Icon name="arrow" />
+        </button>
+        <button className="txt" onClick={() => set({v:"explore",chart:"coverage"})}>
+          Data Coverage <Icon name="arrow" />
+        </button>
+        <button className="txt" onClick={() => set({v:"explore",chart:"context"})}>
+          Market Context <Icon name="arrow" />
         </button>
       </div>
     </div>

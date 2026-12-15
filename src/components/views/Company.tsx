@@ -1,3 +1,4 @@
+import { CompanyContext } from "./DataQuality";
 import { RoundEvidence } from "./Evidence";
 import { parties } from "@/lib/research";
 import { ProfileTools } from "./People";
@@ -192,6 +193,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         </section>
       </div>
       <RoundEvidence p={props} d={r} />
+      <CompanyContext p={props} d={r} />
       <section className="about">
         <h2>Company Profile</h2>
         {pairs({

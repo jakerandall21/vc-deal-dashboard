@@ -20,7 +20,7 @@ export interface FilingSet {
   through: string;
   filings: Filing[];
 }
-export const archiveUrl = (f: Filing, id = f.accession) =>
+export const archiveUrl = (f: Pick<Filing, "cik" | "accession">, id = f.accession) =>
   "https://www.sec.gov/Archives/edgar/data/" +
   f.cik +
   "/" +
@@ -61,12 +61,12 @@ export function validateFilings(data: FilingSet) {
   return data;
 }
 const day = 86400000;
-const clean = (x: string) =>
+export const clean = (x: string) =>
   x
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, "");
-const nameKey = (x: string) =>
+export const nameKey = (x: string) =>
   clean(x.replace(/(?:[\s,]+(?:incorporated|inc|corporation|corp|llc|limited|ltd)\.?)$/i, ""));
 export function closeAmount(value: number | null, base: number | null) {
   return (

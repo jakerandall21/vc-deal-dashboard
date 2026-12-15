@@ -1,0 +1,295 @@
+.body {
+  margin: 26px 0;
+  font-size: 14px;
+}
+.line,
+.stepping {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stepping {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+}
+.stepping strong {
+  min-width: 6em;
+  text-align: center;
+}
+.body button:has(> svg:only-child) {
+  min-width: 34px;
+}
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  gap: clamp(24px, 5vw, 72px);
+  align-items: start;
+}
+.split section {
+  min-width: 0;
+}
+.head,
+.metric {
+  display: grid;
+  grid-template-columns: 1fr 64px 76px;
+  gap: 10px;
+  text-align: right;
+  width: 100%;
+  align-items: center;
+  padding: 15px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.head,
+.metric > span:last-child,
+.record span,
+.record div,
+.slider,
+.sources span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.head {
+  padding-top: 0;
+  padding-bottom: 12px;
+}
+.metric > span:first-child,
+.head > span:first-child {
+  text-align: left;
+}
+.metric > span:first-child {
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.metric strong {
+  font-size: 16px;
+  letter-spacing: -0.035em;
+  font-weight: 550;
+}
+.metric[aria-pressed="true"],
+.metric:hover {
+  background: var(--soft);
+  color: var(--evergreen);
+  text-decoration: none;
+}
+.metric[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--coral);
+}
+.track {
+  display: block;
+  height: 5px;
+  background: var(--line);
+  margin-top: 8px;
+}
+.track i {
+  display: block;
+  height: 100%;
+  background: var(--evergreen);
+}
+.detail {
+  border-top: 2px solid var(--evergreen);
+  padding-top: 15px;
+}
+.detail .hero {
+  display: block;
+  font-size: clamp(36px, 4vw, 56px);
+  font-weight: 520;
+  color: var(--evergreen);
+  letter-spacing: -0.065em;
+  line-height: 1.2;
+  margin: 6px 0 12px;
+}
+.hero small {
+  display: inline;
+  font-size: 0.48em;
+  color: var(--muted);
+  font-weight: 450;
+  letter-spacing: -0.04em;
+}
+.detail .line {
+  padding: 7px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.detail .line :global(.tabs) button {
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.record {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: 6px 0 10px;
+  column-gap: 12px;
+}
+.record button {
+  font-weight: 570;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.record div {
+  grid-column: 2;
+  grid-row: 2;
+  text-align: right;
+  overflow-wrap: anywhere;
+  max-width: clamp(185px, 24vw, 340px);
+}
+.record a,
+.sources a {
+  color: var(--evergreen);
+  font-weight: 520;
+  min-height: 24px;
+}
+.record a + a {
+  margin-left: 10px;
+}
+.sources {
+  border-top: 1px solid var(--line);
+  margin-top: 15px;
+}
+.sources summary {
+  padding: 16px 0;
+  cursor: pointer;
+  font-weight: 550;
+  font-size: 15px;
+}
+.sources span {
+  margin-left: 12px;
+}
+.sources p {
+  max-width: 76ch;
+}
+.graph {
+  --label: 190px;
+  margin-top: 16px;
+}
+.signal {
+  display: grid;
+  grid-template-columns: var(--label) 1fr;
+  align-items: center;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+.signal strong {
+  display: block;
+  font-weight: 530;
+  font-size: clamp(23px, 2.6vw, 34px);
+  color: var(--evergreen);
+  letter-spacing: -0.05em;
+}
+.signal span {
+  color: var(--muted);
+}
+.bars {
+  position: relative;
+  display: flex;
+  height: 82px;
+  gap: clamp(1px, 0.13vw, 3px);
+}
+.bars > div {
+  position: relative;
+  flex: 1;
+  cursor: crosshair;
+  background: var(--soft);
+}
+.bars > span {
+  height: 1px;
+  background: var(--control);
+  position: absolute;
+  width: 100%;
+  pointer-events: none;
+}
+.bars i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--evergreen);
+  pointer-events: none;
+}
+.bars [data-on] i {
+  background: var(--coral);
+}
+.bars [data-on] {
+  outline: 1px solid var(--bad);
+  outline-offset: 1px;
+}
+.bars [data-empty] {
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 6px);
+}
+.slider {
+  margin-left: var(--label);
+}
+.slider input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--evergreen);
+  cursor: pointer;
+  height: 28px;
+}
+@media (max-width: 900px) {
+  .split {
+    grid-template-columns: 100%;
+    gap: 8px;
+  }
+  .record div {
+    max-width: 45vw;
+  }
+  .metric {
+    padding: 10px;
+  }
+  .graph {
+    --label: 145px;
+  }
+}
+@media (max-width: 550px) {
+  .signal {
+    display: block;
+  }
+  .signal > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bars {
+    height: 54px;
+  }
+  .graph {
+    --label: 0;
+  }
+  .metric,
+  .head {
+    grid-template-columns: 1fr 50px 62px;
+    padding: 10px 7px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  .metric strong {
+    font-size: 14px;
+  }
+  .metric > span:last-child {
+    font-size: 12px;
+  }
+  .record div {
+    max-width: 48vw;
+  }
+  .sources span {
+    display: block;
+    margin: 0;
+  }
+  .body {
+    margin-top: 16px;
+  }
+  .detail .line {
+    flex-wrap: wrap;
+  }
+  .detail .line :global(.tabs) button {
+    padding: 4px 7px;
+  }
+  .stepping {
+    font-size: 17px;
+  }
+}

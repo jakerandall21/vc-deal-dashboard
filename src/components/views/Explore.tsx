@@ -1,3 +1,4 @@
+import { DataCoverage, MarketContext } from "./DataQuality";
 import { MarketReview, FinancingResearch } from "./MarketReview";
 import { Evidence } from "./Evidence";
 import { ThemeReport } from "./Signals";
@@ -16,6 +17,8 @@ import styles from "./Explore.module.css";
 
 const charts = {
   review: "Review",
+  coverage: "Coverage",
+  context: "Market Context",
   research: "Financings",
   breadth: "Breadth",
   themes: "Themes",
@@ -776,7 +779,7 @@ function Compare(p: Props) {
 
 export function Explore(p: Props) {
   const { st, set, data, l, previous, blocked } = p;
-  const primary = ["review", "research", "breadth", "themes", "momentum", "evidence"];
+  const primary = ["review", "research", "breadth", "themes", "momentum", "evidence", "coverage"];
   const other = Object.entries(charts).filter(([id]) => !primary.includes(id));
   function changeChart(chart: string) {
     if (chart === "more") return;
@@ -789,7 +792,9 @@ export function Explore(p: Props) {
   function render() {
     if (st.chart === "research") return <FinancingResearch {...p} />;
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
+    if (st.chart === "context") return <MarketContext {...p} />;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "coverage") return <DataCoverage {...p} />;
     if (st.chart === "review") return <MarketReview {...p} />;
     if (st.chart === "evidence")
       return !data.deals || l.below ? (
@@ -814,15 +819,19 @@ export function Explore(p: Props) {
       <div className={styles.heading}>
         <div>
           <h1>
-            {st.chart === "review"
-              ? "Market Review"
-              : st.chart === "research"
-                ? "Financing Research"
-                : st.chart === "themes"
-                  ? "Theme Intelligence"
-                  : st.chart === "evidence"
-                    ? "Evidence"
-                    : "Market Analysis"}
+            {st.chart === "coverage"
+              ? "Data Coverage"
+              : st.chart === "context"
+                ? "Market Context"
+                : st.chart === "review"
+                  ? "Market Review"
+                  : st.chart === "research"
+                    ? "Financing Research"
+                    : st.chart === "themes"
+                      ? "Theme Intelligence"
+                      : st.chart === "evidence"
+                        ? "Evidence"
+                        : "Market Analysis"}
           </h1>
           <p>
             {st.chart === "research" ? "Public Sources · All Markets and Dates" : filterText(data.meta, st.f)}

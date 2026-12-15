@@ -4,6 +4,9 @@ import { execFileSync } from "node:child_process";
 import { gunzipSync } from "node:zlib";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { verifyContext } from "./verify-context.mjs";
+
+verifyContext();
 
 if (process.env.VERCEL_ENV === "preview") {
   if (!process.env.DATA_KEY) throw Error("Preview requires the encrypted snapshot key.");
@@ -18,11 +21,13 @@ if (process.env.VERCEL_ENV === "preview") {
       "--module",
       "commonjs",
       "--esModuleInterop",
+      "--resolveJsonModule",
       "--skipLibCheck",
       "--outDir",
       dir,
       "src/lib/signals.ts",
       "src/lib/evidence.ts",
+      "src/lib/coverage.ts",
       "src/app/api/data/[name]/route.ts",
     ],
     { stdio: "inherit" },
@@ -41,7 +46,13 @@ if (process.env.VERCEL_ENV === "preview") {
     const meta = await read("meta");
     if (meta.runId === "SYNTHETIC") throw Error();
     report = verify(
-      { meta, cubes: await read("cubes"), deals: await read("deals"), publicSet: await read("form-d") },
+      {
+        meta,
+        cubes: await read("cubes"),
+        deals: await read("deals"),
+        publicSet: await read("form-d"),
+        registry: await read("issuers"),
+      },
       resolve(dir, "lib"),
     );
   } catch {

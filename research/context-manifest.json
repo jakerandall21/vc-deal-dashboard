@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "through": "2026q3",
+  "ratesThrough": "2026-11",
+  "formD": "e469fe13a1405254e443a8c64117a7d88e26c70fe9975b409d3cbce55854d049",
+  "inputs": {
+    "treasury/2018.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2018",
+      "sha256": "7a5d05e7425195784ffb6108f87bdcfe79fc6c54c38a0bd39890b5e17d03e062"
+    },
+    "treasury/2019.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2019",
+      "sha256": "526ee267e36f080d5519445b711a09683dcd01df2f71775424280d126cff0561"
+    },
+    "treasury/2020.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2020",
+      "sha256": "59444366e710574c87cce249192d24dcb688915df77533757d0786e6f3cc9736"
+    },
+    "treasury/2021.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2021",
+      "sha256": "879fb2f5bb2f0cee08971ba17fd2e98f304342c64622ce2ecad267a40ad430ef"
+    },
+    "treasury/2022.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2022",
+      "sha256": "481fd6befcc78ab9b33733b66145d2dc0f8f9998297f821177abb10e0ea3a6ea"
+    },
+    "treasury/2023.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2023",
+      "sha256": "51247a31172f9b0e9b33d81d270f148b97b58b6e935a4ecf31991ed9e017eed8"
+    },
+    "treasury/2024.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2024",
+      "sha256": "f83cea1dd355da1d341bb8d939479e4e3cfe7720b043b4b8d2e80b230819dc3a"
+    },
+    "treasury/2025.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2025",
+      "sha256": "cc5379ee3ddf6f0abc6af82804a67a1d0a85f9b9b5c2fcc9d6755615c2e56972"
+    },
+    "treasury/2026.xml": {
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/pages/xml?data=daily_treasury_yield_curve&field_tdr_date_value=2026",
+      "sha256": "88b3c06eb93d6a4568ab06f56545669a130290ad2916c1896ec05a9b75c71a7b"
+    },
+    "edgar/2019q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2019/QTR1/master.zip",
+      "sha256": "28383f91aaea7c9b17e2faa265dbd8bb6758e0d1a7bd915c292d11954b0985d6"
+    },
+    "edgar/2019q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2019/QTR2/master.zip",
+      "sha256": "8b93dd1dd2deb9943f8ab7641a613d4253cee33397df0761163dd458c31d79da"
+    },
+    "edgar/2019q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2019/QTR3/master.zip",
+      "sha256": "9d521f4073000079d3f78edfaab23980bbe284c58e825183d05b9f2fade68121"
+    },
+    "edgar/2019q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2019/QTR4/master.zip",
+      "sha256": "a2793c732e8e9908cd14babc3135a826cfca54d5ffa18a4affa646d96c40e73e"
+    },
+    "edgar/2020q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2020/QTR1/master.zip",
+      "sha256": "1b60f2a24525bb456f0aa0b17ebe2fbe27a2084f71409975c32c0d44f570ddac"
+    },
+    "edgar/2020q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2020/QTR2/master.zip",
+      "sha256": "d3ebfaa79d325c0d103f31a2dd9b18f1748562b16e137cb36428beaaf659a07f"
+    },
+    "edgar/2020q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2020/QTR3/master.zip",
+      "sha256": "d79af21e0d9eac336d66d19813916c043f3c0bd5ea2405d856a0c2a6aa5b5d63"
+    },
+    "edgar/2020q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2020/QTR4/master.zip",
+      "sha256": "a985fab5395d727b7a4d6c72ef55ac344a8dff472777f9652a995bfb69b812ea"
+    },
+    "edgar/2021q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2021/QTR1/master.zip",
+      "sha256": "6b75adbcf851dba7a52ee9267787421b935762aefaeabc4db8eaca373276054f"
+    },
+    "edgar/2021q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2021/QTR2/master.zip",
+      "sha256": "e34ab09cd886d984d9c3ff01645789c602bdf5def5df815dc0031cbd3a8195d2"
+    },
+    "edgar/2021q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2021/QTR3/master.zip",
+      "sha256": "dc7b1d522a729288711d7cb14a2b28f8cc2c84588dc84bcf3dcdb37d703aa207"
+    },
+    "edgar/2021q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2021/QTR4/master.zip",
+      "sha256": "fcd64d2991e8ea553fdddfe6ff67bb7c82b01be85c1f71baec9b5ddbcccbdc3a"
+    },
+    "edgar/2022q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2022/QTR1/master.zip",
+      "sha256": "e6d0fe3c7e1894787394813a9dd370d6bf74e88fc2e6c263fb750ba99e5de8be"
+    },
+    "edgar/2022q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2022/QTR2/master.zip",
+      "sha256": "fd02098dcf3d517b3a3327784a2562a7df7f0b3e79d41382df2af2f4ddc6c928"
+    },
+    "edgar/2022q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2022/QTR3/master.zip",
+      "sha256": "9aaf96bd5c5c5055d73ad60e2f5b5d0dd06ea351611af3f00da5f11316fbd153"
+    },
+    "edgar/2022q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2022/QTR4/master.zip",
+      "sha256": "81a32d1beeb281e06b0533189b087ed2b0b840c3780562c94c487fee1ca4b101"
+    },
+    "edgar/2023q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2023/QTR1/master.zip",
+      "sha256": "cc770982e2b902e35c72c9965904d6a590cb03db701cb71e9ce28a46e2ad69e4"
+    },
+    "edgar/2023q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2023/QTR2/master.zip",
+      "sha256": "7df42224c454284009d26ae13eec7436c62fc9f8da71d1628a3bc71c409673c5"
+    },
+    "edgar/2023q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2023/QTR3/master.zip",
+      "sha256": "192306c69e400324c12acb3c50bbfe919bd313bbb232f00a52e8f8aed29a00dd"
+    },
+    "edgar/2023q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2023/QTR4/master.zip",
+      "sha256": "941f4edf58fca55ed3bb961e758145f9b1ca43aa9b902b540b2e5cafe9afc438"
+    },
+    "edgar/2024q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2024/QTR1/master.zip",
+      "sha256": "51159e723b6cb3728ed7e9d9e299003e77e7edf4d1e7830474d50f12dd3df2ce"
+    },
+    "edgar/2024q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2024/QTR2/master.zip",
+      "sha256": "a05fba2a75cc30dd2360567cd2dc455352da916cad1b7bc54365479a396e87f2"
+    },
+    "edgar/2024q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2024/QTR3/master.zip",
+      "sha256": "f9a606f615bc1fb1e394bd94a55cd290a6b40471db5334f2503141d2bba60646"
+    },
+    "edgar/2024q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2024/QTR4/master.zip",
+      "sha256": "8fbfe68d21e99431c36540bd55d5b4b8509e7f2885e48ea8be38e108918403d7"
+    },
+    "edgar/2025q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2025/QTR1/master.zip",
+      "sha256": "c4b617256d0d15ce1385430aa2304389184ec25f47ea0047acf14b1d7fd3c495"
+    },
+    "edgar/2025q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2025/QTR2/master.zip",
+      "sha256": "bc5181f6a158ce8781d8662352023d9dab18fe60202e0b653b659589936cf3e1"
+    },
+    "edgar/2025q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2025/QTR3/master.zip",
+      "sha256": "d7fd8e632510ff6a8bf5f9062daddd93c1d0c17a092297601d6ce7097cccfe62"
+    },
+    "edgar/2025q4.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2025/QTR4/master.zip",
+      "sha256": "ae055f9d20c2f462d008eeec8eb5b447b2ac252ef0ce826860cb9ddd99a4ab7c"
+    },
+    "edgar/2026q1.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2026/QTR1/master.zip",
+      "sha256": "fdbdef112cd579833308294c05021d5cbcee46fd28d1213391dd3d293bdf5db8"
+    },
+    "edgar/2026q2.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2026/QTR2/master.zip",
+      "sha256": "004186e7cd2f092f330218846b246d2a27d5f9174a8f604898fd36a04286b687"
+    },
+    "edgar/2026q3.zip": {
+      "url": "https://www.sec.gov/Archives/edgar/full-index/2026/QTR3/master.zip",
+      "sha256": "8657ce174f330584f0269d107da96daf569a8fa076cf4e3093fb82e9fc5fefb7"
+    }
+  },
+  "outputs": {
+    "research/issuers.json.gz": "a4db843bcc8685d4c71e9e99cc2535a286310cc972d6fafc2672b78ceb4db9f0",
+    "src/lib/contextData.json": "59207995f68d478c2c1050e69d8efd35c0680b65ccc6ab2be34b64b8b00b4197"
+  }
+}

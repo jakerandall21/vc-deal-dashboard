@@ -100,3 +100,29 @@ Open **Analysis → Review**. Each scenario starts independently from the source
 Choose **Repeat Pricing** under **Financings**. Atlas compares positive current pre-money with positive post-money from the immediately preceding observed $100M+ financing for the same company ID. It uses full recorded history, including prior observations outside the active market. If either date has multiple rounds or the preceding valuation is missing, the comparison is withheld. It never searches further back for a more convenient valuation. The higher, flat and lower groups partition the comparisons in both count and recorded capital. Prices can reflect different securities or undisclosed intervening rounds.
 
 The review URL retains the list and selected round. Changing the market clears the selected ID. Use the arrows to move through the list, or focus the financing panel and press Left or Right. Escape returns to the selected row. Open the queue for a scoped export. The public **Financings** tab has its own issuer and investor navigation, a breakdown filter and a statement export. These are independent of the market controls.
+
+## Repeatable Coverage Review
+
+Use **Analysis → Coverage** after each release. Start with the same saved period and selection. Export Summary to retain one row per rule, with the run ID, source cutoffs and both denominators. The change column compares time periods within one snapshot. Comparing snapshots requires two exports with the same dates and filters. A change in reported coverage may reflect changing company mix. Compare the same month and sub-industry before attributing it to a refresh.
+
+- Each rule partitions recorded $100M+ deals and their capital into covered, outside and unavailable. The last bucket isolates a missing source. Measures overlap. The headline shows recorded vs selected totals, including any stage difference. No record attributes are imputed below the floor.
+- Choose a field to inspect either side. Export Groups by month, year or sub-industry to check sparse cohorts. A group without observations has no denominator. Export Coverage includes each selected round ID and its source status. Keep these files private.
+- Website normalization checks exact host uniqueness after removing www. No redirects, parent-company inference or web requests. Investor roster caps flag potential truncation. Positive valuation pairs are a completeness measure. Use Evidence for agreement checks.
+- Issuer candidates use original, live, non-pooled Form D filings of any size. Match a normalized name (at least four characters, common legal suffix removed) and city (at least three) against the full snapshot. Withhold duplicate keys, multiple CIKs per Company ID and multiple Company IDs per CIK. Same-CIK registration dates are the earliest observed S-1 or F-1 in this archive. These links are retrospective. They can include later filings and cannot be used as point-in-time predictors. The round-level evidence algorithm remains separate.
+- **Market Context** aligns monthly VC with independent US signals. Count original live Form D notices identifying venture capital funds and distinct EDGAR S-1/F-1 accessions by filing month. Neither measures completed fundraising or exits. Rates use the last observation of the preceding month. This avoids later-in-month yields and does not reconstruct vintage revisions. Unavailable months stay blank. Only the VC series responds to market cuts and exclusions.
+
+### Public Refresh
+
+Maintain a private cache outside Git with sec/, edgar/ and treasury/ folders. Reuse the Form D ZIPs described above. For a new quarter, first update sec/ and run the existing Form D builder. For a month-only update leave that receipt alone. Substitute the latest completed month and an actual SEC contact in the following commands.
+
+```sh
+python3 -B scripts/context.py /path/to/cache --through 2026-11 --fetch "Organization Name contact@example.org"
+python3 -B scripts/context.py /path/to/cache --through 2026-11 --check
+npm test
+npm run lint
+npm run build
+```
+
+The fetch option retrieves missing EDGAR master ZIPs and Treasury XML and refreshes the final Treasury year. A run without that option is offline. Use the same Python and gzip implementation for byte checks. Archive hashes in research/context-manifest.json tie both outputs to the Form D receipt and the exact public inputs. Preserve the original inputs per release when replacing a year or accepting historical revisions. Check any changed historical hash and the resulting counts before accepting the diff. The source code, manifests, compressed public issuer file and monthly reference JSON are sufficient to serve Atlas. Raw archives stay out of the deployment.
+
+The build checks receipts. The protected preview also validates the issuer registry and joins against the encrypted release, reconciles every rule by month, year and leaf, and checks selected totals against monthly context across exclusion scenarios. An incomplete reference fails verification. New sources should declare grain, unit, observation and publication dates, deduplication key, coverage boundary and whether they can be used as of the deal date. Keep external measures out of all four VC cubes.

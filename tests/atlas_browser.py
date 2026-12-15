@@ -172,6 +172,8 @@ def run():
         page.locator("article").get_by_role("button",name="Arbor").first.click()
         expect(page.get_by_label("Round Evidence")).to_contain_text("Days Earlier")
         expect(page.get_by_label("Round Evidence")).to_contain_text("Acorn")
+        page.locator("summary").filter(has_text="SEC Issuer and Prior Yield Curve").click()
+        expect(page.get_by_text("Treasury on ",exact=False).first).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         button("Back to Analysis").click()
         expect(page.get_by_label("Review Queue", exact=True)).to_have_value("repeat")
@@ -242,6 +244,37 @@ def run():
         assert len(csv_rows("Export Statements"))==4
         page.get_by_label("Research Issuer").select_option("Databricks")
         expect(page.get_by_text("Unfunded Revolver",exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        go("v=explore&chart=coverage")
+        expect(page.get_by_text("Issuer index unavailable.", exact=False).first).to_be_visible()
+        page.get_by_role("button", name=re.compile("^Named Lead")).click()
+        expect(page).to_have_url(re.compile("field=lead"))
+        button("Next Coverage Page").click()
+        expect(button("Previous Coverage Page")).to_be_enabled()
+        page.locator("summary").filter(has_text="Coverage by Period").click()
+        page.get_by_label("Group Coverage By").select_option("month")
+        groups=csv_rows("Export Groups")
+        assert len(groups)==12 and sum(int(x["Covered Deals"]) for x in groups)==36
+        summary=csv_rows("Export Summary")
+        assert len(summary)==8 and int(summary[0]["Unavailable Deals"])==36
+        exported=csv_rows("Export Coverage")
+        assert len(exported)==36 and exported[0]["SEC Candidate Status"]=="Unavailable"
+        page.get_by_label("Selected Field").get_by_role("button",name="Arbor").first.click()
+        expect(page.get_by_label("Round Evidence")).to_be_visible()
+        button("Back to Analysis").click()
+        expect(page).to_have_url(re.compile("field=lead"))
+        button("Outside · 0").click()
+        expect(page).to_have_url(re.compile("missing=1"))
+        page.reload()
+        expect(button("Outside · 0")).to_have_attribute("aria-pressed","true")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        button("Market Context").click()
+        slider=page.get_by_label("Signal Month",exact=True)
+        slider.press("Home")
+        expect(slider).to_have_value("0")
+        signals=csv_rows("Export Signals")
+        assert len(signals)==12 and signals[0]["Prior Treasury Date"]<signals[0]["Month"]
+        assert sum(int(x["Deals"]) for x in signals)==48
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors, errors
         browser.close()
