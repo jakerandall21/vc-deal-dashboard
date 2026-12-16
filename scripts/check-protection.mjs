@@ -19,11 +19,12 @@ for (const path of [
   "/api/brief",
   "/api/semantic",
   "/api/plan",
+  "/api/chatkit",
   "/?v=deals&desk=companies",
   ...["deals", "cubes", "meta", "form-d", "issuers", "versions"].map((k) => "/api/data/" + k + ".json"),
 ]) {
   const res = await fetch(url.origin + path, {
-    method: ["/api/brief", "/api/semantic", "/api/plan"].includes(path) ? "POST" : "GET",
+    method: ["/api/brief", "/api/semantic", "/api/plan", "/api/chatkit"].includes(path) ? "POST" : "GET",
     redirect: "manual",
     signal: AbortSignal.timeout(15000),
   });

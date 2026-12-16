@@ -6,6 +6,10 @@ See [Team Pilot](pilot.md) for shared workspaces, access controls and protected 
 
 Open **Search or Ask** with ⌘K or Ctrl K. Select a named profile, type a product phrase to discover companies, or ask a question. The action shown above the list tells you how Atlas will use the text. Start with the displayed market and dates. Each follow-up keeps the last successful selection until you change it. **New Chat** returns to the dashboard selection. Check the dates and coverage on each answer, especially when moving from the full market to individual financings.
 
+On the [research preview](https://atlas-vc-research.vercel.app), **Ask Atlas** opens a ChatKit conversation. The strip above it shows the active selection and dates. Every answer keeps its own scope, period and coverage. **Full Answer & Sources** opens the entire ranking alongside the conversation on desktop and in place of it on mobile. Expand **Sources & Calculation** to check the selected IDs. Earlier answers remain inspectable. Only the latest answer offers follow-ups and filter changes.
+
+**Undo** removes one step. **Edit Last Question** uses the preceding selection. **Cancel Edit** restores the original answer. **New Chat** starts again from the dashboard filters. Closing and reopening retains up to twelve steps in the current tab while the dashboard context stays the same. **Standard View** keeps the thread in the original Atlas interface. Use **Save Team View** in the full answer for a reproducible team handoff.
+
 | Try This | What to Check |
 | --- | --- |
 | Show the top five rounds in 2025 | Follow with “Who led these rounds?” Compare **Selected IDs** with the five original rounds. **All Matches** includes the larger eligible population. |

@@ -41,6 +41,8 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/ask.ts",
       "src/lib/assisted.ts",
       "src/lib/researchQuestion.ts",
+      "src/lib/chatkit.ts",
+      "src/lib/atlasConversation.ts",
       "src/lib/askEvidence.ts",
       "src/lib/replay.ts",
       "src/lib/publicBrief.ts",
@@ -97,6 +99,13 @@ if (process.env.VERCEL_ENV === "preview") {
       "all",
     );
     const { gaps } = auditCoverage(input);
+    if (process.env.NEXT_PUBLIC_ATLAS_CHATKIT_DOMAIN_KEY) {
+      const { verifyChatkit } = await import("./verify-chatkit.mjs");
+      const checks = await verifyChatkit(input, resolve(dir, "lib"), gaps).catch(() => {
+        throw Error("Atlas preview withheld. ChatKit selection or evidence mismatch.");
+      });
+      console.log("Atlas ChatKit verified", JSON.stringify(checks));
+    }
     const hasBiotech = input.deals.some((d) => d.code?.toLowerCase() === "biotechnology");
     const year = Number(input.meta.dataEnd.slice(0, 4)) - 2;
     const chain = [

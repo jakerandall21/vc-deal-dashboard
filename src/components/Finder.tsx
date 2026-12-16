@@ -271,6 +271,7 @@ export function Finder({ p, target, change }: FinderProps) {
       </button>
       {question !== null && (
         <AskAtlas
+          key={context}
           assisted={assisted}
           assist={assist}
           p={p}

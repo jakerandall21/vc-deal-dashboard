@@ -705,3 +705,152 @@
     gap: 16px;
   }
 }
+
+/* ChatKit handles the thread. Financial drill-down remains in the Atlas dialog. */
+.research {
+  width: min(100%, 568px);
+  --inset: clamp(16px, 3vw, 28px);
+}
+.panes,
+.conversation,
+.kitFrame {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+}
+.conversation {
+  flex-direction: column;
+}
+.kitFrame {
+  position: relative;
+}
+.kit {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+}
+.connecting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  color: var(--evergreen);
+  font-weight: 500;
+}
+.connecting svg {
+  width: 25px;
+  height: 25px;
+}
+.offline {
+  display: block;
+  padding: 12px var(--inset);
+  background: var(--soft);
+}
+.cut,
+.controlStrip,
+.detailHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 14px;
+}
+.cut {
+  padding: 14px var(--inset);
+  border-bottom: 1px solid var(--line);
+}
+.cut strong {
+  font-size: 15px;
+  font-weight: 560;
+  letter-spacing: -0.03em;
+}
+.cut small {
+  display: block;
+  margin-top: 2px;
+}
+.cut button,
+.detailHeader button {
+  font-size: 14px;
+  min-height: 32px;
+}
+.controlStrip {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 var(--inset) max(10px, env(safe-area-inset-bottom));
+}
+.controlStrip button {
+  font-size: 13px;
+  color: var(--evergreen);
+  font-weight: 510;
+  min-height: 31px;
+}
+.controlStrip button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.details {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--inset);
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+}
+.details:focus {
+  outline: none;
+}
+.detailHeader {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 10px 0;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.detailQuestion {
+  margin: 18px 0;
+  line-height: 1.4;
+  font-weight: 540;
+  font-size: clamp(19px, 1.8vw, 24px);
+  letter-spacing: -0.04em;
+}
+@media (min-width: 950px) {
+  .research[data-details] {
+    width: min(100%, 1140px);
+  }
+  .research[data-details] .conversation {
+    max-width: 49%;
+  }
+}
+@media (max-width: 949px) {
+  .research[data-details] .conversation {
+    display: none;
+  }
+  .details {
+    border-left: none;
+  }
+}
+@media (max-width: 390px) {
+  .research .top h2 {
+    font-size: 18px;
+    gap: 5px;
+  }
+  .research .top button {
+    font-size: 13px;
+    padding: 0 3px;
+  }
+  .research .top {
+    gap: 2px;
+  }
+  .controlStrip {
+    gap: 2px 9px;
+  }
+}

@@ -2,27 +2,21 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Icon, share, type Props } from "./Atlas";
 import { AnswerBrief } from "./AnswerBrief";
-import { executePlan } from "@/lib/answerWithSearch";
+import dynamic from "next/dynamic";
 import type { Planner } from "@/lib/assisted";
-import { researchQuestion, MissingEvidence } from "@/lib/researchQuestion";
+import { runTurn, latestAnswer, type Turn } from "@/lib/atlasConversation";
 import { AskScope } from "./AskScope";
 import { scopeName, type Answer } from "@/lib/ask";
 import { startingPlan, type Plan } from "@/lib/askPlan";
-import { AskError, periodLabel } from "@/lib/askPeriod";
+import { periodLabel } from "@/lib/askPeriod";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { AnswerEvidence, ClaimEvidence } from "./AnswerEvidence";
 import { SaveAnswer } from "./SaveAnswer";
 import s from "./AskAtlas.module.css";
 
-export type Turn = {
-  question: string;
-  result?: Answer;
-  supported?: string;
-  error?: string;
-  planner?: Planner;
-};
-type PropsAsk = {
+export type { Turn } from "@/lib/atlasConversation";
+export type PropsAsk = {
   assisted: boolean;
   assist: (on: boolean) => void;
   p: Props;
@@ -54,14 +48,57 @@ export function AskMark() {
   );
 }
 
-export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: PropsAsk) {
-  const { meta } = p.data;
-  const base = startingPlan(
+const ChatResearch = dynamic(() => import("./ChatResearch"), { ssr: false });
+export function baseFor(p: Props) {
+  return startingPlan(
     p.st.f,
     p.st.lens,
     p.st.view === "explore" && p.st.chart === "themes" && !p.st.without ? p.st.topic : p.st.theme,
     p.st.segment,
   );
+}
+
+// Load the hosted web component only on the registered candidate. Local
+// Playwright checks opt in explicitly, using the documented loopback mode.
+function domainKey() {
+  if (typeof window === "undefined") return;
+  const host = window.location.hostname;
+  if (
+    process.env.NEXT_PUBLIC_ATLAS_CHATKIT_LOCAL === "1" &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(host)
+  )
+    return "local-dev";
+  const key = process.env.NEXT_PUBLIC_ATLAS_CHATKIT_DOMAIN_KEY;
+  if (host === "atlas-vc-research.vercel.app" && key && /^domain_pk_[a-zA-Z0-9_-]+$/.test(key)) return key;
+}
+export function AskAtlas(props: PropsAsk) {
+  const [fallback, recover] = useState<{ question: string; failed: boolean }>();
+  const key = domainKey();
+  if (key && !fallback)
+    return (
+      <ChatResearch
+        {...props}
+        domainKey={key}
+        fallback={(question, failed) => recover({ question, failed })}
+      />
+    );
+  return (
+    <StandardSearch {...props} initial={fallback?.question ?? props.initial} offline={fallback?.failed} />
+  );
+}
+
+function StandardSearch({
+  p,
+  chat,
+  update,
+  initial,
+  close,
+  assisted,
+  assist,
+  offline,
+}: PropsAsk & { offline?: boolean }) {
+  const { meta } = p.data;
+  const base = baseFor(p);
   const available = process.env.NEXT_PUBLIC_ATLAS_PLANNER === "1" && meta.runId !== "SYNTHETIC";
   const [draft, type] = useState("");
   const [editing, revise] = useState(false);
@@ -75,10 +112,7 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
   // A revision uses the context that preceded the edited question. Reusing
   // that question's own answer would silently inherit its selected deal IDs.
   const history = editing ? chat.slice(0, -1) : chat;
-  const prior = history
-    .slice()
-    .reverse()
-    .find((t) => t.result)?.result;
+  const prior = latestAnswer(history);
   const last = chat.at(-1);
   const current = prior?.plan ?? base;
   const latest = monthLabel(meta.dataEnd);
@@ -99,22 +133,7 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
     requestAnimationFrame(() =>
       setTimeout(async () => {
         if (!dialog.current?.open) return;
-        const turn: Turn = { question };
-        let additions: Turn[] = [turn];
-        try {
-          if (adjustment) {
-            turn.planner = "controls";
-            turn.result = await executePlan(p.data, p.gaps, adjustment);
-          } else {
-            additions = await researchQuestion(p.data, p.gaps, base, question, prior?.plan, assisted);
-          }
-        } catch (error) {
-          if (error instanceof MissingEvidence) turn.supported = error.supported;
-          turn.error =
-            error instanceof AskError
-              ? error.message
-              : "I couldn’t verify this answer. Try a simpler selection or check Methods.";
-        }
+        const additions = await runTurn(p.data, p.gaps, base, history, question, assisted, adjustment);
         if (!dialog.current?.open) return;
         update([...history, ...additions].slice(-12));
         revise(false);
@@ -232,6 +251,11 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
       <div className={s.sr} role="status" aria-atomic="true">
         {busy ? "Checking the selected records…" : last?.result && announce(last.result)}
       </div>
+      {offline && (
+        <small role="status" className={s.offline}>
+          ChatKit unavailable. Atlas search is active.
+        </small>
+      )}
       <div className={s.scroll} ref={scroller}>
         {!chat.length && !busy && (
           <section className={s.intro}>
@@ -516,7 +540,7 @@ function Readout({ a }: { a: Answer }) {
   );
 }
 
-function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
+export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const [limit, more] = useState(a.limit ?? a.plan.take);
   const [saving, save] = useState(false);
   const max = a.lines.reduce((n, l) => Math.max(n, Math.abs(l.value), l.priorIds?.length ?? 0), 0) || 1;
