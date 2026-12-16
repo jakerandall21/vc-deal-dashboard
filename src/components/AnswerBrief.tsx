@@ -2,7 +2,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { type Answer, dealLink } from "@/lib/ask";
 import { retrievalMode } from "@/lib/answerWithSearch";
-import { prompts, verifiedPassage, type BriefKind, type Highlight } from "@/lib/publicBrief";
+import { prompts, locateEvidence, type BriefKind, type Highlight } from "@/lib/publicBrief";
 import { companyKey } from "@/lib/research";
 import { fmtDate } from "@/lib/format";
 import type { Deal } from "@/lib/types";
@@ -107,8 +107,7 @@ export function AnswerBrief({ a, p, close }: { a: Answer; p: Props; close: () =>
                   {!result.spans && <p>Highlighting unavailable. Showing original source text.</p>}
                   {rows.map((d, i) => {
                     const text = d[field] ?? "";
-                    const span = result.spans?.[i];
-                    const quote = verifiedPassage(text, span);
+                    const span = result.spans && locateEvidence(text, result.kind, result.spans[i]);
                     const href =
                       dealLink(p.data.meta, a.plan, d, a.selection.excludedIds) +
                       (p.st.reviewSet ? "&reviews=" + encodeURIComponent(p.st.reviewSet) : "");
@@ -120,11 +119,12 @@ export function AnswerBrief({ a, p, close }: { a: Answer; p: Props; close: () =>
                         <small>
                           {fmtDate(d.date)} ·{" "}
                           {field === "desc" ? "Company Description" : "Financing Synopsis"} · {d.id}
+                          {span && " · " + span.method}
                         </small>
-                        {quote && span ? (
+                        {span ? (
                           <blockquote>
                             {text.slice(0, span.start)}
-                            <mark>{quote.hit}</mark>
+                            <mark>{text.slice(span.start, span.end)}</mark>
                             {text.slice(span.end)}
                           </blockquote>
                         ) : text ? (
@@ -140,8 +140,8 @@ export function AnswerBrief({ a, p, close }: { a: Answer; p: Props; close: () =>
                   })}
                   {result.spans && (
                     <small>
-                      FLAN-T5 Small · Extract v1 · {a.selection.release} · Highlights do not change the
-                      selection or totals.
+                      FLAN-T5 Small + Source Wording · Extract v2 · {a.selection.release} · Highlights do not
+                      change the selection or totals.
                     </small>
                   )}
                 </>

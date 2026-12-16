@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { groundedSpan, verifiedPassage } from "../work/atlas-test/publicBrief.js";
+import { locateEvidence, groundedSpan, verifiedPassage } from "../work/atlas-test/publicBrief.js";
 import { startingPlan } from "../work/atlas-test/askPlan.js";
 import { executePlan, retrievalMode } from "../work/atlas-test/answerWithSearch.js";
 import { fixedAnswer, replay } from "../work/atlas-test/replay.js";
@@ -161,4 +161,30 @@ test("Fresh results can fall back, while fixed hybrid searches reject stale, shu
     assert.deepEqual(fallback.selection.ids, ["id0"]);
     await assert.rejects(executePlan(data, [], plan, "hybrid"), /unavailable/);
   }
+});
+
+test("Source cues preserve explicit roles, stale wording and invalid highlights stay suppressed", () => {
+  const evidence = (s, kind, span) => {
+    const result = locateEvidence(s, kind, span);
+    return result ? s.slice(result.start, result.end) : null;
+  };
+  const product =
+    "Developer of an insurance automation platform intended to help independent brokers with claims.";
+  assert.equal(evidence(product, "product"), "insurance automation platform");
+  assert.equal(evidence(product, "customer"), "independent brokers");
+  assert.equal(
+    evidence(product, "customer", groundedSpan(product, "insurance automation platform")),
+    "independent brokers",
+  );
+  assert.equal(evidence(product, "product", { start: -1, end: 20 }), null);
+  assert.equal(evidence(product + " The company has since exited that market.", "product"), null);
+  assert.equal(evidence("The funding will be used to expand manufacturing.", "use"), "expand manufacturing");
+  assert.equal(evidence("Funding for retailers.", "customer"), null);
+  assert.equal(
+    evidence("A business that used to offer translation software.", "product", { start: 30, end: 50 }),
+    null,
+  );
+  assert.equal(evidence("The company raised a round from a bank.", "terms"), null);
+  assert.equal(evidence("The financing included convertible notes.", "terms"), "convertible notes");
+  assert.equal(evidence("The financing did not include convertible notes.", "terms"), null);
 });

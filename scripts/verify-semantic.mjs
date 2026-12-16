@@ -28,13 +28,13 @@ export async function verifySemantic(input, dir) {
     const load = (file) => require(resolve(dir, file + ".js"));
     const { buildIndex, sealIndex, unsealIndex, documentText } = load("server/vectorIndex");
     const { extractAnswer, embed, width } = load("server/models");
-    const { prompts, groundedSpan, verifiedPassage } = load("lib/publicBrief");
+    const { prompts, groundedSpan, verifiedPassage, locateEvidence } = load("lib/publicBrief");
     const { POST: semantic } = load("app/api/semantic/route");
     const { POST: brief } = load("app/api/brief/route");
     const { auditCoverage } = load("lib/ledger");
     const { startingPlan } = load("lib/askPlan");
     const { auditAnswer } = load("lib/askEvidence");
-    const { executePlan, retrievalMode } = load("lib/answerWithSearch");
+    const { executePlan, retrievalMode, answerWithSearch } = load("lib/answerWithSearch");
     const { fixedAnswer, replay } = load("lib/replay");
 
     stage = "index";
@@ -106,6 +106,18 @@ export async function verifySemantic(input, dir) {
       }
     }
 
+    const highlighted = sources.filter(({ span }, i) =>
+      locateEvidence(sample[i].desc, "product", span),
+    ).length;
+    let explicitProducts = 0;
+    for (const d of deals) {
+      if (!d.desc) continue;
+      const cue = locateEvidence(d.desc, "product");
+      if (!cue) continue;
+      insist(verifiedPassage(d.desc, cue));
+      explicitProducts++;
+    }
+
     stage = "request boundaries";
     for (const [route, path, payload] of [
       [semantic, "/api/semantic", query],
@@ -145,6 +157,37 @@ export async function verifySemantic(input, dir) {
       const { snapshot } = await fixedAnswer(input, live, "Preview check");
       const savedAnswer = await replay(input, gaps, JSON.parse(JSON.stringify(snapshot)));
       insist(retrievalMode(savedAnswer) === "hybrid" && auditAnswer(input, savedAnswer).valid && calls === 2);
+      stage = "discovery follow-ups";
+      const base = startingPlan(f, "all");
+      const search = (q, parent) => answerWithSearch(input, gaps, base, q, parent?.plan);
+      const discovery = await search("Find companies building insurance software");
+      const ai = await search("Only AI", discovery);
+      const leads = await search("Who led these rounds?", ai);
+      for (const a of [discovery, ai, leads])
+        insist(retrievalMode(a) === "hybrid" && auditAnswer(input, a).valid);
+      const all = new Set(discovery.selection.ids);
+      insist(
+        ai.selection.ids.every((id) => all.has(id)) &&
+          ai.plan.theme &&
+          ai.plan.topic === discovery.plan.topic,
+      );
+      insist(leads.plan.leads && leads.plan.kind === "investors" && leads.plan.theme === ai.plan.theme);
+      insist(
+        JSON.stringify([...ai.selection.ids].sort()) === JSON.stringify([...leads.selection.ids].sort()),
+      );
+      stage = "five-round handoff";
+      const five = await search("Show the top five rounds");
+      const selected = await search("Who led these rounds?", five);
+      const ids = deals
+        .slice()
+        .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
+        .slice(0, 5)
+        .map((d) => d.id);
+      for (const a of [five, selected])
+        insist(a.selection.ids.length === ids.length && ids.every((id) => a.selection.ids.includes(id)));
+      const handoff = await fixedAnswer(input, selected, "Lead coverage");
+      const reopened = await replay(input, gaps, JSON.parse(JSON.stringify(handoff.snapshot)));
+      insist(auditAnswer(input, reopened).valid && reopened.plan.leads);
     } finally {
       globalThis.fetch = prior;
     }
@@ -154,8 +197,10 @@ export async function verifySemantic(input, dir) {
       scores: result.scores.length,
       passages: sample.length,
       spans,
+      highlighted,
+      explicitProducts,
       refusals: 4,
-      replay: 1,
+      replay: 2,
     };
   } catch {
     throw Error("Atlas preview withheld. Semantic check failed at " + stage + ".");

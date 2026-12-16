@@ -1,5 +1,6 @@
 // Run against the actual encrypted release inside the protected preview build.
 // Exercise the same data handler used by the browser. Only check counts enter build logs.
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { gunzipSync } from "node:zlib";
 import { createRequire } from "node:module";
@@ -72,6 +73,22 @@ if (process.env.VERCEL_ENV === "preview") {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
   console.log("Atlas encrypted release verified", JSON.stringify(report));
+  // Compare the independently supplied release receipt without printing dollar figures.
+  if (process.env.ATLAS_CONTROL_SHA256) {
+    const expected = process.env.ATLAS_CONTROL_SHA256;
+    const distinct = new Set(input.deals.map((row) => row.id)).size;
+    const cubes = Object.values(input.cubes);
+    if (cubes.length !== 4) throw Error("Missing release controls");
+    for (const { n, cap } of cubes) {
+      const count = n.reduce((a, b) => a + b, 0);
+      const cents = cap.reduce((a, m) => a + BigInt(Math.round(m * 1e8)), 0n);
+      const tenths = (cents + 5_000_000_000n) / 10_000_000_000n;
+      const receipt = [input.meta.dataEnd, count, tenths, distinct].join("|");
+      if (createHash("sha256").update(receipt).digest("hex") !== expected)
+        throw Error("Atlas preview withheld. External control mismatch.");
+    }
+    console.log("Atlas external receipt verified · 4 cubes, global count, rounded capital, distinct IDs");
+  }
   if (neural) {
     const { verifySemantic } = await import("./verify-semantic.mjs");
     console.log("Atlas semantic search verified", JSON.stringify(await verifySemantic(input, dir)));
