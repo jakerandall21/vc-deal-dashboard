@@ -2,10 +2,10 @@ import { useEffect, useRef, useMemo, useState } from "react";
 import { investorHistory } from "@/lib/signals";
 import { InvestorReport } from "./InvestorReport";
 import { companies, companyKey, investorIndex, participants, parties } from "@/lib/research";
-import { rowScope, totalRows } from "@/lib/ledger";
+import { prior as previousPeriod, rowScope, totalRows } from "@/lib/ledger";
 import { fmtCap, fmtN, fmtDate } from "@/lib/format";
 import type { Deal } from "@/lib/types";
-import { scoped } from "./util";
+import { rangeText, scoped } from "./util";
 import { Icon, Picker, download, share, type Props } from "../Atlas";
 import { Watch, useLibrary } from "../Library";
 import s from "./Research.module.css";
@@ -69,12 +69,23 @@ export function Investors({
     () => (previous ? investorIndex(rowScope(previous.rows, st.theme, st.segment)) : null),
     [previous, st],
   );
+  const comparison = previousPeriod(st.f);
+  if (fresh && !comparison)
+    return (
+      <p role="status">
+        New vs Prior requires an earlier comparison period.{" "}
+        <button className="txt" onClick={() => p.set({ fresh: null })}>
+          Show All Names
+        </button>
+      </p>
+    );
   const leads = by === "leads";
   const records = (entry: ReturnType<typeof investorIndex> extends Map<string, infer T> ? T : never) =>
     leads ? entry.leads : entry.rounds;
-  const prior = (name: string) => (old?.has(name) ? records(old.get(name)!).length : 0);
+  const previousRows = (name: string) => (old?.has(name) ? records(old.get(name)!) : []);
+  const prior = (name: string) => previousRows(name).length;
   const eligible = [...index.values()]
-    .filter((x) => records(x).length && (!fresh || !old || !prior(x.name)))
+    .filter((x) => records(x).length && (!fresh || !prior(x.name)))
     .sort((a, b) => records(b).length - records(a).length || a.name.localeCompare(b.name));
   const list = eligible.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
   const current = selected ? eligible.find((x) => x.name === selected) : list[0];
@@ -82,12 +93,19 @@ export function Investors({
   const rows = current ? investorHistory(all, current.name, leads) : [];
   const go = (name: string) => p.set({ investor: name, role: by });
   const named = all.filter((d) => (leads ? parties(d.leads).length : participants(d).length)).length;
-  const max = list[0] ? records(list[0]).length : 1;
+  const max = eligible[0] ? records(eligible[0]).length : 1;
   return (
     <section className={`${s.section} ${interior.ranking}`}>
       <p>
         {leads ? "Lead names" : "Investor names"} recorded for {fmtN(named)} of {fmtN(all.length)} rounds
         {all.length > 0 && ` (${share(named, all.length)})`}. Each round counts once per name.
+        {comparison && (
+          <span className={interior.period}>
+            {fresh ? `Only ${leads ? "lead" : "participant"} names absent in ` : "Prior · "}
+            {rangeText(p.data.meta, comparison)}
+            {fresh && ". Earlier activity is possible."}
+          </span>
+        )}
       </p>
       <div className={s.investors} data-focused={selected ? "yes" : "no"}>
         <div ref={ranking}>
@@ -112,7 +130,7 @@ export function Investors({
               .join(" / ")}
           >
             <div className={s.line}>
-              <small>Investor</small>
+              <small>Reported Name</small>
               <small>Prior</small>
               <small>{leads ? "Led" : "Rounds"}</small>
             </div>
@@ -141,9 +159,11 @@ export function Investors({
                   scoped(
                     [
                       [
-                        "Rank",
+                        "Display Position",
+                        "Rank Before Search",
                         "Investor",
                         "Prior",
+                        "Prior Deal IDs",
                         leads ? "Lead Rounds" : "Participant Rounds",
                         "Deal IDs",
                         "Search",
@@ -153,8 +173,12 @@ export function Investors({
                       ],
                       ...shown.map((x, i) => [
                         i + 1,
+                        eligible.indexOf(x) + 1,
                         x.name,
                         old ? prior(x.name) : null,
+                        previousRows(x.name)
+                          .map((d) => d.id)
+                          .join(" | "),
                         records(x).length,
                         records(x)
                           .map((d) => d.id)
@@ -196,7 +220,7 @@ export function Investors({
                 name={current.name}
                 rows={rows}
                 all={all}
-                prior={old ? (old.has(current.name) ? records(old.get(current.name)!) : []) : null}
+                prior={old ? previousRows(current.name) : null}
                 leads={leads}
                 index={index}
                 go={(name) => p.set({ investor: name, fresh: null })}
@@ -211,7 +235,10 @@ export function Investors({
                 >
                   <span>{d.company}</span>
                   <small>{fmtDate(d.date)}</small>
-                  <b>{fmtCap(d.size)}</b>
+                  <b>
+                    {d.est ? "Est. " : ""}
+                    {fmtCap(d.size)}
+                  </b>
                   <Icon name="right" />
                 </button>
               ))}
@@ -227,10 +254,7 @@ export function Investors({
           )}
         </div>
       </div>
-      <p>
-        {old && "New vs Prior excludes names recorded in the same role in the prior period. "}
-        Spelling variants count as separate names.
-      </p>
+      <p>Rankings use reported names. Spelling variants count separately and source lists may omit names.</p>
     </section>
   );
 }
@@ -242,12 +266,13 @@ export function CompanyDesk({ p, all }: Inputs) {
   const [q, search] = useState("");
   const choices = useMemo(() => companies(all), [all]),
     byID = new Map(choices.map((x) => [x.id, x]));
-  const ids = watch ? watched : st.peers;
+  const ids = watch ? [...new Set(watched)] : st.peers;
   const selected = ids.flatMap((id) => byID.get(id) ?? []);
   const selectedTotal = totalRows(selected.flatMap((c) => c.rounds));
   const unavailable = ids.filter((id) => !byID.has(id));
   const results = choices.filter(
-    (c) => !ids.includes(c.id) && c.latest.company.toLowerCase().includes(q.toLowerCase().trim()),
+    (c) =>
+      !ids.includes(c.id) && c.rounds.some((d) => d.company.toLowerCase().includes(q.toLowerCase().trim())),
   );
   const change = (keys: string[]) =>
     watch ? update({ watched: keys }) : set({ peers: keys.length ? JSON.stringify(keys) : null }, true);
@@ -267,8 +292,8 @@ export function CompanyDesk({ p, all }: Inputs) {
     >
       <div className={s.flex}>
         <p>
-          {watch ? "Watchlist saved in this browser." : "Choose two to five companies to compare."} Search results
-          include only rounds in this selection.
+          {watch ? "Watchlist saved in this browser." : "Choose two to five companies to compare."} Search
+          results include only rounds in this selection.
         </p>
         {watch && selected.length >= 2 && (
           <button
@@ -332,8 +357,13 @@ export function CompanyDesk({ p, all }: Inputs) {
                 search("");
               }}
             >
-              <span>+ {c.latest.company}</span>
-              <small>Latest · {fmtDate(c.latest.date)}</small>
+              <span>
+                + {c.latest.company}
+                {!c.latest.companyId && " · No Company ID"}
+              </span>
+              <small>
+                {fmtN(c.total.n)} {c.total.n === 1 ? "round" : "rounds"} · Latest {fmtDate(c.latest.date)}
+              </small>
               <b>{fmtCap(c.total.cap)}</b>
             </button>
           ))}
@@ -349,7 +379,8 @@ export function CompanyDesk({ p, all }: Inputs) {
         <div data-chart={watch ? "Watchlist" : "Company Comparison"}>
           <h2 className={interior.subhead}>Selected Rounds</h2>
           <p>
-            {fmtCap(selectedTotal.cap)} · {share(selectedTotal.cap, p.l.cur.total.cap)} of selected capital
+            {fmtCap(selectedTotal.cap)} · {share(selectedTotal.cap, p.l.cur.total.cap)} of{" "}
+            {fmtCap(p.l.cur.total.cap)} selected capital
           </p>
           {selected.map((c) => (
             <button
@@ -358,7 +389,10 @@ export function CompanyDesk({ p, all }: Inputs) {
               data-deal={c.latest.id}
               onClick={() => set({ deal: c.latest.id })}
             >
-              <span>{c.latest.company}</span>
+              <span>
+                {c.latest.company}
+                {!c.latest.companyId && " · No Company ID"}
+              </span>
               <small>
                 {c.rounds.length} {c.rounds.length === 1 ? "round" : "rounds"}
               </small>
@@ -382,8 +416,10 @@ export function CompanyDesk({ p, all }: Inputs) {
                     <h3>{c.latest.company}</h3>
                     <strong>{fmtCap(c.total.cap)}</strong>
                     <small>
-                      {c.rounds.length} recorded ·{" "}
-                      {c.latest.companyId ? c.latest.country : "No company ID · Single round"}
+                      {fmtN(c.total.n)} recorded ·{" "}
+                      {c.latest.companyId
+                        ? c.latest.country || "HQ unavailable"
+                        : "No company ID · Single round"}
                     </small>
                     {c.rounds.map((d, i) => {
                       const prior = c.rounds[i + 1];
@@ -396,12 +432,15 @@ export function CompanyDesk({ p, all }: Inputs) {
                             {fmtCap(d.size)}
                             {d.est ? " est." : ""}
                           </b>
-                          <small>Stage · {d.stage === null ? d.type : data.meta.stages[d.stage].name}</small>
-                          <small>Post-Money · {d.post === null ? "—" : fmtCap(d.post)}</small>
+                          <small>
+                            Stage · {d.stage === null ? "Unmapped" : data.meta.stages[d.stage].name}
+                          </small>
+                          <small>Post-Money · {d.post != null && d.post > 0 ? fmtCap(d.post) : "—"}</small>
                           {prior && (
                             <small>
-                              {Math.round((Date.parse(d.date) - Date.parse(prior.date)) / 86400000)} days
-                              since prior record
+                              {d.date === prior.date
+                                ? "Same recorded date"
+                                : `${Math.round((Date.parse(d.date) - Date.parse(prior.date)) / 86400000)} days since prior record`}
                             </small>
                           )}
                         </div>
@@ -410,7 +449,8 @@ export function CompanyDesk({ p, all }: Inputs) {
                   </article>
                 ))}
               </div>
-              <h3>Shared Investors</h3>
+              <h3>Shared Investor Names</h3>
+              <small>Across recorded histories, before filters and exclusions</small>
               {overlap.map((x) => (
                 <div className={s.line} key={x.name}>
                   <b>{x.name}</b>

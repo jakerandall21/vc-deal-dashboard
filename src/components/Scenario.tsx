@@ -4,6 +4,7 @@ import { Dialog, Icon, share, Change, Audit, type Props } from "./Atlas";
 import { useLibrary } from "./Library";
 import { exclusionKeys, missingKeys, lensLabels, bySize } from "@/lib/surface";
 import { addCap } from "@/lib/query";
+import { windowEnding, comparisonLabel } from "@/lib/periods";
 import { companyKey } from "@/lib/research";
 import { source, study } from "@/lib/intelligence";
 import { fmtCap, fmtN, fmtMillions, fmtDate } from "@/lib/format";
@@ -319,12 +320,8 @@ export function Receipt({ p, metric, close }: Panel & { metric?: string }) {
     f = st.f;
   const end = metric === "rolling" ? st.inspected : f.to;
   const back = f.to - end;
-  const cut = {
-    ...f,
-    from: f.from - back,
-    to: end,
-    compareFrom: f.compareFrom != null && f.compareFrom >= back ? f.compareFrom - back : undefined,
-  };
+  const cut = windowEnding(f, end);
+  const unavailableBase = cut.compareFrom != null && cut.compareFrom < 0;
   const period = metric?.startsWith("period/") ? p.l.series[Number(metric.slice(7))]?.p.months : null;
   if (period) {
     cut.from = period[0];
@@ -416,10 +413,14 @@ export function Receipt({ p, metric, close }: Panel & { metric?: string }) {
         <Line strong name="After Exclusions" value={exact(cur)} />
         {before && prev && (
           <>
-            <Line name={rangeText(meta, prev)} value={exact(before.cur.total)} />
+            <Line
+              name={comparisonLabel(cut, prev) + " · " + rangeText(meta, prev)}
+              value={exact(before.cur.total)}
+            />
             <Line name="Change" value={exact(minus(cur, before.cur.total))} />
           </>
         )}
+        {unavailableBase && <p>Comparison predates coverage. No change is calculated.</p>}
         {removed.length > 0 && (
           <details>
             <summary>Excluded Rounds · {removed.length}</summary>
@@ -451,6 +452,7 @@ export function Receipt({ p, metric, close }: Panel & { metric?: string }) {
           <CopyView p={p} />
           <button
             className="btn primary"
+            disabled={unavailableBase}
             onClick={() => {
               close();
               if (back)

@@ -56,9 +56,7 @@ function entries(p: Props) {
     add(
       name,
       "Research",
-      chart === "monitor"
-        ? { v: "explore", chart, from: meta.dataEnd, to: meta.dataEnd, compare: null }
-        : { v: "explore", chart },
+      { v: "explore", chart },
     );
   for (const [v, name] of Object.entries(pages)) add(name, "Page", { v });
   add("Compare Companies", "Companies", { v: "deals", desk: "compare" });
@@ -73,6 +71,8 @@ function entries(p: Props) {
     add(year, "Period · " + monthLabel(ms[0]) + " – " + monthLabel(ms.at(-1)!), {
       from: ms[0],
       to: ms.at(-1),
+      compare: meta.months[meta.months.indexOf(ms[0])-12] ?? null,
+      ...(p.st.view === "explore" && p.st.chart === "monitor" ? {v:"overview"} : {}),
     });
   }
   for (const k of ["stage", "geo", "band"] as const) {

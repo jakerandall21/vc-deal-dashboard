@@ -8,7 +8,7 @@ const groups = [
   {
     name: "Market",
     reports: [
-      ["review", "Market Review", "Market totals, exclusions and the largest $100M+ financings"],
+      ["review", "Market Review", "Industry changes, investor activity and the largest $100M+ financings"],
       ["structure", "Market Structure", "Concentration, repeat financing, pricing and investor breadth"],
       ["compare", "Compare Markets", "Market A uses your filters. Market B changes one dimension."],
       ["breadth", "Market Breadth", "All rounds compared with separate global exclusions"],
@@ -18,8 +18,8 @@ const groups = [
   {
     name: "Changes",
     reports: [
-      ["rolling", "Rolling Trends", "Monthly movement, deal sizes and the largest financings in each window"],
-      ["monitor", "Monthly Changes", "One month ending at the selected date, compared with a prior month"],
+      ["rolling", "Rolling Trends", "Period growth, round sizes and the monthly roll-forward"],
+      ["monitor", "Monthly Changes", "A single month at your selected end date. Other reports keep your original dates."],
       ["momentum", "Industry Momentum", "Growth in capital and deal count by industry"],
       ["migration", "Share Change", "Change in each industry’s share of the selected market"],
       ["attribution", "Attribution", "Contributions to the change between periods"],
@@ -53,7 +53,7 @@ export function analysisLocation(chart: string) {
 }
 
 export function AnalysisNav({ p, launcher = false }: { p: Props; launcher?: boolean }) {
-  const { st, set, data } = p;
+  const { st, set } = p;
   const [open, show] = useState(false);
   const { group, report } = analysisLocation(st.chart);
   function visit(chart: string) {
@@ -62,9 +62,6 @@ export function AnalysisNav({ p, launcher = false }: { p: Props; launcher?: bool
     set({
       v: "explore",
       chart,
-      ...(chart === "monitor"
-        ? { from: data.meta.months[st.f.to], to: data.meta.months[st.f.to], compare: null }
-        : {}),
       ...(chart === "themes" && st.theme ? { topic: st.theme, theme: null, without: null } : {}),
     });
   }

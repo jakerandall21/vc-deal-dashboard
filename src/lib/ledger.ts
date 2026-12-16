@@ -35,7 +35,8 @@ export function exact(x: Agg) {
 }
 export function prior(f: Filters): Filters | null {
   const from = f.compareFrom ?? f.from - (f.to - f.from + 1);
-  return from < 0 ? null : { ...f, from, to: from + f.to - f.from };
+  const to = from + f.to - f.from;
+  return from < 0 || to < from || to >= f.from ? null : { ...f, from, to };
 }
 export function globalCut(f: Filters): Filters {
   return { ...f, leaf: null, branch: null, band: null, geo: null, stage: null };
@@ -44,6 +45,30 @@ export function globalCut(f: Filters): Filters {
 // Compare all common monthly margins. Comparing only the grand totals would
 // miss equal and opposite changes in two leaves, months, stages or bands.
 export function auditCubes({ meta, cubes }: Pick<Data, "meta" | "cubes">) {
+  // Period math is positional. Missing, duplicate or reordered months would
+  // silently change the length and seasonality of every comparison.
+  const calendar = meta.months;
+  if (
+    !calendar.length ||
+    calendar.at(-1) !== meta.dataEnd ||
+    calendar.some((m, i) => {
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) return true;
+      if (i === 0) return false;
+      const [y, n] = calendar[i - 1].split("-").map(Number);
+      return new Date(Date.UTC(y, n, 1)).toISOString().slice(0, 7) !== m;
+    })
+  )
+    throw Error("Invalid release calendar");
+  for (const labels of [meta.stages, meta.geos, meta.bands]) {
+    if (
+      !labels.length ||
+      labels.some((x) => !x.id) ||
+      new Set(labels.map((x) => x.id)).size !== labels.length
+    )
+      throw Error("Invalid dimension labels");
+  }
+  if (meta.dealFloor !== 100 || !meta.bands.some((b) => b.id === "ge100"))
+    throw Error("Invalid coverage floor");
   const sizes = {
     leaf: meta.leaves.length,
     stage: meta.stages.length,
@@ -118,6 +143,9 @@ export function validateRows(meta: Meta, rows: Deal[]) {
       !meta.leaves[d.leaf] ||
       !meta.geos[d.geo] ||
       !meta.months[d.m] ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(d.date) ||
+      !Number.isFinite(Date.parse(d.date)) ||
+      new Date(d.date).toISOString().slice(0, 10) !== d.date ||
       d.date.slice(0, 7) !== meta.months[d.m] ||
       (d.stage !== null && !meta.stages[d.stage])
     )

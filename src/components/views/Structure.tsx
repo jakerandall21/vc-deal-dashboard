@@ -80,7 +80,7 @@ export function Spotlight({ p }: { p: Props }) {
         </div>
       </div>
       <div className={s.result} aria-live="polite">
-        <span>Without {selected?.latest.company ?? title}</span>
+        <span>Without $100M+ Rounds · {selected?.latest.company ?? title}</span>
         <div>
           <strong>{fmtCap(rest.cap)}</strong>
           {base && <Change value={rest.cap} old={base.cap} />}
@@ -154,7 +154,7 @@ const stats: Stat[] = [
   {
     id: "size",
     name: "Median Round Size",
-    hint: "Reported size of included $100M+ rounds, including estimates.",
+    hint: "Reported size of included $100M+ rounds, including estimates. Exported in USD millions.",
     value: (b) => b.size?.median ?? null,
     fmt: fmtCap,
     sample: (b) => b.size?.n ?? 0,
@@ -182,8 +182,8 @@ export function Structure({ p }: { p: Props }) {
   };
   const market = l.cur.total;
   const layers = [
-    ["First Observed", now.totals.first, now.first],
-    ["Returning", now.totals.repeat, now.repeat],
+    ["Newly Observed Companies", now.totals.first, now.first],
+    ["Returning Companies", now.totals.repeat, now.repeat],
     ["Company ID Unavailable", now.totals.other, null],
     ["Outside Recorded Rounds", now.residual, null],
   ] as const;
@@ -193,7 +193,7 @@ export function Structure({ p }: { p: Props }) {
         [
           ["Metric", "Current", "Current Sample", "Comparison", "Comparison Sample", "Definition"],
           ...stats.map((x) => [
-            x.name,
+            x.id === "size" ? x.name + " ($M)" : x.name,
             x.value(now),
             x.sample(now),
             old ? x.value(old) : null,
@@ -250,11 +250,11 @@ export function Structure({ p }: { p: Props }) {
       </section>
       <Breakdown key={JSON.stringify([st.f, st.lens, selected.id])} p={p} now={now} id={selected.id} />
       <section>
-        <h2>First Observed vs. Returning</h2>
+        <h2>New vs. Returning Companies</h2>
         <p>
-          Each identified company is classified at its first included round in this window. Earlier $100M+
-          history across all markets counts, even if excluded from the scenario. Coverage begins{" "}
-          {data.meta.months[0]}.
+          Each company’s first included $100M+ round determines its group. All its selected rounds count
+          toward that group, including same-day and follow-on financings. Earlier $100M+ rounds anywhere
+          since {data.meta.months[0]} count as prior history, even if excluded.
         </p>
         <div className="wrap" tabIndex={0} role="region" aria-label="Capital by Company History">
           <table>

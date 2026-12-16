@@ -1,5 +1,6 @@
 import { lensLabels } from "@/lib/surface";
 import { segments, themes, taxonomyVersion } from "@/lib/classification";
+import { comparisonLabel } from "@/lib/periods";
 import { prior } from "@/lib/ledger";
 import type { Props } from "../Atlas";
 
@@ -26,15 +27,24 @@ export function scopeFields(p: Props) {
     st,
     data: { meta },
   } = p;
-  const old = prior(st.f);
+  const markets = st.view === "explore" && st.chart === "compare";
+  const old = markets ? null : prior(st.f);
   const investor = st.view === "deals" && st.desk === "investors";
   const topic = st.view === "explore" && st.chart === "themes";
   const theme = themes.find((t) => t.id === (topic ? st.topic : st.view === "deals" ? st.theme : null));
   return {
-    "Release ID":meta.runId,
-    "Custom Exclusion IDs":st.f.omit?.join(" ")??"",
+    "Release ID": meta.runId,
+    "Custom Exclusion IDs": st.f.omit?.join(" ") ?? "",
     Period: rangeText(meta, st.f),
     Comparison: old ? rangeText(meta, old) : "",
+    "Comparison Basis": markets ? "Market A vs Market B" : old ? comparisonLabel(st.f, old) : "Unavailable",
+    "Selected Months": st.f.to - st.f.from + 1,
+    "Selected Period Status": meta.months[st.f.to] >= meta.preliminaryFrom ? "Preliminary" : "Complete",
+    "Comparison Status": old
+      ? meta.months[old.to] >= meta.preliminaryFrom
+        ? "Preliminary"
+        : "Complete"
+      : "",
     Market: filterText(meta, st.f),
     Exclusions: st.lens === "all" ? "No Round Exclusions" : lensLabels[st.lens],
     Theme: theme ? (topic && st.without ? "Without " : "With ") + theme.name + " Tag · Recorded $100M+" : "",
@@ -51,5 +61,13 @@ export function scopeFields(p: Props) {
 
 export function scoped(rows: (string | number | null)[][], p: Props) {
   const fields = scopeFields(p);
-  return rows.map((row, i) => [...row, ...(i ? Object.values(fields) : Object.keys(fields))]);
+  // Never overwrite a row's numeric Comparison, historical Period or assigned
+  // Segment when a spreadsheet importer keys the data by its header.
+  const used = new Set(rows[0]);
+  const headers = Object.keys(fields).map((key) => {
+    while (used.has(key)) key = "Dashboard " + key;
+    used.add(key);
+    return key;
+  });
+  return rows.map((row, i) => [...row, ...(i ? Object.values(fields) : headers)]);
 }

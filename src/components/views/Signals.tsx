@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, useRef, useEffect } from "react";
 import type { Deal } from "@/lib/types";
 import { type Props, Icon, Picker, Change, share, Audit, download } from "../Atlas";
 import { fmtN, fmtCap, fmtMillions, fmtDate, categoryTitle } from "@/lib/format";
-import { totalRows, exact, minus } from "@/lib/ledger";
+import { totalRows, exact, minus, sum } from "@/lib/ledger";
 import { companies, investorIndex, companyKey } from "@/lib/research";
 import { mix, signals, themeBook } from "@/lib/signals";
 import { tagEvidence, themes } from "@/lib/classification";
@@ -134,8 +134,8 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
   }, [series.length]);
   const m = p.st.f.measure;
   const top = series.map((x) => x[exclude ? "rest" : "hit"][m]);
-  const bottom = series.map((x) => x[exclude ? "hit" : "rest"][m]);
-  const max = Math.max(1, ...top.map((x, i) => x + bottom[i]));
+  const described = series.map((x) => sum([x.hit, x.rest])[m]);
+  const max = Math.max(1, ...described);
   const i = Math.min(cursor ?? series.length - 1, series.length - 1);
   const end = series.length - Math.floor((series.length - 1 - i) / limit) * limit;
   const start = Math.max(0, end - limit);
@@ -151,7 +151,7 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
             <strong>
               {label(i)} · {format(top[i])}
             </strong>{" "}
-            <small>of {format(top[i] + bottom[i])} with metadata</small>
+            <small>of {format(described[i])} with metadata</small>
           </div>
         </div>
         <div className={s.bars} ref={plot}>
@@ -162,10 +162,10 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
                 <div
                   key={v.p.key}
                   className={j === i ? s.active : ""}
-                  style={{ height: (100 * (top[j] + bottom[j])) / max + "%" }}
+                  style={{ height: (100 * described[j]) / max + "%" }}
                 >
                   <div
-                    style={{ height: (top[j] + bottom[j] ? (100 * top[j]) / (top[j] + bottom[j]) : 0) + "%" }}
+                    style={{ height: (described[j] ? (100 * top[j]) / described[j] : 0) + "%" }}
                   />
                 </div>
               ),
@@ -220,7 +220,7 @@ function Timeline({ book, p, exclude }: { book: ReturnType<typeof themeBook>; p:
             </button>
           )}
           <small>{label(start)}</small>
-          <small>Peak · {format(Math.max(...top.map((x, j) => x + bottom[j])))}</small>
+          <small>Peak {exclude ? "Without" : "With"} Tag · {format(Math.max(...top.slice(start, end)))}</small>
           {end - start > 1 && <small>{label(end - 1)}</small>}
           {limit < series.length && (
             <button
@@ -331,7 +331,7 @@ export function ThemeReport(p: Props) {
   const [declining, decline] = useState(false);
   const [leader, rank] = useState("companies");
   const m = st.f.measure;
-  const companiesList = useMemo(() => companies(rows), [rows]);
+  const companiesList = useMemo(() => companies(rows.filter((d) => d.companyId)), [rows]);
   const names = useMemo(
     () =>
       [...investorIndex(rows).values()].sort(
@@ -445,7 +445,7 @@ export function ThemeReport(p: Props) {
                 <th>Theme</th>
                 <th>Capital ($M)</th>
                 <th>Deals</th>
-                <th>Recorded Share</th>
+                <th>Share of Recorded {m === "cap" ? "Capital" : "Deals"}</th>
               </tr>
             </thead>
             <tbody>
@@ -484,7 +484,7 @@ export function ThemeReport(p: Props) {
           </div>
           <small>
             {leader === "companies"
-              ? "Recorded capital and rounds"
+              ? "Recorded capital and rounds · Company IDs only"
               : "Named rounds and leads · Names can overlap"}
           </small>
           {leader === "companies"

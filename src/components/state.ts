@@ -23,6 +23,10 @@ export const mixKeys = ["leaf", "stage", "geo", "band", "theme"] as const;
 export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll">) {
   const errors: string[] = [];
   for (const key of [
+    "v",
+    "ms",
+    "g",
+    "returnDates",
     "from",
     "to",
     "b",
@@ -103,9 +107,13 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
   )
     errors.push("Check the industry path.");
   const last = meta.months.length - 1;
+  const to = index("to", meta.months, last)!;
+  if (!["cap", "n"].includes(sp.get("ms") ?? "cap")) errors.push("Unknown measure.");
+  if (!["m", "q", "y"].includes(sp.get("g") ?? "m")) errors.push("Unknown time grouping.");
+  if (sp.get("axis") && !Object.hasOwn(axes, sp.get("axis")!)) errors.push("Unknown comparison dimension.");
   const f: Filters = {
-    from: index("from", meta.months, Math.max(0, last - 11))!,
-    to: index("to", meta.months, last)!,
+    from: index("from", meta.months, Math.max(0, to - 11))!,
+    to,
     gran: sp.get("g") === "y" ? "year" : sp.get("g") === "q" ? "quarter" : "month",
     measure: sp.get("ms") === "n" ? "n" : "cap",
     branch,
@@ -293,6 +301,40 @@ export function useUrlState(meta: Meta | undefined) {
   const set = useCallback<Setter>(
     (patch, replace = false) => {
       const p = new URLSearchParams(window.location.search);
+      // Monthly Changes is a one-month report. Remember the multi-month
+      // dashboard selection through report navigation and round drill-down.
+      if (meta && patch.chart === "monitor" && !(p.get("chart") === "monitor" && p.get("v") === "explore")) {
+        const { f } = parseState(meta, p);
+        if (f.from !== f.to)
+          p.set(
+            "returnDates",
+            [
+              meta.months[f.from],
+              meta.months[f.to],
+              f.compareFrom == null ? "" : meta.months[f.compareFrom],
+            ].join(","),
+          );
+        patch = {
+          ...patch,
+          from: meta.months[f.to],
+          to: meta.months[f.to],
+          compare: f.from === f.to ? p.get("compare") : null,
+        };
+      } else if (
+        p.has("returnDates") &&
+        patch.origin !== "explore" &&
+        (("chart" in patch && patch.chart !== "monitor") || ("v" in patch && patch.v !== "explore"))
+      ) {
+        const [from, to, compare] = p.get("returnDates")!.split(",");
+        if (!("from" in patch || "to" in patch)) patch = { ...patch, from, to, compare: compare || null };
+        p.delete("returnDates");
+      }
+      if (
+        p.get("axis") === "period" &&
+        ("from" in patch || "to" in patch || "compare" in patch) &&
+        !("vs" in patch)
+      )
+        p.delete("vs");
       if (
         "v" in patch ||
         "ex" in patch ||
@@ -440,7 +482,7 @@ export function useUrlState(meta: Meta | undefined) {
       )
         window.scrollTo(0, 0);
     },
-    [path],
+    [path, meta],
   );
   return [state, set] as const;
 }

@@ -3,7 +3,7 @@ import { companies } from "@/lib/research";
 import { fmtCap, fmtMeasure } from "@/lib/format";
 import { Rolling } from "./Rolling";
 import { balanced, globalCut, partition, ledger, exact, equal, sum } from "@/lib/ledger";
-import { Icon, Picker, share, type Props } from "../Atlas";
+import { Icon, Picker, RowStatus, share, type Props } from "../Atlas";
 import s from "./Research.module.css";
 
 export function IndustryReport(p: Props) {
@@ -34,8 +34,7 @@ export function IndustryReport(p: Props) {
   const selected = f.stage !== null ? "stage" : f.geo !== null ? "geo" : f.band !== null ? "band" : null;
   const cut = selected ?? dim;
   const parts = partition(data, f, cut as "stage" | "geo" | "band");
-  const group = companies(l.rows),
-    leaders = group.slice(0, 5);
+  const leaders = companies(l.rows.filter((d) => d.companyId)).slice(0, 5);
   return (
     <>
       <section className={s.section} data-chart="Industry Trend">
@@ -175,6 +174,7 @@ export function IndustryReport(p: Props) {
             <h2>Largest Companies</h2>
             <button
               className="txt"
+              disabled={leaders.length < 2}
               onClick={() =>
                 set({
                   v: "deals",
@@ -191,7 +191,7 @@ export function IndustryReport(p: Props) {
             <>
               <small>
                 Top {leaders.length} · {share(sum(leaders.map((d) => d.total)).cap, l.cur.total.cap)} of
-                selected capital · $100M+ records{p.st.theme ? " · All Themes" : ""}
+                selected capital · $100M+ records with company IDs{p.st.theme ? " · All Themes" : ""}
               </small>
               {leaders.map((c) => (
                 <button
@@ -208,8 +208,10 @@ export function IndustryReport(p: Props) {
                 </button>
               ))}
             </>
+          ) : !data.deals || l.below ? (
+            <RowStatus data={data} l={l} />
           ) : (
-            <p>No $100M+ company records available.</p>
+            <p>No $100M+ records with company IDs in this selection.</p>
           )}
         </section>
       </div>

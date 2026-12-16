@@ -37,6 +37,8 @@ with sync_playwright() as pw:
         ("receipt", "v=overview"),
         ("structure", "v=explore&chart=structure"),
         ("rolling", "v=explore&chart=rolling&flow=in"),
+        ("momentum", "v=explore&chart=momentum"),
+        ("compareDates", "v=explore&chart=compare&axis=period"),
         ("companies", "v=deals"),
         ("investors", "v=deals&desk=investors"),
     ]:

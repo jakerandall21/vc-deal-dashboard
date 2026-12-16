@@ -72,6 +72,7 @@ export function Review(props: Props) {
     [l.rows],
   );
   if (!l.rows.length || blocked || l.issues.length) return null;
+  const groupLabel = groups.some((g) => !g.latest.companyId) ? "review groups" : "companies";
   const list = groups.filter(
     (g) =>
       (strength === "all" || g.labels.has(strength)) &&
@@ -184,7 +185,7 @@ export function Review(props: Props) {
       </div>
       <p>
         {share(absolute.cap, l.recorded.cap)} of recorded capital assigned to specific product segments ·{" "}
-        {fmtN(groups.filter((g) => g.priority).length)} companies for review
+        {fmtN(groups.filter((g) => g.priority).length)} {groupLabel} flagged
       </p>
       <details className="source">
         <summary>Classification Evidence · Rules v{taxonomyVersion}</summary>
@@ -281,7 +282,7 @@ export function Review(props: Props) {
                 more(12);
               }}
             />
-            <small>{fmtN(list.length)} companies</small>
+            <small>{fmtN(list.length)} {groupLabel}</small>
           </div>
           <input
             className="reviewSearch"
@@ -304,7 +305,7 @@ export function Review(props: Props) {
               return (
                 <article key={key}>
                   <b>
-                    {d.company} · {fmtCap(x.total.cap)}
+                    {d.company} · {fmtCap(x.total.cap)}{!d.companyId && " · No Company ID"}
                   </b>
                   <p>
                     {x.mixed ? "Varies by round" : signal.strength} · {signal.decision.source}

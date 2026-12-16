@@ -46,6 +46,7 @@ const cells = [
 function fixture() {
   const meta = {
     months: ["2026-01", "2026-02"],
+    dataEnd:"2026-02",
     preliminaryFrom: "2026-02",
     dealFloor: 100,
     cubeTotals: {},
@@ -1092,6 +1093,7 @@ function rollingFixture(amounts) {
   const data = fixture();
   data.meta.months = amounts.map((_, i) => new Date(Date.UTC(2020, i, 1)).toISOString().slice(0, 7));
   data.meta.preliminaryFrom = data.meta.months.at(-1);
+  data.meta.dataEnd = data.meta.months.at(-1);
   data.deals = [];
   for (const cube of Object.values(data.cubes))
     for (const key of ["m", "n", "cap", ...cube.dims]) cube[key] = [];
@@ -1550,4 +1552,46 @@ test("acceleration applies the selected lag twice and keeps each scenario indepe
   assert.equal(x.change, 510 / 210 - 1 - (210 / 110 - 1));
   assert.equal(acceleration(d, { ...cut, geo: 0, band: 1 }, "custom", []), null);
   assert.equal(acceleration(d, { ...cut, compareFrom: 1 }, "custom", []), null);
+});
+
+import { presets, windowEnding, comparisonLabel, disjoint } from "../work/atlas-test/periods.js";
+import { verifyPeriods } from "../scripts/verify-release.mjs";
+
+test("release rejects invalid calendar keys, coverage floors, duplicate dimensions and impossible dates", () => {
+  for (const months of [["2025-12","2026-02"],["2026-02","2026-02"],["2026-01","2026-03"],["2026-00","2026-01"]]) {
+    const bad = fixture();
+    bad.meta.months = months;
+    assert.throws(() => auditCubes(bad), /calendar/);
+  }
+  const bad = fixture();
+  bad.meta.dealFloor = 50;
+  assert.throws(() => auditCubes(bad), /coverage floor/);
+  bad.meta.dealFloor = 100;
+  bad.meta.geos[0].id = bad.meta.geos[1].id;
+  assert.throws(() => auditCubes(bad), /dimension labels/);
+  const feb = bad.deals.at(-1);
+  assert.throws(() => validateRows(bad.meta, [{...feb, date:"2026-02-29"}]));
+});
+
+test("November LTM, short presets and YTD have disjoint year-ago comparisons at all endpoints", () => {
+  const data = rollingFixture(Array.from({length:83}, (_,i)=>[100+i, 5]));
+  const cuts = presets(data.meta);
+  const last = {...f, ...cuts.find(x=>x.key==="12M")};
+  const old = prior(last);
+  assert.deepEqual([last.from, last.to, old.from, old.to].map(i=>data.meta.months[i]),
+    ["2025-12","2026-11","2024-12","2025-11"]);
+  for (const x of cuts.slice(0,4)) {
+    const cut = {...f,...x}, before = prior(cut);
+    assert.equal(comparisonLabel(cut,before),"Year Over Year");
+    assert.equal(before.to,70);
+    assert.ok(disjoint(before,cut));
+  }
+  assert.equal(prior({...last,compareFrom:last.from-1}),null);
+  assert.equal(disjoint(last,windowEnding(last,last.to-1)),false);
+  assert.equal(prior(windowEnding({...f,...cuts[1]},6)),null);
+  const api = { presets, windowEnding, prior, ledger, rollingSeries };
+  const stats = verifyPeriods(data,last,api);
+  assert.equal(stats.presets,6);
+  assert.equal(stats.pairs+stats.withoutBase,stats.windows);
+  assert.throws(() => verifyPeriods(data,last,{...api,prior:(f)=>windowEnding(f,f.to-1)}),/disagreement/);
 });

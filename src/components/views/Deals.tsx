@@ -1,5 +1,5 @@
 import { investorHistory } from "@/lib/signals";
-import { companyKey } from "@/lib/research";
+import { companyKey, participants } from "@/lib/research";
 import { InvestorControls, Investors, CompanyDesk, useInvestorSelection } from "./People";
 import { useEffect, useRef, useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
@@ -16,7 +16,8 @@ import interior from "./Interior.module.css";
 function rows({ l, st }: Props) {
   return rowScope(l.rows, st.theme, st.segment).sort(bySize);
 }
-function exportRows(ds: Deal[], p: Props, offset: number) {
+const order = { size: "Largest First", latest: "Latest First", company: "Company A–Z" };
+function exportRows(ds: Deal[], p: Props, offset: number, search: string, matches: number) {
   const {
     data: { meta },
     st,
@@ -25,8 +26,13 @@ function exportRows(ds: Deal[], p: Props, offset: number) {
     scoped(
       [
         [
-          "Rank",
+          "Display Position",
+          "Sort",
+          "Search",
+          "Matching Rounds",
+          "Exported Rounds",
           "Company",
+          "PitchBook Company ID",
           "Deal Date",
           "Deal Size ($M)",
           "Size Estimated",
@@ -34,6 +40,7 @@ function exportRows(ds: Deal[], p: Props, offset: number) {
           "Series",
           "Post-money ($M)",
           "Lead Investors",
+          "Reported Participants",
           "Leaf",
           "HQ Country",
           "PitchBook Deal ID",
@@ -42,7 +49,12 @@ function exportRows(ds: Deal[], p: Props, offset: number) {
         ],
         ...ds.map((d, i) => [
           offset + i + 1,
+          order[st.sort as keyof typeof order],
+          search.trim(),
+          matches,
+          ds.length,
           d.company,
+          d.companyId,
           d.date,
           d.size,
           d.est ? "yes" : "",
@@ -50,6 +62,7 @@ function exportRows(ds: Deal[], p: Props, offset: number) {
           d.series,
           d.post,
           d.leads,
+          participants(d).join(" | "),
           meta.leaves[d.leaf].name,
           d.country,
           d.id,
@@ -59,7 +72,7 @@ function exportRows(ds: Deal[], p: Props, offset: number) {
       ],
       p,
     ),
-    "top-deals-" + meta.runId,
+    "visible-rounds-" + meta.runId,
   );
 }
 function matchText(value: string, needle: string) {
@@ -108,7 +121,7 @@ function Rounds({
         const leaf = meta.leaves[d.leaf];
         const investor =
           needle && !d.company.toLowerCase().includes(needle)
-            ? [d.leads, d.investors].find((s) => s?.toLowerCase().includes(needle))
+            ? participants(d).find((s) => s.toLowerCase().includes(needle))
             : null;
         const start = Math.max(0, (investor?.toLowerCase().indexOf(needle) ?? 0) - 18);
         const end = start + needle.length + 40;
@@ -137,7 +150,7 @@ function Rounds({
               </b>
             </span>
             <span>{meta.branches.find((b) => b.id === leaf.branch)?.name}</span>
-            <span>{d.stage === null ? d.type : meta.stages[d.stage].name}</span>
+            <span>{d.stage === null ? "Unmapped" : meta.stages[d.stage].name}</span>
             <span>{d.city || d.country || meta.geos[d.geo].name}</span>
             <span>{monthLabel(meta.months[d.m])}</span>
             <strong>
@@ -213,7 +226,11 @@ function Desk(props: Props) {
     total = totalRows(all);
   const needle = search.trim().toLowerCase();
   const matches = needle
-    ? all.filter((d) => [d.company, d.leads, d.investors].some((v) => v?.toLowerCase().includes(needle)))
+    ? all.filter(
+        (d) =>
+          d.company.toLowerCase().includes(needle) ||
+          participants(d).some((v) => v.toLowerCase().includes(needle)),
+      )
     : all.slice();
   if (st.sort === "latest") matches.sort((a, b) => b.date.localeCompare(a.date) || bySize(a, b));
   if (st.sort === "company") matches.sort((a, b) => a.company.localeCompare(b.company));
@@ -225,7 +242,7 @@ function Desk(props: Props) {
     visible = matches.slice(offset, offset + st.topN);
   const ranking = st.desk === "investors";
   const theme = themes.find((t) => t.id === st.theme);
-  const shareKnown = !l.issues.length && l.cur.total.cap > 0;
+  const shareKnown = !props.blocked && l.cur.total.cap > 0;
   const ready = !!data.deals && !l.below;
   const portfolio =
     st.desk === "investors" && st.investor ? investorHistory(all, st.investor, st.role === "leads") : null;
@@ -345,18 +362,13 @@ function Desk(props: Props) {
               <button className="txt" aria-pressed={quick} onClick={() => peek(!quick)}>
                 Quick View{quick ? " ✓" : ""}
               </button>
-              <Picker
-                label="Sort Deals"
-                value={st.sort}
-                choices={{ size: "Largest First", latest: "Latest First", company: "Company A–Z" }}
-                onChange={(sort) => set({ sort })}
-              />
+              <Picker label="Sort Deals" value={st.sort} choices={order} onChange={(sort) => set({ sort })} />
               <button
                 disabled={!visible.length}
                 className="download"
                 title="Export Visible Rows"
                 aria-label="Export Visible Rows"
-                onClick={() => exportRows(visible, props, offset)}
+                onClick={() => exportRows(visible, props, offset, search, matches.length)}
               >
                 <Icon name="export" />
               </button>
@@ -365,7 +377,7 @@ function Desk(props: Props) {
           {needle && (
             <p role="status">
               {fmtN(matches.length)} {matches.length === 1 ? "match" : "matches"} ·{" "}
-              {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} listed
+              {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} recorded
             </p>
           )}
           {visible.length ? (
@@ -383,7 +395,7 @@ function Desk(props: Props) {
           <div className="row pager">
             <span>
               {matches.length ? fmtN(offset + 1) + "–" + fmtN(offset + visible.length) + " of " : ""}
-              {fmtN(matches.length)} rounds
+              {fmtN(matches.length)} {matches.length === 1 ? "round" : "rounds"}
             </span>
             <Picker
               label="Rows Per Page"

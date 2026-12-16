@@ -1,6 +1,7 @@
 import { CompanyContext } from "./DataQuality";
 import { RoundEvidence } from "./Evidence";
-import { parties } from "@/lib/research";
+import { companies, companyKey, parties, participants } from "@/lib/research";
+import { useLibrary } from "../Library";
 import { ProfileTools } from "./People";
 import { Fragment, type ReactNode } from "react";
 import { fmtCap, fmtDate } from "@/lib/format";
@@ -69,12 +70,38 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
   const r = history.find((d) => d.id === st.round) ?? deal;
   const outside = !inScope.some((x) => x.id === r.id);
   const max = Math.max(...history.map((d) => d.size));
-  const i = list.findIndex((d) => d.id === deal.id);
-  const prev = list
-      .slice(0, i)
-      .reverse()
-      .find((d) => !same(d)),
-    next = list.slice(i + 1).find((d) => !same(d));
+  const { watched } = useLibrary(props);
+  const ids = st.desk === "compare" ? st.peers : st.desk === "watch" ? watched : null;
+  // Comparison and watchlist buttons open the latest eligible row for each
+  // selected ID. Navigation must follow those buttons in the same order.
+  let navigation = list;
+  if (ids) {
+    const byID = new Map(companies(all).map((c) => [c.id, c.latest]));
+    navigation = [...new Set(ids)].flatMap((id) => byID.get(id) ?? []);
+  }
+  const i = navigation.findIndex((d) => (ids ? companyKey(d) === companyKey(deal) : d.id === deal.id));
+  const prev =
+    i > 0
+      ? navigation
+          .slice(0, i)
+          .reverse()
+          .find((d) => !same(d))
+      : undefined;
+  const next = i >= 0 ? navigation.slice(i + 1).find((d) => !same(d)) : undefined;
+  const leads = parties(r.leads);
+  const otherNames = participants(r).filter((name) => !leads.includes(name));
+  const capped = leads.length >= 12 || parties(r.investors).length >= 40;
+  const investorButtons = (items: string[]) =>
+    items.length
+      ? items.map((name, index) => (
+          <Fragment key={name}>
+            {index > 0 && " · "}
+            <button className="txt" onClick={() => props.inspect({ kind: "investor", id: name })}>
+              {name}
+            </button>
+          </Fragment>
+        ))
+      : null;
   const leaf = meta.leaves[r.leaf],
     soft = software(meta, leaf.id),
     evidence = segmentEvidence(r),
@@ -87,6 +114,16 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         : st.origin === "overview"
           ? "overview"
           : "deals";
+  const backLabel =
+    back !== "deals"
+      ? pages[back]
+      : st.desk === "investors"
+        ? st.investor || "Investors"
+        : st.desk === "watch"
+          ? "Watchlist"
+          : st.desk === "compare"
+            ? "Comparison"
+            : pages.deals;
   return (
     <>
       {st.round && st.round !== r.id && (
@@ -125,7 +162,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           }}
         >
           <Icon name="left" />
-          Back to {back === "deals" && st.desk === "investors" ? st.investor : pages[back]}
+          Back to {backLabel}
         </button>
         <div>
           <button
@@ -156,6 +193,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
               · Same Company ID
             </p>
           )}
+          {!deal.companyId && <p>Company ID unavailable. Only this round can be linked.</p>}
           {deal.desc && <p>{deal.desc}</p>}
         </div>
       </section>
@@ -172,33 +210,16 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           </div>
           <div className="amount">{fmtCap(r.size)}</div>
           {r.est && <p className="estimate">Estimated Round Size</p>}
-          {!inScope.some((d) => d.id === r.id) && <div className="outside">Outside the Selected Scope</div>}
+          {outside && <div className="outside">Outside the Selected Scope</div>}
           {pairs({
-            Stage: r.stage === null ? r.type : meta.stages[r.stage].name,
-            "Post-Money": r.post !== null ? fmtCap(r.post) : null,
-            "Lead Investors":
-              r.leads &&
-              parties(r.leads).map((name) => (
-                <button
-                  key={name}
-                  className="txt"
-                  onClick={() => props.inspect({ kind: "investor", id: name })}
-                >
-                  {name}
-                </button>
-              )),
-            "All Investors":
-              r.investors &&
-              parties(r.investors).map((name) => (
-                <button
-                  key={name}
-                  className="txt"
-                  onClick={() => props.inspect({ kind: "investor", id: name })}
-                >
-                  {name}
-                </button>
-              )),
+            Stage: r.stage === null ? "Unmapped" : meta.stages[r.stage].name,
+            "Post-Money": r.post != null && r.post > 0 ? fmtCap(r.post) : null,
+            "Lead Investors": investorButtons(leads),
+            "Other Named Investors": investorButtons(otherNames),
           })}
+          {capped && (
+            <p className="small">The reported investor list reached a source limit and may be incomplete.</p>
+          )}
         </section>
         <section
           className="history"
@@ -217,8 +238,8 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
-            All {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before filters and
-            exclusions
+            Recorded {fmtCap(meta.dealFloor)}+ rounds · {monthLabel(meta.months[0])} to{" "}
+            {monthLabel(meta.dataEnd)} · before filters and exclusions
             <span className={interior.selected} data-no-export>
               <strong>
                 {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"}
@@ -232,7 +253,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           <div className="events">
             {history.map((d) => (
               <button key={d.id} aria-pressed={d.id === r.id} onClick={() => set({ round: d.id }, true)}>
-                <span>{monthLabel(meta.months[d.m])}</span>
+                <span title={fmtDate(d.date)}>{monthLabel(meta.months[d.m])}</span>
                 <b>{d.series || d.type}</b>
                 <i>
                   <u style={{ width: (100 * d.size) / max + "%" }} />
@@ -277,8 +298,10 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             Company: r.companyId,
             Type: r.type,
             "Size ($M)": r.size,
+            "Size Estimated": r.est ? "Yes" : "Not flagged",
             "Pre-Money ($M)": r.pre,
-            "Raised to Date ($M, All Rounds)": r.raisedToDate,
+            "Post-Money ($M)": r.post,
+            "Reported Raised to Date ($M)": r.raisedToDate,
             Code: r.code,
             Rule: meta.codeMap.find((c) => c.code === r.code)?.rule,
             Verticals: r.verticals,

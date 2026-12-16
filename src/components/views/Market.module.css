@@ -103,7 +103,17 @@
   line-height: 1.15;
 }
 .delta {
+  display: grid;
+  gap: 1px;
+  justify-items: start;
   margin-bottom: 6px;
+}
+.delta small {
+  color: var(--muted);
+  font-weight: 470;
+  letter-spacing: -0.02em;
+  font-size: 13px;
+  white-space: nowrap;
 }
 .delta :global(.diff) {
   font-size: 17px;
@@ -392,7 +402,13 @@
     min-width: 0;
   }
   .delta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
     min-height: 27px;
+  }
+  .delta small {
+    font-size: 12px;
   }
   .delta :global(.diff) {
     font-size: 14px;

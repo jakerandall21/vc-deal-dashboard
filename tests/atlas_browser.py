@@ -72,7 +72,9 @@ def run():
             with page.expect_download() as download:
                 button(label).click()
             with download.value.path().open(encoding="utf-8-sig") as f:
-                return list(csv.DictReader(f))
+                records=csv.DictReader(f)
+                assert len(set(records.fieldnames))==len(records.fieldnames), (label,records.fieldnames)
+                return list(records)
 
         scope=page.get_by_role("region", name="Data Scope", exact=True)
         # The plot, active measure, company overlay, exports and windows all
@@ -361,8 +363,9 @@ def run():
         assert monthly[0]["Window Start"]=="2019-01" and monthly[-1]["Window End"]=="2025-12"
         assert len(monthly)==73 and monthly[-1]["Status"]=="Preliminary"
         assert all(float(x["Capital ($M)"])==6300 and x["Deals"]=="48" for x in monthly)
-        assert all(x["Rolling In ($M)"]=="525" and x["Rolling Out (positive) ($M)"]=="525" and x["Net Change ($M)"]=="0" for x in monthly[1:])
+        assert all(x["Rolling In ($M)"]=="525" and x["Rolling Out (positive) ($M)"]=="525" and x["One-Month Change ($M)"]=="0" for x in monthly[1:])
         page.keyboard.press("Escape")
+        rolling.get_by_text("Monthly Roll-Forward",exact=True).click()
         button("Rolling In Dec 2025").click()
         expect(drivers.get_by_role("button",name="Rolling In",exact=True)).to_have_attribute("aria-pressed","true")
         expect(drivers).to_contain_text("$525M · 4 deals")
@@ -387,7 +390,7 @@ def run():
         button("Deals · Rolling Deal Count").click()
         expect(rolling).to_contain_text("Deals by Round Size")
         button("Window Data").click()
-        expect(page.get_by_role("region",name="Rolling Windows")).to_contain_text("Net (Deals)")
+        expect(page.get_by_role("region",name="Rolling Windows")).to_contain_text("One-Month Change (Deals)")
         page.keyboard.press("Escape")
         go("v=explore&chart=rolling&st=seed")
         expect(rolling).to_contain_text("Unmapped Stage")
@@ -541,7 +544,8 @@ def run():
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         # The review inherits selection, exact global exclusions and evidence.
         go("v=explore&chart=review")
-        page.get_by_label("Round Scenarios").get_by_role("button",name=re.compile("Exclude Global Top 10")).click()
+        expect(page.get_by_label("Round Scenarios")).to_have_count(0)
+        page.get_by_label("Round Selection").select_option("top10")
         expect(page.get_by_label("Round Selection")).to_have_value("top10")
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         rows=csv_rows("Export Drivers")

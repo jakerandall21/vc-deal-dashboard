@@ -204,7 +204,7 @@ function Investors({ p }: { p: Props }) {
       <p>Recorded $100M+ rounds · Exact names{old ? " · Change vs. prior" : ""}</p>
       {!list.length && <p>No names reported in this role.</p>}
       {list.map((x) => (
-        <button key={x.name} className={s.lead} onClick={() => p.inspect({ kind: "investor", id: x.name })}>
+        <button key={x.name} className={s.lead} onClick={() => p.set({ v:"deals",desk:"investors", investor:x.name,role,theme:null })}>
           <span>{x.name}</span>
           <b>{fmtN(x.n)}</b>
           <small>{old ? (x.n > x.was ? "+" : "") + fmtN(x.n - x.was) : "—"}</small>
@@ -323,7 +323,7 @@ function Rounds(p: Props) {
                 </small>
               </span>
               <span>
-                <b>{fmtCap(d.size)}</b>
+                <b>{d.est ? "Est. " : ""}{fmtCap(d.size)}</b>
                 <small>
                   {subset === "repriced" && comparison
                     ? comparison.multiple.toFixed(2) + "×"
@@ -463,7 +463,7 @@ export function MarketReview(p: Props) {
   if (!data.deals) return <RowStatus data={data} l={l} />;
   return (
     <div className={s.page}>
-      <Scenario {...p} />
+      {st.lens !== "all" && <Scenario {...p} />}
       <div className={s.split}>
         <Drivers {...p} />
         {l.below ? <RowStatus data={data} l={l} /> : <Investors p={p} />}

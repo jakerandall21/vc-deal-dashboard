@@ -12,6 +12,7 @@ import {
   totalRows,
   type Slice,
 } from "@/lib/ledger";
+import { comparisonLabel, presets as ranges } from "@/lib/periods";
 import { monthLabel, supported } from "@/lib/query";
 import { marketHistory, matchesWindow, selectPeriod, type HistoryPoint } from "@/lib/marketHistory";
 import { study, source } from "@/lib/intelligence";
@@ -82,7 +83,7 @@ function MarketHeader({ p }: { p: Props }) {
     </div>
   );
 }
-function Headline({ p, select }: { p: Props; select: (a: number, b: number) => void }) {
+function Headline({ p, select }: { p: Props; select: (a: number, b: number, base: number | null) => void }) {
   const {
     l,
     previous,
@@ -91,19 +92,11 @@ function Headline({ p, select }: { p: Props; select: (a: number, b: number) => v
     set,
   } = p;
   const last = meta.months.length - 1;
-  const ytd = last - Number(meta.dataEnd.slice(5)) + 1;
-  const presets: [string, number][] = [
-    ["1M", last],
-    ["3M", last - 2],
-    ["YTD", ytd],
-    ["12M", last - 11],
-    ["3Y", last - 35],
-    ["All", 0],
-  ];
+  const presets = ranges(meta);
   const old = prior(f);
   const chosen = presets.find(
-    ([k, i]) => i === f.from && f.to === last && (k !== "YTD" || i !== last - 11),
-  )?.[0];
+    ({ key, from }) => from === f.from && f.to === last && (key !== "YTD" || from !== last - 11),
+  )?.key;
   return (
     <div className={s.summary}>
       <div className={s.values} role="group" aria-label="Chart Measure">
@@ -125,13 +118,21 @@ function Headline({ p, select }: { p: Props; select: (a: number, b: number) => v
               <button
                 className={s.delta}
                 onClick={() => p.explain(m)}
-                title={exact(l.cur.total) + (previous ? " vs " + exact(previous.cur.total) : "")}
+                title={
+                  period(p, f) +
+                  " · " +
+                  exact(l.cur.total) +
+                  (previous && old ? " vs " + period(p, old) + " · " + exact(previous.cur.total) : "")
+                }
               >
                 <span className={s.sr}>
-                  Explain {title} · {exact(l.cur.total)} ·{" "}
+                  Explain {title} · {exact(l.cur.total)} {old && "vs " + period(p, old)} ·{" "}
                 </span>
-                {before !== undefined && before !== 0 ? (
-                  <Change value={now} old={before} />
+                {before !== undefined ? (
+                  <>
+                    <Change value={now} old={before} />
+                    <small>vs {fmtMeasure(before, m)}</small>
+                  </>
                 ) : (
                   <Icon name="info" />
                 )}
@@ -143,20 +144,20 @@ function Headline({ p, select }: { p: Props; select: (a: number, b: number) => v
       <div className={s.dates}>
         <div role="group" aria-label="Period Presets" data-no-export>
           {presets
-            .filter(([, i]) => i >= 0)
-            .map(([k, i]) => (
+            .filter(({ from }) => from >= 0)
+            .map(({ key: k, from: i, compareFrom }) => (
               <button
                 key={k}
                 aria-pressed={k === chosen}
                 title={period(p, { ...f, from: i, to: last })}
-                onClick={() => select(i, last)}
+                onClick={() => select(i, last, compareFrom ?? null)}
               >
                 {k}
               </button>
             ))}
         </div>
         <button className={s.against} onClick={p.editPeriod} aria-haspopup="dialog">
-          {old ? "Compare · " + period(p, old) : "No Earlier Period"} <Icon name="down" />
+          {old ? comparisonLabel(f, old) + " · " + period(p, old) : "No Earlier Period"} <Icon name="down" />
         </button>
       </div>
     </div>
@@ -684,9 +685,10 @@ export function Overview(props: Props) {
     preview(null);
     warn("");
   }
-  function select(a: number, b: number) {
+  function select(a: number, b: number, base?: number | null) {
     cancel();
-    const next = selectPeriod(f, a, b);
+    const next =
+      base === undefined ? selectPeriod(f, a, b) : { ...f, from: a, to: b, compareFrom: base ?? undefined };
     if (lens !== "all") {
       const check = study(data, next, lens, gaps);
       if (check.error) return warn(check.error);

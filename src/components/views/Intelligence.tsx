@@ -6,10 +6,11 @@ import { type Ledger, prior, minus, exact } from "@/lib/ledger";
 import { type Filters, type Meta } from "@/lib/types";
 import { monthLabel } from "@/lib/query";
 import { fmtCap, fmtN, fmtMillions } from "@/lib/format";
-import { filterText, rangeText } from "./util";
+import { filterText, rangeText, scoped } from "./util";
+import { disjoint } from "@/lib/periods";
 import s from "./Intelligence.module.css";
 
-type Line = { name: string; book: Ledger; before?: Ledger | null; meta: Meta };
+type Line = { f: Filters; lens: Lens; name: string; book: Ledger; before?: Ledger | null; meta: Meta };
 type Metric = "cap" | "n" | "average" | "concentration" | "growth";
 const metrics = {
   cap: "Capital",
@@ -36,7 +37,7 @@ function label(line: Line, i: number) {
   const x = line.book.series[i].p;
   return monthLabel(line.meta.months[x.months[0]]) + (x.preliminary ? "*" : "");
 }
-function Trend({ a, b, title, metric }: { a: Line; b: Line; title: string; metric: Metric }) {
+function Trend({ a, b, title, metric, p }: { p: Props; a: Line; b: Line; title: string; metric: Metric }) {
   const [at, seek] = useState<number | null>(null);
   const n = a.book.series.length,
     index = Math.min(at ?? n - 1, n - 1);
@@ -63,17 +64,46 @@ function Trend({ a, b, title, metric }: { a: Line; b: Line; title: string; metri
       ? label(a, i) + " / " + label({ ...a, book: a.before }, i)
       : label(a, i) + (distinct ? " / " + label(b, i) : "");
   const columns = lines.map(
-    (l) =>
+    (l, i) =>
+      (shareMode ? "" : i ? "B · " : "A · ") +
       l.name +
       " · " +
       (shareMode ? "Share" : metrics[metric]) +
-      (metric === "n" || metric === "growth" || shareMode ? "" : " ($M)"),
+      (metric === "n" ? "" : metric === "growth" || shareMode ? " (%)" : " ($M)"),
   );
   const rows = a.book.series.map((_, i) => [dates(i), ...sets.map((z) => z[i])]);
+  const description = (line: Line) =>
+    [filterText(line.meta, line.f), rangeText(line.meta, line.f), lensLabels[line.lens]].join(" · ");
+  function exportSeries() {
+    const headers = [
+      "Month",
+      ...columns,
+      "A Market",
+      "B Market",
+      "A Month",
+      "B Month",
+      "A Preliminary",
+      "B Preliminary",
+      "Growth Base Month",
+    ];
+    const month = (l: Line, i: number) => l.meta.months[l.book.series[i].p.months[0]];
+    const values = rows.map(([date, ...rest], i) => [
+      date,
+      ...rest.map((v) => (v != null && (metric === "growth" || shareMode) ? +v * 100 : v)),
+      description(a),
+      description(b),
+      month(a, i),
+      month(b, i),
+      a.book.series[i].p.preliminary ? "Yes" : "No",
+      b.book.series[i].p.preliminary ? "Yes" : "No",
+      metric === "growth" && a.before ? month({ ...a, book: a.before }, i) : null,
+    ]);
+    download(scoped([headers, ...values], p), "atlas-monthly");
+  }
   const ticks = Array.from(new Set([0, Math.floor((n - 1) / 2), n - 1]));
   return (
     <>
-      <div data-chart={title} className={s.figure}>
+      <div data-chart={title} data-scope={"B · " + description(b)} className={s.figure}>
         <div className={s.top}>
           <h3>{title}</h3>
           <strong>{dates(index)}</strong>
@@ -82,7 +112,7 @@ function Trend({ a, b, title, metric }: { a: Line; b: Line; title: string; metri
           {lines.map((l, j) => (
             <div key={j}>
               <i />
-              {l.name} <b>{format(sets[j][index], metric)}</b>
+              {distinct ? label(l, index) : l.name} <b>{format(sets[j][index], metric)}</b>
             </div>
           ))}
         </div>
@@ -154,7 +184,7 @@ function Trend({ a, b, title, metric }: { a: Line; b: Line; title: string; metri
       </div>
       <details className="source">
         <summary>Monthly Values</summary>
-        <button className="txt" onClick={() => download([["Month", ...columns], ...rows], "atlas-monthly")}>
+        <button className="txt" onClick={exportSeries}>
           <Icon name="export" />
           Export Monthly Values
         </button>
@@ -236,7 +266,7 @@ export function Breadth(p: Props) {
         <MetricCard title="Deal Count" now={current} old={previous} m="n" />
         <MetricCard title="Average Size" now={current} old={previous} m="average" />
         <div>
-          <small>Industries Growing</small>
+          <small>Sub-Industries Growing</small>
           <strong>{eligible?.length ? share(advancing!.length, eligible.length) : "—"}</strong>
           <small>
             {eligible?.length
@@ -274,8 +304,9 @@ export function Breadth(p: Props) {
         <Trend
           title={metric === "concentration" ? "Share of Monthly Capital" : metrics[metric] + " by Month"}
           metric={metric}
-          a={{ name: "All Rounds", book: current, before: previous, meta }}
-          b={{ name: names[second], book: other.current, before: other.previous, meta }}
+          p={p}
+          a={{ f, lens: "all", name: "All Rounds", book: current, before: previous, meta }}
+          b={{ f, lens: second, name: names[second], book: other.current, before: other.previous, meta }}
         />
       ) : (
         <p role="status">{other.error}</p>
@@ -382,7 +413,7 @@ function options(meta: Meta, f: Filters, lens: Lens, axis: Axis) {
     for (const d of labels) list[d.id] = d.name;
     if (f[axis] !== null) a = labels[f[axis]].id;
   }
-  return { list, a, fallback: fallback || Object.keys(list).find((id) => id !== a) };
+  return { list, a, fallback: axis === "period" ? fallback : Object.keys(list).find((id) => id !== a) };
 }
 export function SideBySide(p: Props) {
   const {
@@ -400,8 +431,15 @@ export function SideBySide(p: Props) {
     const variant = vary(meta, f, lens, axis, key);
     return variant ? study(data, variant.f, variant.lens, gaps) : null;
   };
+  const datesOverlap = (id: string, other: string | undefined) => {
+    if (axis !== "period" || !other) return false;
+    const x = vary(meta, f, lens, axis, id),
+      y = vary(meta, f, lens, axis, other);
+    return !!x && !!y && !disjoint(x.f, y.f);
+  };
+  const overlaps = datesOverlap(a, b);
   const first = query(a),
-    other = b ? query(b) : null;
+    other = b && !overlaps ? query(b) : null;
   const changeA = (id: string, swap = false) => {
     const v = vary(meta, f, lens, axis, id);
     if (!v) return;
@@ -415,7 +453,7 @@ export function SideBySide(p: Props) {
     set({
       ...patch,
       ...(axis === "band" && id !== "*" && id !== "ge100" ? { theme: null } : {}),
-      vs: swap || id === b ? a : b,
+      vs: swap || (id === b && !overlaps) ? a : datesOverlap(id, b) ? null : b,
     });
   };
   const control = (side: "A" | "B", key: string | undefined) => (
@@ -430,7 +468,11 @@ export function SideBySide(p: Props) {
           Choose a Market
         </option>
         {Object.entries(list).map(([id, label]) => (
-          <option key={id} value={id} disabled={!vary(meta, f, lens, axis, id) || (side === "B" && id === a)}>
+          <option
+            key={id}
+            value={id}
+            disabled={!vary(meta, f, lens, axis, id) || (side === "B" && (id === a || datesOverlap(id, a)))}
+          >
             {label}
           </option>
         ))}
@@ -438,7 +480,9 @@ export function SideBySide(p: Props) {
     </label>
   );
   function body() {
-    if (!b) return <p>No other period of this length is available. Shorten the selection.</p>;
+    if (overlaps)
+      return <p role="status">These periods overlap. Choose a separate period of the same length for B.</p>;
+    if (!b) return <p>Choose a separate period of the same length for B, or shorten the selection.</p>;
     if (!other || !first)
       return (
         <p role="status">
@@ -479,9 +523,10 @@ export function SideBySide(p: Props) {
         <Trend
           key={axis}
           metric={metric}
-          title={metrics[metric] + " · Market Comparison"}
-          a={{ name: list[a], book: left, meta }}
-          b={{ name: list[b], book: right, meta }}
+          title={metrics[metric] + " by Month · Market Comparison"}
+          p={p}
+          a={{ f: first.f, lens: first.lens, name: list[a], book: left, meta }}
+          b={{ f: other.f, lens: other.lens, name: list[b], book: right, meta }}
         />
         <div className="wrap" tabIndex={0} role="region" aria-label="Market Comparison">
           <table>
@@ -517,8 +562,9 @@ export function SideBySide(p: Props) {
           </table>
         </div>
         <p>
-          Markets can overlap. Each global share uses its own worldwide total after exclusions. A dash
-          indicates an unavailable split or comparison.
+          {axis === "period" ? "Periods have equal lengths and no months in common." : "Markets can overlap."}{" "}
+          Each global share uses its own worldwide total after exclusions. A dash indicates an unavailable
+          split or comparison.
         </p>
         {[first, other].map(
           ({ data, current, f: cut, lens: ex }, i) =>

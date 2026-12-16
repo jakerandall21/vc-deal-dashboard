@@ -143,6 +143,11 @@
   letter-spacing: -0.065em;
   line-height: 1.08;
 }
+.reading strong button {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
 .reading em {
   font-style: normal;
   font-size: 12px;
@@ -220,6 +225,12 @@
   width: min(86%, 65px);
   display: block;
   box-shadow: inset 0 0.5px #fafbf622;
+}
+.column[data-before]:after {
+  content: "";
+  border-block: 3px solid var(--muted);
+  top: -9px;
+  bottom: -4px;
 }
 .column[data-current]:after,
 .column[data-hover]:after {
@@ -313,6 +324,17 @@
   border-radius: 14px;
   background: var(--soft);
 }
+.root .baseline h3 {
+  color: var(--evergreen);
+  font-size: 18px;
+  margin-top: 17px;
+}
+.bridge {
+  margin-top: 16px;
+}
+.bridge summary {
+  font-size: 14px;
+}
 .move dl {
   margin: 10px 0 5px;
 }
@@ -324,7 +346,7 @@
 }
 .move dt {
   color: var(--ink);
-  font-size: 14px;
+  font-size: 13px;
 }
 .move dd {
   margin: 0 0 0 auto;
@@ -945,7 +967,16 @@ dialog:has(.data) {
     margin-left: 0;
   }
 }
-.companies {padding-bottom:7px;border-bottom:1px solid var(--line)}
-.companies>button[aria-expanded=true] svg{transform:rotate(180deg)}
-.component {padding:8px 0 0 14px}
-.component summary{font-size:14px}
+.companies {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+}
+.companies > button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.component {
+  padding: 8px 0 0 14px;
+}
+.component summary {
+  font-size: 14px;
+}

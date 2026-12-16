@@ -76,9 +76,6 @@ function Detail({ p, row, window: w }: { p: Props; row: CapitalRow; window: Wind
           <Structure source={source} />
         </div>
       ))}
-      <button className="txt" onClick={() => p.model("deal/" + d.id)}>
-        Exclude This Round <Icon name="arrow" />
-      </button>
       {!row.sources.length && <p>No matching whole-round issuer statement in the local library.</p>}
       <button
         className="txt"
@@ -130,7 +127,7 @@ export function Drivers({
   return (
     <section id="round-attribution" tabIndex={-1} className={s.drivers} aria-label="Round Attribution">
       <div className={s.toolbar}>
-        <h2>Round Attribution</h2>
+        <h2>Capital Attribution</h2>
         <div className="tabs" role="group" aria-label="Attribution Period">
           {choices.map((x) => (
             <button
@@ -215,7 +212,7 @@ function RoundList({
             "Company",
             "Date",
             "Size ($M)",
-            "Share of Attribution Capital",
+            "Share of Attribution Capital (%)",
             "Estimated",
             "Review Signals",
             "Debt References",
@@ -230,7 +227,7 @@ function RoundList({
             d.company,
             d.date,
             d.size,
-            slice.total.cap ? d.size / slice.total.cap : null,
+            slice.total.cap ? (100 * d.size) / slice.total.cap : null,
             d.est ? "yes" : "no",
             labels.join(" · "),
             debtText.join(" · "),
@@ -306,7 +303,10 @@ function RoundList({
                       </small>
                     </span>
                     <span>
-                      <b>{fmtCap(d.size)}</b>
+                      <b>
+                        {d.est ? "Est. " : ""}
+                        {fmtCap(d.size)}
+                      </b>
                       <small>{share(d.size, slice.total.cap)}</small>
                     </span>
                     <Icon name="down" />
@@ -439,7 +439,8 @@ function Companies({
                 [...row.current, ...row.previous].map((d) => (
                   <details key={d.id} className={s.component}>
                     <summary>
-                      {fmtDate(d.date)} · {fmtCap(d.size)}
+                      {fmtDate(d.date)} · {d.est ? "Est. " : ""}
+                      {fmtCap(d.size)}
                     </summary>
                     <Detail p={p} row={index.get(d.id)!} window={d.m >= now.from ? now : before} />
                   </details>

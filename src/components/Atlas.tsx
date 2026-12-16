@@ -7,8 +7,8 @@ export type ResearchTarget = { kind: "company" | "investor" | "branch" | "leaf";
 export type Props = {
   editFilters: () => void;
   editPeriod: () => void;
-  model:(key?:string)=>void;
-  explain:(metric?:string)=>void;
+  model: (key?: string) => void;
+  explain: (metric?: string) => void;
   data: Data;
   st: UrlState;
   set: Setter;
@@ -93,12 +93,22 @@ export function Change({
   old?: number | null;
   points?: boolean;
 }) {
-  if (value == null || old == null || (!points && !old)) return <span aria-label="No comparison">—</span>;
+  if (value == null || old == null || !Number.isFinite(value) || !Number.isFinite(old))
+    return <span aria-label="No comparison">—</span>;
+  if (!points && old === 0)
+    return (
+      <span aria-label="No growth rate on a zero base" title="Growth is undefined on a zero base">
+        —
+      </span>
+    );
   const diff = 100 * (points ? value - old : value / old - 1);
   return (
     <span className={"diff " + (diff < 0 ? "neg" : "")}>
-      {diff > 0 ? "+" : ""}
-      {diff.toFixed(1)}
+      {diff !== 0 && Math.abs(diff) < 0.05
+        ? diff > 0
+          ? "<+0.05"
+          : ">−0.05"
+        : (diff > 0 ? "+" : diff < 0 ? "−" : "") + Math.abs(diff).toFixed(1)}
       {points ? " pp" : "%"}
     </span>
   );

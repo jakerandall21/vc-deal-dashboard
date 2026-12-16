@@ -234,6 +234,7 @@ export function verify(input, lib) {
     auditCoverage,
     auditCubes,
     validateRows,
+    prior,
     splitLeaf,
     rowScope,
     sum,
@@ -368,6 +369,8 @@ export function verify(input, lib) {
   const { query } = require(resolve(lib, "query.js"));
   const { structure, acceleration } = require(resolve(lib, "structure.js"));
   const { marketHistory, matchesWindow } = require(resolve(lib, "marketHistory.js"));
+  const { presets, windowEnding } = require(resolve(lib, "periods.js"));
+  const periods = verifyPeriods(input, f, {presets, windowEnding, prior, ledger, rollingSeries});
   const { marketMap, firstRecorded } = require(resolve(lib, "marketMap.js"));
   const map = verifyMarketMap(input, f, gaps, { marketMap, firstRecorded, ledger, project });
   const history = verifyMarketHistory(input, f, sw, (cut, lens, key) => {
@@ -571,6 +574,7 @@ export function verify(input, lib) {
   }
   return {
     reference,
+    periods,
     history,
     map,
     rolling,
@@ -608,4 +612,58 @@ export function verify(input, lib) {
     },
     boundsChecked: auditBounds(input).checked,
   };
+}
+
+// Reconstruct the time axis from raw industry × size cents, independently
+// of the dashboard query, period selection, and rolling-window functions.
+export function verifyPeriods(input, f, { presets, windowEnding, prior, ledger, rollingSeries }) {
+  const { meta, cubes } = input;
+  const months = meta.months;
+  const raw = months.map(() => ({ n: 0, cents: 0 }));
+  const cube = cubes.is;
+  for (let j = 0; j < cube.m.length; j++) {
+    const target = raw[cube.m[j]];
+    target.n += cube.n[j];
+    target.cents += Math.round(cube.cap[j] * 1e8);
+  }
+  function check(ok) {
+    if (!ok) throw Error("Calendar or period disagreement");
+  }
+  function matches(value, start, end) {
+    const source = raw.slice(start, end + 1);
+    const cents = source.reduce((total, x) => total + x.cents, 0);
+    return Number.isSafeInteger(cents) && value?.cap === cents / 1e8 &&
+      value.n === source.reduce((total, x) => total + x.n, 0);
+  }
+  const stats = { presets: 0, windows: 0, pairs: 0, withoutBase: 0 };
+  const firstMonth = months.findIndex((m) => m.slice(0,4) === meta.dataEnd.slice(0,4));
+  const lengths = { "1M": 1, "3M": 3, YTD: months.length - firstMonth, "12M": 12, "3Y": 36, All: months.length };
+  for (const { key, from, to, compareFrom } of presets(meta)) {
+    const length = lengths[key];
+    if (from < 0) { check(length > months.length || key === "YTD"); continue; }
+    check(to === months.length - 1 && from === months.length - length);
+    const cut = { ...f, from, to, compareFrom };
+    check(matches(ledger(input, cut).cur.total, from, to));
+    const series = rollingSeries(input, cut, "all", []);
+    // Short presets pair the same calendar months across years when possible.
+    const offset = length < 12 && from >= 12 ? 12 : length;
+    for (let i = 0; i <= from; i++) {
+      const end = i + length - 1, a = windowEnding(cut, end), b = prior(a);
+      check(a.from === i && a.to === end && matches(series.points[i]?.total, i, end));
+      stats.windows++;
+      if (i < offset) {
+        check(b === null);
+        stats.withoutBase++;
+      } else {
+        check(b && b.from === i - offset && b.to === end - offset && b.to < i);
+        check(matches(series.points[b.from]?.total, b.from, b.to));
+        if (offset === 12) {
+          check(months[b.from].slice(5) === months[i].slice(5) && months[b.to].slice(5) === months[end].slice(5));
+        }
+        stats.pairs++;
+      }
+    }
+    stats.presets++;
+  }
+  return stats;
 }

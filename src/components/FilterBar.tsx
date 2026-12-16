@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { comparisonLabel, presets as ranges } from "@/lib/periods";
 import { monthLabel, supported } from "@/lib/query";
 import { study, source } from "@/lib/intelligence";
 import { totalRows, rowScope, prior, unknownStage } from "@/lib/ledger";
@@ -26,6 +27,7 @@ export function FilterBar({
       set,
     } = p,
     { f } = st;
+  const baseline = prior(f);
   const blockedLenses = useMemo(() => {
     const disabled = new Set<string>();
     if (f.stage === null || !p.data.deals) return disabled;
@@ -58,7 +60,7 @@ export function FilterBar({
   const breadth = st.view === "explore" && st.chart === "breadth";
   return (
     <>
-      {st.view !== "overview" && (
+      {(st.view !== "overview" || p.blocked) && (
         <>
           <div
             className={s.ribbon}
@@ -74,6 +76,9 @@ export function FilterBar({
                   <small>Period</small>
                   {monthLabel(meta.months[f.from])}
                   {f.from !== f.to && " – " + monthLabel(meta.months[f.to])}
+                  {baseline && !(st.view === "explore" && st.chart === "compare") && (
+                    <small>vs {rangeText(meta, baseline).replace(" to ", " – ")}</small>
+                  )}
                 </span>
                 <Icon name="down" />
               </button>
@@ -170,20 +175,12 @@ function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => 
   const [lag, setLag] = useState(f.compareFrom == null ? 0 : f.from - f.compareFrom);
   const offset = lag >= length && lag <= from ? lag : length;
   const comparable = length > 0 && from >= length;
-  const ytd = last - Number(meta.dataEnd.slice(5)) + 1;
-  const presets: [string, number][] = [
-    ["Latest Month", last],
-    ["Last 3 Months", last - 2],
-    ["Year to Date", ytd],
-    ["Last 12 Months", last - 11],
-    ["3 Years + YTD", ytd - 36],
-    ["All Months", 0],
-  ];
+  const presets = ranges(meta);
   // Several presets can span the same months, particularly in December.
   const [chosen, choosePreset] = useState("Last 12 Months");
-  const matching = presets.filter(([, i]) => i === from && to === last);
-  const pressed = matching.find(([name]) => name === chosen)?.[0] ?? matching[0]?.[0];
-  const caption = offset === length ? "Previous Period" : offset === 12 ? "Year Ago" : "Custom Period";
+  const matching = presets.filter((x) => x.from === from && to === last);
+  const pressed = matching.find((x) => x.label === chosen)?.label ?? matching[0]?.label;
+  const caption = comparisonLabel({ from, to }, { from: from - offset, to: to - offset });
   const months = meta.months.map((m, i) => (
     <option value={i} key={m}>
       {monthLabel(m)}
@@ -263,8 +260,8 @@ function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => 
         <>
           <div className="presets" role="group" aria-label="Quick Ranges">
             {presets
-              .filter(([, i]) => !monitor || i === last)
-              .map(([name, i]) => (
+              .filter(({ key }) => !monitor || key === "1M")
+              .map(({ label: name, from: i, compareFrom }) => (
                 <button
                   key={name}
                   type="button"
@@ -272,6 +269,7 @@ function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => 
                   aria-pressed={pressed === name}
                   onClick={() => {
                     choosePreset(name);
+                    setLag(monitor || compareFrom === undefined ? 0 : i - compareFrom);
                     start(i);
                     end(last);
                   }}
@@ -315,14 +313,18 @@ function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => 
                 value={offset}
                 onChange={(e) => setLag(+e.target.value === length ? 0 : +e.target.value)}
               >
-                {Array.from({ length: from - length + 1 }, (_, i) => {
-                  const gap = length + i;
-                  return (
-                    <option key={gap} value={gap}>
-                      {rangeText(meta, { ...f, from: from - gap, to: to - gap })}
-                    </option>
-                  );
-                })}
+                {Array.from({ length: from - length + 1 }, (_, i) => length + i)
+                  .sort((a, b) => Number(b === 12) - Number(a === 12))
+                  .map((gap) => {
+                    return (
+                      <option key={gap} value={gap}>
+                        {gap === 12 || gap === length
+                          ? comparisonLabel({ from, to }, { from: from - gap, to: to - gap }) + " · "
+                          : ""}
+                        {rangeText(meta, { ...f, from: from - gap, to: to - gap })}
+                      </option>
+                    );
+                  })}
               </select>
             </label>
           ) : (
@@ -508,6 +510,12 @@ function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => 
                   {breadth ? "Dashboard Scenario" : lens === "all" ? "Selected Market" : "Adjusted Market"}
                 </span>
                 <strong>{describe(book.cur.total)}</strong>
+              </div>
+            )}
+            {dates && prior(draft) && result?.previous && (
+              <div>
+                <span>{caption}</span>
+                <strong>{describe(breadth ? result.previous.rawSelected : result.previous.cur.total)}</strong>
               </div>
             )}
             {!breadth && preview && (

@@ -121,3 +121,8 @@ section.desk {
     margin-block: 20px 24px;
   }
 }
+
+.period {
+  display: block;
+  color: var(--ink);
+}

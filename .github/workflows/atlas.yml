@@ -39,6 +39,9 @@ jobs:
           trap 'kill "$server" || true' EXIT
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS "http://127.0.0.1:$PORT" -o /dev/null
           python -B tests/atlas_browser.py
+          python -B tests/financial_periods.py
+          python -B tests/financial_people.py
+          python -B tests/financial_research.py
           python -B tests/visual.py
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { bridge } from "@/lib/research";
-import { equal, minus, prior, sum, totalRows, type Ledger } from "@/lib/ledger";
+import { equal, minus, prior, sum, type Ledger } from "@/lib/ledger";
+import { sensitivity } from "@/lib/evidence";
 import { bySize, movement, type Movement } from "@/lib/surface";
 import { fmtCap, fmtDate, fmtN, fmtMeasure, fmtMillions } from "@/lib/format";
 import { monthLabel, query, type Agg } from "@/lib/query";
@@ -400,12 +401,12 @@ function Revisions({ p }: { p: Props }) {
       </details>
       <details className={s.fold}>
         <summary>Newly Recorded $100M+ Rounds · {fmtN(newRows.length)}</summary>
-        <p>IDs first appearing since the preceding release, including backfilled deals.</p>
+        <p>IDs absent from the preceding release, including backfilled deals and returning IDs.</p>
         {newRows.map((d) => (
           <div className={s.line} key={d.id}>
             <b>{d.company}</b>
             <span>{fmtDate(d.date)}</span>
-            <b>{fmtCap(d.size)}</b>
+            <b>{d.est ? "Est. " : ""}{fmtCap(d.size)}</b>
           </div>
         ))}
       </details>
@@ -437,8 +438,10 @@ export function Monitor(p: Props) {
   const items = movement(data, f, l, previous);
   const change = minus(l.cur.total, previous.cur.total);
   const moves = items?.sort((a, b) => Math.abs(b.delta.cap) - Math.abs(a.delta.cap));
-  const leaders = (book: Ledger) => totalRows([...book.rows].sort(bySize).slice(0, 10)).cap;
-  const top = (book: Ledger) => share(leaders(book), book.cur.total.cap);
+  const top = (book: Ledger) => {
+    const ranked = sensitivity(book, 10);
+    return ranked ? share(ranked.removed.cap, book.cur.total.cap) : "—";
+  };
   const deltas = (d: Movement) =>
     l.cur.total.cap && previous.cur.total.cap
       ? 100 * (d.now.cap / l.cur.total.cap - d.was.cap / previous.cur.total.cap)
@@ -481,7 +484,9 @@ export function Monitor(p: Props) {
           </div>
         </div>
         <small>
-          Top 10 Share divides capital in the ten largest recorded rounds by all selected capital.
+          Top 10 Share measures the share of selected capital in up to ten of the largest recorded $100M+ rounds.
+          {(!l.eligible || !previous.eligible || l.below || l.stageGap.n > 0 || previous.stageGap.n > 0) &&
+            " Ranking requires verified $100M+ coverage and complete stage mapping."}
         </small>
       </section>
       <div className={s.twins}>
@@ -502,9 +507,9 @@ export function Monitor(p: Props) {
             <p>Clear a dimension to view industry changes.</p>
           )}
         </section>
-        <section data-chart="Monthly Largest Rounds">
-          <h2>Largest Rounds</h2>
-          <p>Recorded in {monthLabel(month(f.to))} · $100M+</p>
+        <section data-chart="Monthly Recorded Rounds">
+          <h2>Recorded Rounds</h2>
+          <p>{monthLabel(month(f.to))} · $100M+ · By Size</p>
           {rounds.slice(0, 8).map((d) => (
             <button
               key={d.id}
@@ -513,7 +518,7 @@ export function Monitor(p: Props) {
             >
               <span>{d.company}</span>
               <small>{fmtDate(d.date)}</small>
-              <b>{fmtCap(d.size)}</b>
+              <b>{d.est ? "Est. " : ""}{fmtCap(d.size)}</b>
               <Icon name="right" />
             </button>
           ))}

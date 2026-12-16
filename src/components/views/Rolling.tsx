@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { type Props, Icon, Dialog, Change, download, share } from "../Atlas";
+import { comparisonLabel, windowEnding } from "@/lib/periods";
 import { equal, minus, prior } from "@/lib/ledger";
 import { fmtCap, fmtN, fmtMeasure, fmtMillions } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
@@ -22,7 +23,7 @@ const name = (k: Band, series: Series) =>
 const bands = (series: Series) =>
   keys.filter((k) => (k === "gap" ? series.hasGap : !series.below || k === "lower"));
 const signed = (v: number, m: Measure) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtMeasure(Math.abs(v), m);
-const period = (meta: Meta, p: WindowPoint) =>
+const period = (meta: Meta, p: Pick<WindowPoint, "from" | "to">) =>
   p.from === p.to
     ? monthLabel(meta.months[p.to])
     : monthLabel(meta.months[p.from]) + " – " + monthLabel(meta.months[p.to]);
@@ -35,6 +36,7 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
     m = p.st.f.measure,
     { months } = p.data.meta,
     curr = points[index];
+  const oldIndex = prior(windowEnding(p.st.f, index + length - 1))?.from;
   const max = Math.max(1, ...points.map((x) => x?.total[m] ?? 0));
   const base = 10 ** Math.floor(Math.log10(max));
   const scale = ([1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((n) => n * base >= max) ?? 10) * base;
@@ -84,15 +86,17 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
           </strong>
         </div>
         <div>
-          <span>Rank to Date</span>
+          <span title="One observation per window ending month, including overlapping months">
+            Rank to Date
+          </span>
           <b>{stats ? fmtN(stats.rank) + " / " + fmtN(stats.count) : "—"}</b>
         </div>
         <div>
-          <span>Prior Median</span>
+          <span>Earlier Median</span>
           <b>{stats?.stats ? fmtMeasure(stats.stats.median, m) : "—"}</b>
         </div>
         <div>
-          <span>Prior Peak{stats?.peak ? " · " + monthLabel(months[stats.peak.to]) : ""}</span>
+          <span>Earlier Peak{stats?.peak ? " · " + monthLabel(months[stats.peak.to]) : ""}</span>
           <b>{stats?.stats ? fmtMeasure(stats.stats.high, m) : "—"}</b>
         </div>
       </div>
@@ -120,6 +124,7 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
                 key={i}
                 className={s.column}
                 data-current={i === index || undefined}
+                data-before={(i === oldIndex && !!x) || undefined}
                 data-hover={i === hover || undefined}
               >
                 {x ? (
@@ -143,7 +148,7 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
               }}
             >
               <b>
-                {monthLabel(months[cursor + length - 1])}
+                {preview ? period(p.data.meta, preview) : monthLabel(months[cursor + length - 1])}
                 {preview?.preliminary ? " · Preliminary" : ""}
               </b>
               <strong>{preview ? fmtMeasure(preview.total[m], m) : "Unavailable"}</strong>
@@ -164,7 +169,7 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
             disabled={count === 1}
             aria-label="Inspect Rolling Windows"
             aria-valuetext={
-              monthLabel(months[index + length - 1]) +
+              (curr ? period(p.data.meta, curr) : monthLabel(months[index + length - 1])) +
               " · " +
               (curr ? fmtMeasure(curr.total[m], m) : "Unavailable")
             }
@@ -214,6 +219,7 @@ function Movement({ p, index, series, select, inspect }: ChartProps & { inspect:
   const point = series.points[index],
     a = series.moves[index],
     end = index + series.length - 1;
+  const old = series.points[prior(windowEnding(p.st.f, end))?.from ?? -1];
   return (
     <div className={s.move}>
       <div className={s.stepper}>
@@ -239,60 +245,97 @@ function Movement({ p, index, series, select, inspect }: ChartProps & { inspect:
           <Icon name="right" />
         </button>
       </div>
-      {point && a ? (
-        <dl>
-          <div>
-            <dt>Through {monthLabel(months[end - 1])}</dt>
-            <dd>{fmtMeasure(a.before.total[m], m)}</dd>
-          </div>
-          <div>
-            <dt>
-              <button className={s.jump} title="Inspect Outgoing Rounds" onClick={() => inspect("out")}>
-                Rolling Out <small>{monthLabel(months[a.before.from])}</small>
-                <Icon name="right" />
-              </button>
-            </dt>
-            <dd>{signed(-a.outgoing.total[m], m)}</dd>
-          </div>
-          <div>
-            <dt>
-              <button className={s.jump} title="Inspect Incoming Rounds" onClick={() => inspect("in")}>
-                Rolling In <small>{monthLabel(months[end])}</small>
-                <Icon name="right" />
-              </button>
-            </dt>
-            <dd>{signed(a.incoming.total[m], m)}</dd>
-          </div>
-          {!!(a.removed.length || a.restored.length) && (
+      {point && old ? (
+        <div className={s.baseline} role="region" aria-label="Period Change" aria-live="polite">
+          <h3>{comparisonLabel(point, old)}</h3>
+          <dl>
             <div>
-              <dt>Exclusion Changes</dt>
-              <dd>{signed(a.reranked[m], m)}</dd>
+              <dt>{period(p.data.meta, point)}</dt>
+              <dd>{fmtMeasure(point.total[m], m)}</dd>
             </div>
-          )}
-          <div className={s.net}>
-            <dt>
-              Net Change <Change value={point.total[m]} old={a.before.total[m]} />
-            </dt>
-            <dd>{signed(a.delta[m], m)}</dd>
-          </div>
-          <div>
-            <dt>Through {monthLabel(months[end])}</dt>
-            <dd>{fmtMeasure(point.total[m], m)}</dd>
-          </div>
-        </dl>
+            <div>
+              <dt>{period(p.data.meta, old)}</dt>
+              <dd>{fmtMeasure(old.total[m], m)}</dd>
+            </div>
+            <div className={s.net}>
+              <dt>
+                Change <Change value={point.total[m]} old={old.total[m]} />
+              </dt>
+              <dd>{signed(minus(point.total, old.total)[m], m)}</dd>
+            </div>
+          </dl>
+          {!old.total[m] && <p>Growth is undefined on a zero base.</p>}
+        </div>
       ) : (
         <p role="status">
-          {!index && point
-            ? "This is the first complete window. No earlier month is available."
-            : "An excluded round has no mapped stage. Clear Stage to compare these months."}
+          {!point || old === null
+            ? "An excluded round has no mapped stage. Clear Stage to compare these periods."
+            : !index
+              ? "This is the first complete window. No earlier period is available."
+              : "The comparison starts before coverage. Growth is unavailable."}
         </p>
+      )}
+      {point && a && (series.length > 1 || old !== a.before) && (
+        <details
+          className={s.bridge}
+          data-no-export
+          key={index}
+          open={["in", "out", "restored", "removed"].includes(p.st.flow) || undefined}
+        >
+          <summary>Monthly Roll-Forward</summary>
+          <p>
+            {series.length === 1
+              ? "Change from the preceding month."
+              : "The two totals share " +
+                (series.length - 1) +
+                (series.length === 2 ? " month." : " months.")}
+          </p>
+          <dl>
+            <div>
+              <dt>{period(p.data.meta, a.before)}</dt>
+              <dd>{fmtMeasure(a.before.total[m], m)}</dd>
+            </div>
+            <div>
+              <dt>
+                <button className={s.jump} title="Inspect Outgoing Rounds" onClick={() => inspect("out")}>
+                  Rolling Out <small>{monthLabel(months[a.before.from])}</small>
+                  <Icon name="right" />
+                </button>
+              </dt>
+              <dd>{signed(-a.outgoing.total[m], m)}</dd>
+            </div>
+            <div>
+              <dt>
+                <button className={s.jump} title="Inspect Incoming Rounds" onClick={() => inspect("in")}>
+                  Rolling In <small>{monthLabel(months[end])}</small>
+                  <Icon name="right" />
+                </button>
+              </dt>
+              <dd>{signed(a.incoming.total[m], m)}</dd>
+            </div>
+            {!!(a.removed.length || a.restored.length) && (
+              <div>
+                <dt>Exclusion Changes</dt>
+                <dd>{signed(a.reranked[m], m)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>One-Month Change</dt>
+              <dd>{signed(a.delta[m], m)}</dd>
+            </div>
+            <div>
+              <dt>{period(p.data.meta, point)}</dt>
+              <dd>{fmtMeasure(point.total[m], m)}</dd>
+            </div>
+          </dl>
+        </details>
       )}
       {index < series.points.length - 1 ? (
         <button className={s.restore} onClick={() => select(series.points.length - 1)}>
           Return to Selection <Icon name="arrow" />
         </button>
       ) : (
-        <small>Choose a month or drag across the chart.</small>
+        <small>{series.length > 1 ? 'Historical ranks use overlapping windows.' : 'Rank includes the selected month.'}</small>
       )}
     </div>
   );
@@ -317,12 +360,12 @@ function Mix({
       <h2>{m === "cap" ? "Capital" : "Deals"} by Round Size</h2>
       <p>
         {period(meta, now)}
-        {old ? " vs. " + period(meta, old) : " · No earlier comparison available"}
+        {old ? " vs. " + period(meta, old) : " · No comparable period available"}
       </p>
       <div className={s.columnsHead} aria-hidden>
         <span>Round Size</span>
         <span>Share</span>
-        <span>Window</span>
+        <span>Selected</span>
         {old && (
           <>
             <span>Comparison</span>
@@ -342,7 +385,7 @@ function Mix({
             {share(now[k][m], now.total[m])}
           </span>
           <b data-label="Window">
-            <small className={s.mobileLabel}>Window</small>
+            <small className={s.mobileLabel}>Selected</small>
             {fmtMeasure(now[k][m], m)}
           </b>
           {old && (
@@ -383,23 +426,40 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
       "Deals",
       "Before Exclusions ($M)",
       "Before Exclusions (deals)",
+      "Comparison Start",
+      "Comparison End",
+      "Comparison Capital ($M)",
+      "Comparison Deals",
+      "Period Change ($M)",
+      "Period Change (deals)",
       ...[
         ...groups.map((k) => name(k, series)),
         "Rolling In",
         "Rolling Out (positive)",
         "Exclusion Changes",
-        "Net Change",
+        "One-Month Change",
       ].flatMap((label) => [label + " ($M)", label + " (deals)"]),
     ];
     const rows = series.points.map((x, i) => {
       const a = series.moves[i];
+      const base = prior(windowEnding(p.st.f, i + series.length - 1));
+      const old = base && series.points[base.from];
+      const diff = x && old ? minus(x.total, old.total) : null;
       return [
         months[i],
         months[i + series.length - 1],
         x ? (x.preliminary ? "Preliminary" : "Complete") : "Unmapped stage",
+        x?.total.cap ?? null,
+        x?.total.n ?? null,
+        x?.gross.cap ?? null,
+        x?.gross.n ?? null,
+        base ? months[base.from] : null,
+        base ? months[base.to] : null,
+        old?.total.cap ?? null,
+        old?.total.n ?? null,
+        diff?.cap ?? null,
+        diff?.n ?? null,
         ...[
-          x?.total,
-          x?.gross,
           ...groups.map((k) => x?.[k]),
           a?.incoming.total,
           a?.outgoing.total,
@@ -414,8 +474,9 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
     <Dialog title="Rolling Window Data" close={close}>
       <div className={s.data}>
         <p>
-          Windows advance one month at a time and can overlap. Rank includes the inspected window. Prior peak,
-          median and percentile use earlier endpoints. Exclusions are ranked worldwide in each window.
+          Period change uses the selected comparison. One-month change replaces one month in the rolling
+          total. Adjacent windows can overlap. Rank includes the inspected window. Prior peak, median and
+          percentile use earlier endpoints. Exclusions are ranked worldwide in each window.
           {stats && (
             <>
               {" "}
@@ -439,16 +500,20 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
                     {name(k, series)} {unit}
                   </th>
                 ))}
+                <th>Comparison Ending</th>
+                <th>Period Change {unit}</th>
                 <th>In {unit}</th>
                 <th>Out {unit}</th>
                 <th>Exclusion Changes {unit}</th>
-                <th>Net {unit}</th>
+                <th>One-Month Change {unit}</th>
               </tr>
             </thead>
             <tbody>
               {series.points
                 .map((x, i) => {
                   const move = series.moves[i];
+                  const base = prior(windowEnding(p.st.f, i + series.length - 1));
+                  const old = base && series.points[base.from];
                   return (
                     <tr key={i} className={index === i ? "selected-total" : undefined}>
                       <th scope="row">
@@ -470,6 +535,8 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
                           {groups.map((k) => (
                             <td key={k}>{format(x[k][m])}</td>
                           ))}
+                          <td>{old ? monthLabel(months[old.to]) : "—"}</td>
+                          <td>{old ? signed(minus(x.total, old.total)[m], m) : "—"}</td>
                           {[move?.incoming.total, move?.outgoing.total, move?.reranked, move?.delta].map(
                             (v, j) => (
                               <td key={j}>{v ? format(v[m]) : "—"}</td>
@@ -477,7 +544,7 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
                           )}
                         </>
                       ) : (
-                        <td colSpan={6 + groups.length}>Unmapped exclusion</td>
+                        <td colSpan={8 + groups.length}>Unmapped exclusion</td>
                       )}
                     </tr>
                   );
@@ -503,20 +570,22 @@ function Board({ p, series, report }: { p: Props; series: Series; report: boolea
   const [show, open] = useState(false);
   const point = series.points[index];
   const params = { p, series, index, select };
-  const lag = f.compareFrom == null ? series.length : f.from - f.compareFrom;
-  const old = series.points[index - lag];
+  const cut = windowEnding(f, st.inspected);
+  const before = prior(cut);
+  const old = series.points[before?.from ?? -1];
+  const canApply = !!point && old !== null && !(cut.compareFrom != null && cut.compareFrom < 0);
   const inspecting = index !== f.from;
   const history = p.data.history ?? p.data.deals!;
   const signals = useMemo(() => (report ? capitalIndex(history) : null), [report, history]);
   const apply = (flow: string | null = null) => {
-    if (point)
+    if (canApply)
       set({
         v: "explore",
         chart: "rolling",
         flow,
         from: meta.months[index],
         to: meta.months[point.to],
-        compare: index >= lag && f.compareFrom != null ? meta.months[index - lag] : null,
+        compare: cut.compareFrom != null ? meta.months[cut.compareFrom] : null,
       });
   };
   const fields = {
@@ -527,7 +596,8 @@ function Board({ p, series, report }: { p: Props; series: Series; report: boolea
       title(series.length) +
       " · " +
       (point?.preliminary ? "Preliminary · " : "") +
-      "Market Filters Only",
+      (old ? comparisonLabel(cut, old) + " vs " + period(meta, old) : "No Comparison") +
+      " · Market Filters Only",
   };
   return (
     <section className={s.root} aria-label="Rolling Trends" data-report={report || undefined}>
@@ -561,7 +631,7 @@ function Board({ p, series, report }: { p: Props; series: Series; report: boolea
               <Icon name="table" /> Window Data
             </button>
             {(!report || inspecting) && (
-              <button className={s.open} onClick={() => apply(report ? st.flow : null)} disabled={!point}>
+              <button className={s.open} onClick={() => apply(report ? st.flow : null)} disabled={!canApply}>
                 {report ? "Use This Window" : "View Drivers"}
                 <Icon name="arrow" />
               </button>
@@ -569,7 +639,10 @@ function Board({ p, series, report }: { p: Props; series: Series; report: boolea
           </div>
         </div>
         {inspecting && (
-          <p className={s.note}>Inspecting an earlier window. Dashboard dates stay unchanged.</p>
+          <p className={s.note}>
+            Inspecting {period(meta, cut)}. Dashboard dates stay unchanged.
+            {!canApply && " This selection cannot be applied with the current comparison and filters."}
+          </p>
         )}
         <div className={s.chart}>
           <ScaleChart {...params} />

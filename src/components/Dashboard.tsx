@@ -25,7 +25,8 @@ import { Methods } from "./views/Methods";
 import { Explore } from "./views/Explore";
 import { lensLabels, project, missingKeys, auditProjection } from "@/lib/surface";
 import { Audit, Icon, download, type Props } from "./Atlas";
-import { filterText } from "./views/util";
+import { filterText, rangeText, scoped } from "./views/util";
+import { comparisonSeries } from "@/lib/ledger";
 import { categoryTitle, fmtN } from "@/lib/format";
 
 import { load } from "./load";
@@ -281,36 +282,49 @@ function Shell({
         </button>
       </main>
     );
-  const exportTotals = () =>
+  const exportTotals = () => {
+    const paired = comparisonSeries(f, l.series, previous);
     download(
-      [
+      scoped(
         [
-          "Period",
-          "Months",
-          "Cube",
-          "Capital ($M)",
-          "Deal Count",
-          "Preliminary",
-          "Partial",
-          "Scope",
-          "Run",
-          "Round Selection",
+          [
+            "Period",
+            "Months",
+            "Cube",
+            "Capital ($M)",
+            "Deal Count",
+            "Preliminary",
+            "Partial",
+            "Scope",
+            "Run",
+            "Round Selection",
+            "Paired Months",
+            "Paired Capital ($M)",
+            "Paired Deal Count",
+            "Paired Preliminary",
+          ],
+          ...l.series.map(({ p, v }, i) => [
+            p.label,
+            p.months.map((i) => meta.months[i]).join(" "),
+            l.cur.cube,
+            v.cap,
+            v.n,
+            p.preliminary ? "yes" : "no",
+            p.partial ? "yes" : "no",
+            filterText(meta, f),
+            meta.runId,
+            lensLabels[st.lens] + (f.omit ? " · " + f.omit.join(" ") : ""),
+            paired[i] ? rangeText(meta, { ...f, ...paired[i] }) : null,
+            paired[i]?.v.cap ?? null,
+            paired[i]?.v.n ?? null,
+            paired[i] ? (meta.months[paired[i].to] >= meta.preliminaryFrom ? "yes" : "no") : null,
+          ]),
         ],
-        ...l.series.map(({ p, v }) => [
-          p.label,
-          p.months.map((i) => meta.months[i]).join(" "),
-          l.cur.cube,
-          v.cap,
-          v.n,
-          p.preliminary ? "yes" : "no",
-          p.partial ? "yes" : "no",
-          filterText(meta, f),
-          meta.runId,
-          lensLabels[st.lens] + (f.omit ? " · " + f.omit.join(" ") : ""),
-        ]),
-      ],
+        props,
+      ),
       "vc-totals",
     );
+  };
   return (
     <>
       <a href="#content" className="skip">
@@ -341,9 +355,9 @@ function Shell({
             ))}
           </nav>
           <div className={s.utilities}>
-            <Finder p={props} target={target} change={inspect} />
+            {!props.blocked && <Finder p={props} target={target} change={inspect} />}
             <AnalysisNav p={props} launcher />
-            <Saved p={props} />
+            {!props.blocked && <Saved p={props} />}
             <ChartExport p={props} />
           </div>
         </div>
@@ -400,27 +414,37 @@ function Shell({
             <Audit l={l} data={data} />
           </details>
         )}
-        {view === "explore" && <Explore {...props} />}
-        {view === "overview" && <Overview {...props} />}
-        {view === "industries" && <Industries {...props} />}
-        {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
-        {view === "methods" && (
+        {warnings.length > 0 && view !== "methods" && !publicOnly(props) ? (
+          <p role="alert">
+            Market figures withheld until the source checks reconcile.{" "}
+            <button className="txt" onClick={() => set({ v: "methods" })}>
+              See Methods
+            </button>
+          </p>
+        ) : (
           <>
-            <h1>Methods</h1>
-            <p>
-              {filterText(meta, f)} · {meta.runId}
-            </p>
-            <Audit l={l} data={data} />
-            {previous && (
-              <details className="source">
-                <summary>
-                  Prior Period · {monthLabel(meta.months[before!.from])} –{" "}
-                  {monthLabel(meta.months[before!.to])}
-                </summary>
-                <Audit l={previous} data={data} />
-              </details>
+            {view === "explore" && <Explore {...props} />}
+            {view === "overview" && <Overview {...props} />}
+            {view === "industries" && <Industries {...props} />}
+            {view === "deals" && <Deals {...props} key={JSON.stringify([f, st.theme, st.segment])} />}
+            {view === "methods" && (
+              <>
+                <h1>Methods</h1>
+                <p>
+                  {filterText(meta, f)} · {meta.runId}
+                </p>
+                <Audit l={l} data={data} />
+                {previous && (
+                  <details className="source">
+                    <summary>
+                      Comparison · {rangeText(meta, before!)}
+                    </summary>
+                    <Audit l={previous} data={data} />
+                  </details>
+                )}
+                <Methods f={f} data={original} cubeIssues={run.length} coverage={coverage} />
+              </>
             )}
-            <Methods f={f} data={original} cubeIssues={run.length} coverage={coverage} />
           </>
         )}
         {!publicOnly(props) && (
@@ -432,7 +456,7 @@ function Shell({
             <button className="txt" onClick={() => set({ v: "methods" })}>
               Methods
             </button>
-            <button className="txt" onClick={exportTotals}>
+            <button className="txt" disabled={props.blocked} onClick={exportTotals}>
               <Icon name="export" /> Export Market Totals
             </button>
           </footer>

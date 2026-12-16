@@ -15,7 +15,7 @@ import { concentration, movement, type Point, type Movement, lensLabels } from "
 import { fmtMillions, fmtCap, fmtN, fmtMeasure } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { software } from "@/lib/classification";
-import { rangeText, filterText } from "./util";
+import { rangeText, filterText, scoped } from "./util";
 import styles from "./Explore.module.css";
 
 const pct = (v: number | null, unit = "%") =>
@@ -250,6 +250,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
       <p>
         $100M+ rounds · {fmtN(points.length)} {points.length === 1 ? (companies ? "company" : "round") : unit}{" "}
         ranked · {share(l.recorded.cap, total)} of selected capital
+        {companies && l.rows.some(d=>!d.companyId) && " · Rounds without a company ID are ranked separately."}
         {below.n > 0 && (
           <>
             <br />
@@ -264,7 +265,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
           className="txt"
           onClick={() =>
             download(
-              [
+              scoped([
                 [
                   "Period",
                   "Selection",
@@ -293,7 +294,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
                     row.id,
                   ]),
                 ),
-              ],
+              ],p),
               "concentration",
             )
           }
@@ -459,7 +460,7 @@ function BubblePlot({
         x < w - 16 &&
         y > 36 &&
         y < h - 36 &&
-        labels.every((l) => Math.hypot(x - l.x, y - l.y) > 32)
+        labels.every((l) => Math.abs(x - l.x) >= 32 || Math.abs(y - l.y) >= 32)
       )
         break;
     }
@@ -522,7 +523,7 @@ function BubblePlot({
           onFocus={() => pick(d.id)}
           onPointerEnter={() => pick(d.id)}
           onClick={() => pick(d.id)}
-          aria-label={d.name + " · deals " + pct(d.x) + " · capital " + pct(d.y)}
+          aria-label={i + 1 + " · " + d.name + " · deals " + pct(d.x) + " · capital " + pct(d.y)}
           title={d.name}
           className={styles.bubble}
           style={{ left: x, top: y }}

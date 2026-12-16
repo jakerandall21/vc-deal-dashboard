@@ -465,10 +465,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .bubble {
-    transition:
-      left 0.21s ease,
-      top 0.21s ease,
-      background-color 0.13s ease;
+    transition: background-color 0.13s ease;
   }
 }
 .page[data-themes] h1 {

@@ -19,8 +19,7 @@ import { monthLabel } from "@/lib/query";
 import { sum, equal } from "@/lib/ledger";
 import { type Props, download, Icon, RowStatus, Picker } from "../Atlas";
 import { load } from "../load";
-import { scoped, filterText } from "./util";
-import { lensLabels } from "@/lib/surface";
+import { scoped, scopeFields } from "./util";
 import s from "./DataQuality.module.css";
 
 type Index = ReturnType<typeof registryIndex>;
@@ -145,7 +144,7 @@ function explanation(row: Row, field: Field) {
     case "domain":
       return row.host ? (row.flags.domain ? row.host : row.host + " · Unresolved") : "No Usable Host";
     case "prior":
-      return row.previous ? fmtDate(row.previous) : d.companyId ? "First Observed" : "No Company ID";
+      return row.previous ? fmtDate(row.previous) : d.companyId ? "No Earlier Recorded Date" : "No Company ID";
     case "rates":
       return row.rates ? fmtDate(row.rates.date) + " · " + row.rates.spread + " bp" : "Unavailable";
   }
@@ -411,7 +410,7 @@ function RoundList({ rows, field, p }: { rows: Row[]; field: Field; p: Props }) 
             {row.d.company}
             <Icon name="right" />
           </button>
-          <strong>{fmtCap(row.d.size)}</strong>
+          <strong>{row.d.est ? "Est. " : ""}{fmtCap(row.d.size)}</strong>
           <span>{fmtDate(row.d.date)}</span>
           <div>{explanation(row, field)}</div>
         </div>
@@ -443,7 +442,7 @@ function RoundList({ rows, field, p }: { rows: Row[]; field: Field; p: Props }) 
 export function MarketContext(p: Props) {
   const {
     data: { meta },
-    st: { f, lens },
+    st: { f },
     l,
   } = p;
   const [focus, choose] = useState<string | null>(null);
@@ -465,9 +464,14 @@ export function MarketContext(p: Props) {
       row.registrations === null ? "—" : fmtN(row.registrations),
       rows.map((r) => r.registrations),
     ],
-    ["10Y − 2Y Spread", row.rates ? row.rates.spread + " bp" : "—", rows.map((r) => r.rates?.spread ?? null)],
+    [
+      "Prior Month 10Y − 2Y Spread",
+      row.rates ? row.rates.spread + " bp" : "—",
+      rows.map((r) => r.rates?.spread ?? null),
+    ],
   ];
   function exportMonths() {
+    const scope = scopeFields(p);
     download(
       [
         [
@@ -486,11 +490,13 @@ export function MarketContext(p: Props) {
           "Reference Version",
           "Run ID",
           "Preliminary",
+          "Period",
+          "Custom Exclusion IDs",
         ],
         ...rows.map((r) => [
           r.month,
-          filterText(meta, f),
-          lensLabels[lens],
+          scope.Market,
+          scope.Exclusions,
           r.vc.cap,
           r.vc.n,
           r.funds,
@@ -503,6 +509,8 @@ export function MarketContext(p: Props) {
           sources.version,
           meta.runId,
           r.month >= meta.preliminaryFrom ? "Yes" : "No",
+          scope.Period,
+          scope["Custom Exclusion IDs"],
         ]),
       ],
       "Atlas-Market-Context",

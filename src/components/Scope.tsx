@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 import { monthLabel, type Agg } from "@/lib/query";
+import { comparisonLabel, windowEnding } from "@/lib/periods";
 import { rowScope, totalRows, prior, minus } from "@/lib/ledger";
 import { themes, segments } from "@/lib/classification";
 import { pages } from "./state";
@@ -23,7 +24,7 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
   const [opened, open] = useState(false);
   const anchor = useRef<HTMLElement>(null);
   const [pinned, pin] = useState(false);
-  const compact = st.view === "overview";
+  const compact = st.view === "overview" && !blocked;
   const standalone = publicOnly(p);
   useEffect(() => {
     if (standalone || !anchor.current) return;
@@ -41,6 +42,7 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
   const breadth = st.view === "explore" && st.chart === "breadth";
   const compare = st.view === "explore" && st.chart === "compare";
   const before = prior(f);
+  const inspecting = st.view === "explore" && st.chart === "rolling" && st.inspected !== f.to;
   const marketLabel = compare
     ? "Market A"
     : breadth
@@ -55,7 +57,7 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
       onClick={() => set({ v: "methods" })}
       title={"Source and reconciliation · " + fmtDate(meta.pulledOn)}
     >
-      {demo ? "Synthetic Demo" : "PitchBook · " + monthLabel(meta.dataEnd)}
+      {demo ? "Synthetic Demo" : "PitchBook · Through " + monthLabel(meta.dataEnd)}
     </button>
   );
   if (standalone)
@@ -84,7 +86,11 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
             title="Back to Market Filters"
           >
             <b>{st.view === "explore" ? analysisLocation(st.chart).report[1] : pages[st.view]}</b>
-            <span>{rangeText(meta, f)}</span>
+            <span>
+              {inspecting
+                ? "Inspecting " + rangeText(meta, windowEnding(f, st.inspected))
+                : rangeText(meta, f)}
+            </span>
             <span>
               {[
                 filterText(meta, f),
@@ -219,7 +225,13 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
             <p>
               {rangeText(meta, f)} · {filterText(meta, f)} · {lensLabels[st.lens]}
             </p>
-            {before && <p>Comparison · {rangeText(meta, before)}</p>}
+            {before && p.previous && !compare && (
+              <p>
+                {comparisonLabel(f, before)} · {rangeText(meta, before)} ·{" "}
+                {describe(breadth ? p.previous.rawSelected : p.previous.cur.total)}
+                {meta.months[before.to] >= meta.preliminaryFrom ? " · Preliminary" : ""}
+              </p>
+            )}
             {breadth && (
               <p>
                 Breadth starts with all rounds. Each benchmark applies a separate exclusion to this market.

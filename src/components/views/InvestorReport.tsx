@@ -46,7 +46,10 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
   const total = totalRows(rows),
     base = totalRows(all),
     before = prior && totalRows(prior);
-  const led = index.get(name)!.leads.length;
+  const entry = index.get(name)!;
+  const led = entry.leads.length;
+  const estimates = rows.filter((d) => d.est).length;
+  const missingIDs = rows.filter((d) => !d.companyId).length;
   const chooseRows = (title: string, ds: Deal[]) => choose({ name: title, rows: ds });
   const drill = selection && (
     <Records
@@ -68,23 +71,29 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
         </div>
         <div className={s.stats}>
           <div>
-            <small>Rounds</small>
+            <small>{leads ? "Lead Rounds" : "Rounds"}</small>
             <strong>{fmtN(rows.length)}</strong>
             <Change value={rows.length} old={before?.n} />
           </div>
           <div>
-            <small>As Lead</small>
-            <strong>{fmtN(led)}</strong>
-            <small>{share(led, rows.length)} of rounds</small>
+            <small>{leads ? "Lead Share" : "As Lead"}</small>
+            <strong>{leads ? share(led, entry.rounds.length) : fmtN(led)}</strong>
+            <small>
+              {leads
+                ? `of all ${fmtN(entry.rounds.length)} named rounds`
+                : `${share(led, rows.length)} of rounds`}
+            </small>
           </div>
           <div>
-            <small>Round Value</small>
+            <small>Full Round Value</small>
             <strong>{fmtCap(total.cap)}</strong>
             <Change value={total.cap} old={before?.cap} />
           </div>
         </div>
         <small>
-          {leads ? "Lead rounds" : "All named rounds"} · Full round values · Investor check sizes unavailable
+          Investor check sizes unavailable
+          {estimates > 0 && ` · ${fmtN(estimates)} estimated ${estimates === 1 ? "size" : "sizes"}`}
+          {before && !before.n && " · No matching rounds in prior period"}
         </small>
       </section>
       <div className="tabs">
@@ -108,19 +117,26 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
       </div>
       {panel === "profile" && (
         <>
-          <section data-chart={name + " · Activity"}>
-            <h3>Three-Year Activity</h3>
+          <section
+            data-chart={name + " · Activity"}
+            data-rolling="true"
+            data-scope={"Annual Windows Ending " + meta.months[st.f.to]}
+          >
+            <h3>Annual Windows</h3>
             {report.map(({ f, totals, leads: count }) => (
               <div key={f.from} className={s.line}>
                 <span>
                   {rangeText(meta, f)}
+                  {f.to - f.from < 11 ? " · Partial" : ""}
                   {meta.months[f.to] >= meta.preliminaryFrom ? "*" : ""}
                   <i className={s.track}>{totals && <i style={{ width: (100 * totals.n) / max + "%" }} />}</i>
                 </span>
                 {totals ? (
                   <>
                     <small>{fmtN(count!)} led</small>
-                    <b>{fmtN(totals.n)} rounds</b>
+                    <b>
+                      {fmtN(totals.n)} {totals.n === 1 ? "round" : "rounds"}
+                    </b>
                     <span>{fmtCap(totals.cap)}</span>
                   </>
                 ) : (
@@ -129,7 +145,7 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
               </div>
             ))}
             <small>
-              Up to three 12-month windows ending at the selected month. Each ranks exclusions independently.
+              12-month windows ending at the selected month. Each applies exclusions independently.
               {meta.months[st.f.to] >= meta.preliminaryFrom ? " * Preliminary" : ""}
             </small>
           </section>
@@ -159,8 +175,8 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
           <section data-chart={name + " · Shared Rounds"}>
             <h3>{leads ? "Co-Lead Overlap" : "Investor Overlap"}</h3>
             <p>
-              Select a count to inspect the rounds. Green shows totals. Coral shows shared rounds with
-              frequent {leads ? "co-leads" : "partners"}.
+              Green shows each name’s total {leads ? "lead " : ""}rounds. Coral intensity reflects shared
+              rounds divided by the larger total. Select a count to inspect.
             </p>
             {matrix.length < 2 ? (
               <p>
@@ -226,7 +242,10 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
           </section>
           {drill}
           <h3>Co-Investors</h3>
-          <small>All named participants alongside {name} · Shared rounds</small>
+          <small>
+            Up to 10 reported names by shared rounds ·{" "}
+            {leads ? `All participants on rounds led by ${name}` : `Alongside ${name}`}
+          </small>
           {partners.slice(0, 10).map((x) => (
             <button className={s.line} key={x.name} onClick={() => chooseRows(x.name, x.rounds)}>
               <span>{x.name}</span>
@@ -241,8 +260,8 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
         <section data-chart={name + " · Investment Mix Overlap"}>
           <h3>Investment Mix Overlap</h3>
           <p>
-            Overlap compares the distribution of rounds by industry, geography and stage. Each investor needs
-            at least three rounds. Two firms can have identical mixes without sharing any deals.
+            Average overlap in round shares by industry, geography and stage. Each name needs at least three
+            rounds. Identical mixes can occur without shared deals.
             {fixed.length > 0 && <strong> Fixed dimensions omitted · {fixed.join(", ")}.</strong>}
           </p>
           {similar.map((x) => (
@@ -273,8 +292,10 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
         <>
           <h3>Repeat Backing</h3>
           <p>
-            Companies with two or more distinct recorded rounds involving {name} in this selection. A matching
-            company ID is required.
+            Same company ID in at least two recorded rounds {leads ? "led by" : "with"} {name} in this
+            selection. Amounts are full round totals.
+            {missingIDs > 0 &&
+              ` Excluded ${fmtN(missingIDs)} ${missingIDs === 1 ? "round" : "rounds"} without a company ID.`}
           </p>
           {repeat.map((x) => (
             <button className={s.line} key={x.id} onClick={() => chooseRows(x.latest.company, x.rounds)}>
@@ -283,22 +304,36 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
               <b>{fmtCap(x.total.cap)}</b>
             </button>
           ))}
-          {!repeat.length && <p>No repeat investments identified.</p>}
+          {!repeat.length && <p>No repeat company IDs in these records.</p>}
           {drill}
         </>
       )}
       <details className="source">
         <summary>Reconcile Investor Activity</summary>
         <p>
-          Named rounds · {exact(total)}
+          {leads ? "Rounds Led by" : "Rounds With"} {name} · {exact(total)}
           <br />
-          Other rounds in list · {exact(minus(base, total))}
+          Other Matching Rounds · {exact(minus(base, total))}
           <br />
-          All listed rounds · {exact(base)}
+          Matching Records · {exact(base)}
           <br />
-          Outside this list · {exact(minus(p.l.cur.total, base))}
+          {(st.theme || st.segment) && (
+            <>
+              Outside Theme or Segment · {exact(minus(p.l.recorded, base))}
+              <br />
+            </>
+          )}
+          {p.l.stageGap.n > 0 && (
+            <>
+              Stage Difference · {exact(p.l.stageGap)}
+              <br />
+            </>
+          )}
+          {p.l.low
+            ? `Deals Under ${fmtCap(meta.dealFloor)} · ${exact(p.l.low)}`
+            : `Unverified Remainder · ${exact(minus(p.l.cur.total, p.l.recorded))}`}
           <br />
-          Selected total · {exact(p.l.cur.total)}
+          Selected Total · {exact(p.l.cur.total)}
         </p>
         <button
           className="txt"
@@ -306,14 +341,26 @@ export function InvestorReport({ p, index, name, rows, prior, leads, go, all }: 
             download(
               scoped(
                 [
-                  ["Investor", "Company", "Deal ID", "Date", "Lead", "Full round ($M)", "Run"],
+                  [
+                    "Investor",
+                    "Company",
+                    "Company ID",
+                    "Deal ID",
+                    "Date",
+                    "Lead",
+                    "Full round ($M)",
+                    "Size Estimated",
+                    "Run",
+                  ],
                   ...rows.map((d) => [
                     name,
                     d.company,
+                    d.companyId,
                     d.id,
                     d.date,
                     parties(d.leads).includes(name) ? "Yes" : "No",
                     d.size,
+                    d.est ? "yes" : "",
                     meta.runId,
                   ]),
                 ],

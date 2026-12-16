@@ -33,6 +33,7 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/structure.ts",
       "src/lib/marketHistory.ts",
       "src/lib/marketMap.ts",
+      "src/lib/periods.ts",
       "src/app/api/data/[name]/route.ts",
     ],
     { stdio: "inherit" },

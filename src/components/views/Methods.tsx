@@ -176,6 +176,18 @@ export function Methods({
 
         <h3>Market Analysis</h3>
         <p>
+          The 1M, 3M, YTD and 12M presets compare the same months a year earlier when available.
+          Longer ranges default to the preceding period of equal length. Choose a different base in
+          Period. Monthly Changes opens on a single month. Period comparisons never share months.
+        </p>
+        <p>
+          Rolling Trends compares each window with the same length and lag as the dashboard.
+          The separate Monthly Roll-Forward explains the change since the previous endpoint.
+          For a 12-month window, 11 months carry over. The oldest month leaves, the newest enters,
+          and global exclusions can change which rounds remain. Historical rank and median use rolling
+          windows, which can overlap.
+        </p>
+        <p>
           Market Map area shows each sub-industry’s share of selected capital or deals. Color shows the
           change in that share in percentage points. The largest round’s share always uses sub-industry
           capital. Counts under $100M come directly from the industry-by-size data.
@@ -219,7 +231,7 @@ export function Methods({
           Market Breadth begins with all rounds in the selected filters. Each benchmark independently removes
           its worldwide list. The monthly Top 10 Share is the portion of each month’s capital in the selection
           attributable to the ten largest recorded rounds of the entire window worldwide. Capital Growth pairs
-          months by position. Industries Growing counts sub-industries with rising capital among those with
+          months by position. Sub-Industries Growing counts sub-industries with rising capital among those with
           positive prior capital.
         </p>
         <p>
@@ -229,7 +241,7 @@ export function Methods({
           Missing bases and unavailable stages leave gaps.
         </p>
         <p>
-          Compare Markets changes one dimension at a time. A and B can overlap and each reconciles separately.
+          Compare Markets changes one dimension at a time. Markets can overlap. Date comparisons must have separate months. Each side reconciles separately.
           Dates align by month position. Differences are A minus B, with relative change measured against B.
           Shares use the worldwide total for the corresponding period and round selection.
         </p>

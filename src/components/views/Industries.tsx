@@ -159,7 +159,7 @@ export function Industries(props: Props) {
                           <i className={r.residual ? "hatch" : ""} style={{ backgroundColor: r.color }} />
                         )}
                         {r.name}
-                        {r.residual && <small>Aggregate Only</small>}
+                        {r.residual && <small>{l.low ? "Aggregate Only" : "Size Split Unavailable"}</small>}
                       </span>
                       <span className="tr">
                         <Spark values={r.trend.map((x) => x[m])} />
@@ -189,7 +189,7 @@ export function Industries(props: Props) {
         </div>
         <div className="explain">
           <span>
-            Share of {m === "cap" ? "capital" : "deals"}
+            Share of selected {m === "cap" ? "capital" : "deals"}
             {before ? " · Change vs " + rangeText(meta, before) : " · No prior period"} · Trends scaled
             separately
           </span>
@@ -198,7 +198,10 @@ export function Industries(props: Props) {
           </button>
         </div>
         {dialog && (
-          <Dialog title={dialog === "trend" ? "Trend Data" : "Aggregate Remainder"} close={() => open(null)}>
+          <Dialog
+            title={dialog === "trend" ? "Trend Data" : l.low ? "Aggregate Remainder" : "Unverified Remainder"}
+            close={() => open(null)}
+          >
             {dialog === "trend" ? (
               <div className="wrap" role="region" tabIndex={0} aria-label="Period Values">
                 <table>
@@ -231,7 +234,11 @@ export function Industries(props: Props) {
             ) : (
               <>
                 <Audit data={data} l={l} />
-                <p>No individual records are available below {fmtCap(meta.dealFloor)}.</p>
+                <p>
+                  {l.low
+                    ? `No individual records are available below ${fmtCap(meta.dealFloor)}.`
+                    : "Selected totals less recorded rounds. This industry cut has no independent size split."}
+                </p>
               </>
             )}
           </Dialog>
@@ -272,10 +279,11 @@ export function Industries(props: Props) {
           ·{" "}
           <b>
             <button className="metricTap" title="Explain Deals" onClick={() => props.explain("n")}>
-              {fmtN(z.n)} deals
+              {fmtN(z.n)} {z.n === 1 ? "deal" : "deals"}
             </button>
           </b>
           {branch &&
+            l.global[m] > 0 &&
             " · " +
               share(z[m], l.global[m]) +
               (st.lens === "all" ? " of global " : " of adjusted global ") +

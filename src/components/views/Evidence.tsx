@@ -67,7 +67,9 @@ export function RoundEvidence({ p, d }: { p: Props; d: Deal }) {
         <div>
           <span>Previous $100M+ Round</span>
           <strong>
-            {days === null ? (prior ? "First Observed" : "No Company ID") : fmtN(days) + " Days Earlier"}
+            {days !== null
+              ? fmtN(days) + " Days Earlier"
+              : !prior ? "No Company ID" : prior.sameDay ? "Tied First Date" : "First Observed"}
           </strong>
           <p>
             {prior?.date ? fmtDate(prior.date) + " · " : ""}Full recorded history before filters and
@@ -222,7 +224,7 @@ function Sensitivity({ p }: { p: Props }) {
                         <button key={d.id} onClick={() => p.inspect({ kind: "company", id: companyKey(d) })}>
                           <span>{d.company}</span>
                           <small>{fmtDate(d.date)}</small>
-                          <strong>{fmtCap(d.size)}</strong>
+                          <strong>{d.est ? "Est. " : ""}{fmtCap(d.size)}</strong>
                         </button>
                       ))}
                     </div>
@@ -667,7 +669,7 @@ export function Evidence(p: Props) {
                       </details>
                     )}
                   </div>
-                  <strong>{fmtCap(d.size)}</strong>
+                  <strong>{d.est ? "Est. " : ""}{fmtCap(d.size)}</strong>
                 </article>
               );
             })}
