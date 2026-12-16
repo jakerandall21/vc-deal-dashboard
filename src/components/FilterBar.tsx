@@ -46,11 +46,11 @@ export function FilterBar({
   ]
     .filter(Boolean)
     .join(" / ");
-  const fields: [FilterFocus, string | undefined, string, Patch][] = [
-    ["Industry", path, "All Industries", { l: null, b: null, seg: null }],
-    ["Geography", f.geo !== null ? meta.geos[f.geo].name : undefined, "Worldwide", { geo: null }],
-    ["Stage", f.stage !== null ? meta.stages[f.stage].name : undefined, "All Stages", { st: null }],
-    ["Deal Size", f.band !== null ? meta.bands[f.band].name : undefined, "All Sizes", { band: null }],
+  const fields: [FilterFocus, string | undefined, Patch][] = [
+    ["Industry", path, { l: null, b: null, seg: null }],
+    ["Geography", f.geo !== null ? meta.geos[f.geo].name : undefined, { geo: null }],
+    ["Stage", f.stage !== null ? meta.stages[f.stage].name : undefined, { st: null }],
+    ["Deal Size", f.band !== null ? meta.bands[f.band].name : undefined, { band: null }],
   ];
   const active =
     fields.filter(([, value]) => value).length +
@@ -73,7 +73,7 @@ export function FilterBar({
               <button className={s.period} aria-haspopup="dialog" onClick={() => show("Period")}>
                 <Icon name="date" />
                 <span>
-                  <small>Period</small>
+                  <small className="sr-only">Period</small>
                   {monthLabel(meta.months[f.from])}
                   {f.from !== f.to && " – " + monthLabel(meta.months[f.to])}
                   {baseline && !(st.view === "explore" && st.chart === "compare") && (
@@ -82,50 +82,53 @@ export function FilterBar({
                 </span>
                 <Icon name="down" />
               </button>
-              {fields.map(([key, value, fallback, patch]) => (
-                <div className={s.field} data-active={value ? true : undefined} key={key}>
-                  <button onClick={() => show(key)} aria-haspopup="dialog">
-                    <span>
-                      <small>{key}</small>
-                      {value || fallback}
-                    </span>
-                    {!value && <Icon name="down" />}
-                  </button>
-                  {value && (
-                    <button
-                      className={s.remove}
-                      aria-label={"Remove " + key + " " + value}
-                      onClick={() => set(patch)}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              ))}
-              <label className={s.lens} data-active={st.lens !== "all" || undefined}>
-                <span>
-                  <small>{breadth ? "Dashboard Scenario" : "Round Selection"}</small>
-                  {st.lens === "custom" ? "Custom · " + f.omit!.length : lensLabels[st.lens]}
-                </span>
-                <Icon name="down" />
-                <select
-                  aria-label="Round Selection"
-                  disabled={!p.data.deals || p.blocked}
-                  value={st.lens}
-                  onChange={(e) =>
-                    e.target.value === "custom"
-                      ? p.model()
-                      : set({ ex: e.target.value === "all" ? null : e.target.value })
-                  }
-                >
-                  {Object.entries(lensLabels).map(([key, label]) => (
-                    <option key={key} value={key} disabled={blockedLenses.has(key)}>
-                      {label}
-                      {blockedLenses.has(key) ? " · Clear Stage" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!fields.some(([, value]) => value) && <span className={s.region}>Global VC</span>}
+              {fields.map(
+                ([key, value, patch]) =>
+                  value && (
+                    <div className={s.field} data-active key={key}>
+                      <button onClick={() => show(key)} aria-haspopup="dialog">
+                        <span>
+                          <small>{key}</small>
+                          {value}
+                        </span>
+                      </button>
+                      <button
+                        className={s.remove}
+                        aria-label={"Remove " + key + " " + value}
+                        onClick={() => set(patch)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ),
+              )}
+              {(st.lens !== "all" || st.view === "explore") && (
+                <label className={s.lens} data-active={st.lens !== "all" || undefined}>
+                  <span>
+                    <small>{breadth ? "Dashboard Scenario" : "Round Selection"}</small>
+                    {st.lens === "custom" ? "Custom · " + f.omit!.length : lensLabels[st.lens]}
+                  </span>
+                  <Icon name="down" />
+                  <select
+                    aria-label="Round Selection"
+                    disabled={!p.data.deals || p.blocked}
+                    value={st.lens}
+                    onChange={(e) =>
+                      e.target.value === "custom"
+                        ? p.model()
+                        : set({ ex: e.target.value === "all" ? null : e.target.value })
+                    }
+                  >
+                    {Object.entries(lensLabels).map(([key, label]) => (
+                      <option key={key} value={key} disabled={blockedLenses.has(key)}>
+                        {label}
+                        {blockedLenses.has(key) ? " · Clear Stage" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className={s.actions}>
                 <button className={s.edit} aria-haspopup="dialog" onClick={() => show("Filters")}>
                   <Icon name="filters" />

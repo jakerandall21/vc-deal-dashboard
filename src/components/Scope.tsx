@@ -90,9 +90,15 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
               {inspecting
                 ? "Inspecting " + rangeText(meta, windowEnding(f, st.inspected))
                 : rangeText(meta, f)}
+              {!inspecting && before && !compare && (
+                <small className={s.against}>vs {rangeText(meta, before)}</small>
+              )}
             </span>
             <span>
               {[
+                st.view === "deals" && ready
+                  ? fmtN(recorded.n) + (recorded.n === 1 ? " round" : " rounds") + " of $100M+"
+                  : null,
                 filterText(meta, f),
                 breadth ? "All Rounds" : st.lens !== "all" ? lensLabels[st.lens] : null,
                 list && theme ? "Records · " + theme : null,

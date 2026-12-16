@@ -1,0 +1,153 @@
+.main,
+.claim,
+.sub {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.main {
+  margin: 10px 0;
+}
+.main > summary,
+.claim > summary,
+.sub > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--evergreen);
+  font-weight: 550;
+  cursor: pointer;
+  list-style: none;
+  min-height: 30px;
+  letter-spacing: -0.015em;
+}
+.main > summary {
+  font-size: 14px;
+}
+.main summary::-webkit-details-marker,
+.claim summary::-webkit-details-marker {
+  display: none;
+}
+.main summary svg,
+.claim summary svg {
+  height: 14px;
+  width: 14px;
+}
+.main[open] > summary svg,
+.claim[open] > summary svg,
+.sub[open] > summary svg {
+  transform: rotate(90deg);
+}
+.main summary:hover,
+.claim summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.panel {
+  margin: 6px 0 12px;
+  padding: 12px 16px;
+  background: var(--soft);
+  border-radius: 5px;
+}
+.label,
+.note,
+.record {
+  color: var(--muted);
+}
+.note {
+  margin: 6px 0 10px;
+}
+.control {
+  padding: 13px 0 8px;
+  border-top: 1px solid var(--line);
+}
+.control > strong {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.fact,
+.head {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.fact span {
+  color: var(--muted);
+}
+.head {
+  align-items: center;
+}
+.fact strong,
+.record strong {
+  text-align: right;
+  font-weight: 550;
+  color: var(--ink);
+}
+.record a,
+.panel button {
+  font-weight: 550;
+  color: var(--evergreen);
+  text-align: left;
+  min-height: 28px;
+}
+.record a svg {
+  width: 14px;
+  height: 14px;
+}
+.record {
+  padding: 8px 0 4px;
+  border-top: 1px solid var(--line);
+}
+.citation {
+  border-left: 2px solid var(--evergreen);
+  padding: 0 0 0 10px;
+  margin: 10px 0;
+}
+.citation b {
+  font-weight: 550;
+}
+.citation blockquote {
+  margin: 5px 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+.warning {
+  color: var(--flag);
+  margin: 7px 0;
+}
+.exports {
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  margin-top: 9px;
+}
+.exports button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .panel {
+    padding: 8px 10px;
+  }
+  .fact {
+    flex-wrap: wrap;
+    gap: 1px 10px;
+  }
+  .fact strong {
+    margin-left: auto;
+  }
+  .exports {
+    column-gap: 12px;
+  }
+}

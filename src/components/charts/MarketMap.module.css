@@ -33,7 +33,7 @@
   color: var(--muted);
 }
 .top button,
-.detail > button {
+.actions button {
   margin-left: auto;
   font-size: 13px;
   color: var(--evergreen);
@@ -278,8 +278,15 @@
   font-size: 15px;
   font-weight: 580;
 }
-.detail > button {
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   margin-top: 8px;
+  justify-content: space-between;
+}
+.actions button {
+  margin-left: 0;
 }
 .scroll {
   max-height: 58vh;
@@ -333,7 +340,7 @@ dialog:has(.scroll) {
     grid-column: 2;
     margin: 0;
   }
-  .detail > button {
+  .actions {
     margin-left: 0;
     justify-self: start;
   }

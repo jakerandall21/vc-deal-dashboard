@@ -118,7 +118,7 @@ def run():
 
         # A temporary one-month report must not change subsequent reports' dates.
         go("v=overview&from=2026-04&to=2026-06&compare=2025-04")
-        button("Search Atlas").click()
+        button("Search or Ask Atlas").click()
         page.get_by_placeholder("Search Atlas").fill("Monthly Changes")
         page.get_by_role("option",name=re.compile("Monthly Changes")).first.click()
         expect(page.locator('[data-chart="Monthly Changes"]')).to_contain_text("Jun 2026 vs. May 2026")

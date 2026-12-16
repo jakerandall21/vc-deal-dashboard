@@ -346,9 +346,18 @@ function Facts({ p, cells, cell }: { p: Props; cells: MapCell[]; cell: MapCell }
               : "No matching $100M+ rounds."}
         </p>
       )}
-      <button className="txt" onClick={() => set({ v: "industries", ...jump })}>
-        Open Sub-Industry <Icon name="arrow" />
-      </button>
+      <div className={s.actions}>
+        <button className="txt" onClick={() => set({ v: "industries", ...jump })}>
+          Open Sub-Industry <Icon name="arrow" />
+        </button>
+        <button
+          className="txt"
+          aria-haspopup="dialog"
+          onClick={() => p.inspect({ kind: "leaf", id: cell.id })}
+        >
+          Quick View
+        </button>
+      </div>
     </div>
   );
 }

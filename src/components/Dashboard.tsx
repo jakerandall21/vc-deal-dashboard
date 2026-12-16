@@ -357,7 +357,15 @@ function Shell({
                     ? "page"
                     : undefined
                 }
-                onClick={() => set(v === "investors" ? { v: "deals", desk: "investors" } : { v })}
+                onClick={() =>
+                  set(
+                    v === "investors"
+                      ? { v: "deals", desk: "investors" }
+                      : v === "deals"
+                        ? { v, desk: "companies" }
+                        : { v },
+                  )
+                }
               >
                 {v === "investors" ? "Investors" : pages[v]}
               </button>

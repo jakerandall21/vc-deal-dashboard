@@ -1,6 +1,8 @@
 import type { Deal } from "./types";
 import { companyKey, participants } from "./research";
 import { AskError } from "./askPeriod";
+import { denseScore } from "./dense";
+import vectors from "./searchVectors.json";
 
 export const normalize = (text: string) =>
   text
@@ -10,175 +12,561 @@ export const normalize = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-const stop = new Set(
-  "a an about across all also and any are as at be been being by can co companies company corp data designed developer development do does enables for from has have in inc including into is it its limited llc ltd of on or other our platform provider services solution solutions that the their these they this through to using was which who with".split(
-    " ",
-  ),
-);
-const concepts: Record<string, string> = {
-  insurtech: "insurance",
-  insurer: "insurance",
-  insurers: "insurance",
-  insurance: "insurance",
-  policies: "policy",
-  payments: "payment",
-  fintech: "fintech",
-  financial: "finance",
-  banking: "bank",
-  banks: "bank",
-  cybersecurity: "cyber",
-  infosec: "cyber",
-  attacks: "attack",
-  security: "security",
-  b2b: "enterprise",
-  enterprise: "enterprise",
-  mlops: "mlops",
-  gpus: "gpu",
-  llms: "llm",
-  devops: "devops",
-  robotic: "robot",
-  robotics: "robot",
-  robots: "robot",
-  pharmaceutical: "pharma",
-  medtech: "medical",
-  healthcare: "health",
-  ecommerce: "commerce",
-  batteries: "battery",
-  emissions: "emission",
-  decarbonization: "decarbonize",
-  decarbonisation: "decarbonize",
-  saas: "saas",
+export const retrievalVersion = "atlas-search-2";
+export type SearchMode = "lexical" | "fusion" | "rerank";
+type Source = { field: keyof Deal; start: number; end: number; quote: string };
+export type Match = {
+  deal: Deal;
+  score: number;
+  terms: string[];
+  source?: Source;
+  missing?: string[];
+  reason?: string;
 };
-function words(raw: string) {
-  const text = normalize(raw)
-    .replace(/\bartificial intelligence\b/g, "ai")
-    .replace(/\bmachine learning\b/g, "ai")
-    .replace(/\bcyber security\b/g, "cyber")
-    .replace(/\bsoftware as a service\b/g, "saas")
-    .replace(/\blarge language models?\b/g, "llm")
-    .replace(/\bhealth care\b/g, "health")
-    .replace(/\bfinancial technology\b/g, "fintech")
-    .replace(/\bclimate tech\b/g, "climate");
-  return text
-    .split(" ")
-    .filter((x) => x.length > 1 && !stop.has(x))
-    .map((x) =>
-      Object.hasOwn(concepts, x) ? concepts[x] : x.length > 4 && /[^s]s$/.test(x) ? x.slice(0, -1) : x,
-    );
-}
-const fields = (d: Deal) =>
-  [
-    ["Company", d.company, 6],
-    ["Vertical", d.verticals, 4],
-    ["Emerging Space", d.spaces, 4],
-    ["Keyword", d.keywords, 4],
-    ["Description", d.desc, 2],
-    ["Financing", d.synopsis, 1],
-  ] as const;
-type Document = { freq: Map<string, number>; length: number };
-const cache = new WeakMap<Deal, Document>();
-function documentFor(d: Deal) {
-  const hit = cache.get(d);
-  if (hit) return hit;
-  const freq = new Map<string, number>();
-  let length = 0;
-  for (const [, raw, weight] of fields(d)) {
-    if (!raw) continue;
-    for (const word of words(raw)) {
-      freq.set(word, (freq.get(word) ?? 0) + weight);
-      length++;
+
+const fields = [
+  ["desc", "Description", 5],
+  ["keywords", "Keyword", 3],
+  ["spaces", "Emerging Space", 3],
+  ["verticals", "Vertical", 2],
+  ["company", "Company", 1],
+  ["synopsis", "Financing", 1],
+] as const;
+type Field = (typeof fields)[number][0];
+
+const noise = new Set(
+  (
+    "a an about across all also and any are as at be been being by can co companies company corp designed do does " +
+    "enable enables enabling for from has have in inc including into is it its limited llc ltd of on or other our " +
+    "platform platforms provider provides provide providing services solution solutions that the their these they this " +
+    "through to using was which who with help helping helps build builds building make making makes startup startups " +
+    "offering offers offer specializing specialized specializes focus focused designed use used working work tools tool " +
+    "team teams firms firm business businesses find show me give looking uses technology technologies tech serving " +
+    "serves sell selling vendor vendors allow allows allowing products product powered purpose designed like " +
+    "easier simplify simplifies simplifying helping aid streamline streamline improving solutions approach dedicated purpose built specialist designed system systems engine engines service organization organizations allow allows allowed help via intended aim aimed cater catering"
+  ).split(" "),
+);
+
+// Apply phrase aliases to both sides. Longer terms take precedence ("clinical trials" before "clinical").
+const phrases = new Map<string, { words: string[]; term: string }[]>();
+const concepts = new Map<string, Float32Array>();
+const singleton = new Map<string, string>();
+const parts = new Map<string, string[][]>();
+function initialize() {
+  if (concepts.size) return;
+  for (const [labels, encoded] of Object.entries(vectors)) {
+    const names = labels.split("|");
+    const term = names[0];
+    const vec = Float32Array.from(atob(encoded), (c) => (c.charCodeAt(0) << 24) >> 24);
+    const len = Math.hypot(...vec);
+    for (let i = 0; i < vec.length; i++) vec[i] /= len;
+    concepts.set(term, vec);
+    for (const name of names) {
+      const words = name.split(" ");
+      if (words.length === 1) {
+        singleton.set(name, term);
+        continue;
+      }
+      const list = phrases.get(words[0]) ?? [];
+      list.push({ words, term });
+      phrases.set(words[0], list);
     }
   }
-  const result = { freq, length };
-  cache.set(d, result);
+  for (const list of phrases.values()) {
+    list.sort((a, b) => b.words.length - a.words.length);
+    for (const { words, term } of list) {
+      const meaningful = words.filter((w) => !noise.has(w)).map(canon);
+      if (meaningful.length < 2 || meaningful.includes(term)) continue;
+      const options = parts.get(term) ?? [];
+      options.push(meaningful);
+      parts.set(term, options);
+    }
+  }
+}
+
+// An explicit mention of the narrower term supplies the broader category, never the reverse.
+const implies = new Map<string, string[]>([
+  ["saas", ["software"]],
+  ["clinical", ["healthcare"]],
+  ["cloud costs", ["cloud", "costs"]],
+  ["machine learning", ["ai"]],
+  ["drug discovery", ["drugs", "discovery"]],
+  ["language models", ["ai"]],
+  ["foundation models", ["ai"]],
+  ["computer vision", ["ai"]],
+  ["electric vehicles", ["electric", "vehicles"]],
+  ["carbon accounting", ["carbon", "accounting"]],
+  ["cybersecurity", ["security"]],
+  ["phishing", ["cybersecurity"]],
+  ["malware", ["cybersecurity"]],
+  ["ransomware", ["malware", "cybersecurity"]],
+  ["clean energy", ["energy"]],
+  ["drug development", ["drugs", "development"]],
+  ["diagnostic test", ["diagnostics", "testing"]],
+  ["radiology", ["healthcare"]],
+  ["electronic health records", ["healthcare"]],
+  ["telemedicine", ["healthcare"]],
+  ["clinical trials", ["clinical", "trials"]],
+  ["clinicians", ["healthcare"]],
+  ["card issuing", ["cards"]],
+  ["kyc", ["identity", "verification"]],
+  ["health plans", ["insurance", "healthcare"]],
+  ["identity and access management", ["identity", "access", "management"]],
+  ["network security", ["networks", "security"]],
+  ["endpoint detection and response", ["endpoint", "detection", "response"]],
+  ["threat detection", ["threats", "detection"]],
+  ["electric vehicle batteries", ["electric", "vehicles", "batteries", "electric vehicles"]],
+  ["hospital systems", ["hospitals"]],
+  ["credit cards", ["cards"]],
+  ["debit cards", ["cards"]],
+  ["model training", ["model", "training"]],
+  ["ai infrastructure", ["ai", "infrastructure"]],
+  ["energy storage systems", ["energy", "storage"]],
+  ["battery recycling", ["batteries", "recycling"]],
+  ["carbon dioxide removal", ["carbon", "removal"]],
+  ["charging stations", ["charging", "stations"]],
+  ["customer service", ["customer", "support"]],
+  ["factory automation", ["automation", "industrial"]],
+  ["machine vision systems", ["computer vision"]],
+  ["energy management", ["energy", "management"]],
+  ["payment processing gateway", ["payments", "gateway"]],
+  ["customer support automation", ["customer service", "customer", "support", "automation"]],
+]);
+
+// Compositional queries can match intervening words or the same concept in reverse order.
+// Keep non-compositional phrases such as "data centers", "machine learning" and "carbon capture" intact.
+const compositional = new Set([
+  "drug discovery",
+  "drug development",
+  "clinical trials",
+  "diagnostic test",
+  "network security",
+  "threat detection",
+  "cloud costs",
+  "charging stations",
+  "battery recycling",
+  "energy storage systems",
+  "electric vehicle batteries",
+  "carbon accounting",
+  "model training",
+  "ai infrastructure",
+  "electric vehicles",
+  "energy management",
+  "customer support automation",
+]);
+function stem(x: string) {
+  if (x.length < 4) return x;
+  if (/ies$/.test(x)) return x.slice(0, -3) + "y";
+  if (/(?:sh|ch|x|ss)es$/.test(x)) return x.slice(0, -2);
+  return /[^siu]s$/.test(x) ? x.slice(0, -1) : x;
+}
+function canon(word: string) {
+  const base = stem(word);
+  const exact = singleton.get(word) ?? singleton.get(base);
+  if (exact) return exact;
+  // Derivational equivalence only against a known glossary form.
+  const root = base.replace(/(?:ing|ed|ers?)$/, "");
+  if (root.length > 3 && root !== base) return singleton.get(root) ?? singleton.get(root + "e") ?? base;
+  return base;
+}
+type Span = { start: number; end: number };
+type Passage = {
+  field: Field;
+  raw: string;
+  offset: number;
+  terms: Map<string, Span>;
+  denied: Set<string>;
+  weight: number;
+};
+const denied =
+  /\b(?:no(?! code\b)|not(?! only\b)|never|without|lack|lacks|lacking|exclude|excludes|excluding|neither|nor|unrelated|unavailable|discontinued|unsupported|plans? to|planning to|intends? to|(?:doesn|don|didn|isn|aren|won|can|hasn|haven|couldn|wouldn) t|cannot|except|instead of|unlike|rather than)\b(?: \w+){0,10}$/;
+// Aspirations, retired products and third-party references are not current offerings.
+// Limit these tests to company descriptions, so "training" and "investing" remain searchable.
+const pastOrFuture =
+  /\b(?:formerly|previously|once (?:made|built|developed|offered)|used to (?:sell|make|offer)|ceased|stopped|abandoned|exited|pivoted (?:away )?from|prior to|before founding|sold off|retired (?:its|our|their|the)|sunset|proposed|upcoming|will (?:soon )?(?:develop|offer|launch|start|build|provide|introduce)|(?:hopes?|aims?|expects?|expected|set|scheduled) to (?:introduce|launch|build|develop|offer))\b/;
+const thirdParty =
+  /\b(?:(?:training|courses?|tutorials?|workshops?|consulting|reports?|news|commentary|statistics|reviews?) (?:for|on|about|of)|(?:venture|angel|equity) (?:capital )?(?:investors?|firms?|funds?)|(?:invests?|investments?|investing|stakes?) in|investors? (?:in|focused on|specializing in)|advises?|advising|compared with|competitors? (?:sell|provide|offer)|(?:purchased|bought) by|outsourc(?:ing|es|ed))\b/;
+const nonProduct = (text: string) => pastOrFuture.test(text) || thirdParty.test(text);
+const withdrawn =
+  /^(?:\w+ ){0,2}(?:no longer|not (?:yet |currently )?(?:offered|available|supported|provided|supplied|included)|(?:is|are|was|were|been) retired|unsupported|unavailable|discontinued|excluded|coming soon|on (?:the|our) roadmap)\b/;
+const buyerConstraint =
+  /\b(?:customers?|clients?|teams?|businesses|business|companies|organizations?|users?|firms?|enterprises?) (?:without|lacking|with no)\b/;
+function tokens(raw: string) {
+  // Original string offsets survive accents, punctuation and line breaks.
+  const words: string[] = [],
+    positions: number[] = [],
+    ends: number[] = [];
+  for (const x of raw.matchAll(/[\p{L}\p{N}\p{M}]+/gu)) {
+    words.push(normalize(x[0]));
+    positions.push(x.index!);
+    ends.push(x.index! + x[0].length);
+  }
+  return { words, positions, ends };
+}
+function parse(raw: string, field: Field, weight: number, freq?: Map<string, number>, offset = 0): Passage {
+  const { words, positions, ends } = tokens(raw);
+  const terms = new Map<string, Span>(),
+    negatives = new Set<string>();
+  let boundary = 0;
+  const description = !!freq && field === "desc";
+  const normalized = words.join(" ");
+  const qualified =
+    /\b(?:no|not|without|never|exclude\w*|except|unsupported|plans?|unlike|(?:doesn|don|didn|isn|aren|won|can|hasn|haven|couldn|wouldn) t|cannot|instead|rather|lack\w*|neither|nor|unrelated|unavailable|discontinued|planning|intend\w*|retired|coming soon|roadmap)\b/.test(
+      normalized,
+    );
+  const secondary = description && nonProduct(normalized);
+  const buyer = description && buyerConstraint.test(normalized);
+  const context = words.includes("policyholder") || words.includes("insurance") || words.includes("claims");
+  if (freq)
+    for (const x of words)
+      if (!noise.has(x)) {
+        const word = stem(x);
+        freq.set(word, (freq.get(word) ?? 0) + weight);
+      }
+  for (let i = 0; i < words.length; i++) {
+    if (i && /[.;!?\n]/.test(raw.slice(ends[i - 1], positions[i]))) boundary = i;
+    const word = words[i];
+    const alias =
+      word === "no" && words[i + 1] === "code"
+        ? { words: ["no", "code"], term: "no code" }
+        : phrases
+            .get(word)
+            ?.find((p) =>
+              p.words.every(
+                (w, j) =>
+                  words[i + j] === w &&
+                  (!j || !/[.;!?\n]/.test(raw.slice(ends[i + j - 1], positions[i + j]))),
+              ),
+            );
+    const len = alias?.words.length ?? 1;
+    const canonical = alias?.term ?? (context && /^carriers?$/.test(word) ? "insurance" : canon(word));
+    if (!alias && (noise.has(word) || word.length === 1)) continue;
+    const span = { start: positions[i], end: ends[i + len - 1] };
+    const prefix = qualified || secondary ? words.slice(Math.max(i - 16, boundary), i).join(" ") : "";
+    // "Cloud security for customers without security staff" says nothing about a staffing product.
+    if (buyer && buyerConstraint.test(prefix)) continue;
+    const negative =
+      (secondary && nonProduct(prefix)) ||
+      (qualified && (denied.test(prefix) || withdrawn.test(words.slice(i + len, i + len + 9).join(" "))));
+    function add(term: string) {
+      if (negative) negatives.add(term);
+      else if (!terms.has(term)) terms.set(term, span);
+    }
+    if (!freq && compositional.has(canonical)) for (const label of implies.get(canonical)!) add(label);
+    else add(canonical);
+    // Claims data alone does not imply that a tool handles claims. The glossary
+    // groups these phrases for recall, but retain the action for product checks.
+    if (canonical === "claims") {
+      const nearby = words.slice(Math.max(boundary, i - 1), i + len + 1);
+      const action = nearby.some((w) =>
+        /^(?:process(?:es|ing)?|handl(?:es?|ing)|manag(?:es?|ing|ement))$/.test(w),
+      );
+      const stats = /^(?:statistics|metrics|volumes?|trends|benchmarks?)$/.test(words[i + len]);
+      if (action && !stats) add("claims processing");
+    }
+    if (freq) {
+      for (const label of implies.get(canonical) ?? []) add(label);
+      if (alias)
+        for (let j = i; j < i + len; j++) {
+          const part = words[j];
+          if (!noise.has(part)) add(canon(part));
+        }
+    }
+    i += len - 1;
+  }
+  return { field, raw, offset, weight, terms, denied: negatives };
+}
+
+// Match all facets inside one statement. Preserve original UTF-16 indices so a
+// citation can be verified by slicing the underlying field, including after a line break.
+function statements(raw: string, field: Field, weight: number, freq: Map<string, number>) {
+  if (field !== "desc") return [parse(raw, field, weight, freq)];
+  const result: Passage[] = [];
+  let start = 0;
+  function append(end: number) {
+    const text = raw.slice(start, end);
+    const leading = text.search(/\S/);
+    if (leading >= 0) result.push(parse(text.trim(), field, weight, freq, start + leading));
+    start = end;
+  }
+  for (const match of raw.matchAll(/[;!?\r\n]+|\.(?=\s)/g)) {
+    if (
+      match[0] === "." &&
+      /\b(?:[A-Z]|e\.g|i\.e|Dr|Inc|Ltd|Corp)$/.test(raw.slice(Math.max(0, match.index - 6), match.index))
+    )
+      continue;
+    append(match.index + match[0].length);
+  }
+  append(raw.length);
   return result;
 }
-const indices = new WeakMap<Deal[], ReturnType<typeof build>>();
-function build(corpus: Deal[]) {
-  let length = 0;
-  const docs = new Map<string, number>();
-  for (const d of corpus) {
-    const doc = documentFor(d);
-    length += doc.length;
-    for (const term of doc.freq.keys()) docs.set(term, (docs.get(term) ?? 0) + 1);
-  }
-  const idf = (term: string) =>
-    Math.log(1 + (corpus.length - (docs.get(term) ?? 0) + 0.5) / ((docs.get(term) ?? 0) + 0.5));
-  return { idf, avg: length / Math.max(1, corpus.length) || 1 };
-}
-function index(corpus: Deal[]) {
-  if (!indices.has(corpus)) indices.set(corpus, build(corpus));
-  return indices.get(corpus)!;
-}
-export type Match = { deal: Deal; score: number; terms: string[] };
-export function excerpt(hit: Match) {
-  let best = "",
-    quality = 0;
-  for (const [name, raw, weight] of fields(hit.deal)) {
+
+type Document = {
+  passages: Passage[];
+  freq: Map<string, number>;
+  concepts: string[];
+  length: number;
+};
+const docs = new WeakMap<Deal, Document>();
+function documentFor(d: Deal) {
+  const cached = docs.get(d);
+  if (cached) return cached;
+  const freq = new Map<string, number>();
+  const passages: Passage[] = [];
+  const known = new Set<string>();
+  for (const [field, , weight] of fields) {
+    const raw = d[field];
     if (!raw) continue;
-    const text = raw.replace(/\s+/g, " ").trim();
-    const tokens = new Set(words(text));
-    const relevant = hit.terms.filter((t) => tokens.has(t));
-    const rank = relevant.length * (weight === 2 ? 5 : weight);
-    if (rank <= quality) continue;
-    const word = text.split(" ").find((x) => words(x).some((t) => relevant.includes(t)));
-    const at = word ? Math.max(0, text.indexOf(word) - 40) : 0;
-    best = name + " · " + (at ? "…" : "") + text.slice(at, at + 150) + (text.length > at + 150 ? "…" : "");
-    quality = rank;
+    for (const passage of statements(raw, field, weight, freq)) {
+      passages.push(passage);
+      if (weight > 1) for (const term of passage.terms.keys()) if (concepts.has(term)) known.add(term);
+    }
   }
-  return best;
+  const doc = { passages, freq, concepts: [...known], length: freq.size };
+  docs.set(d, doc);
+  return doc;
 }
 
-// BM25 with field weights and literal, auditable evidence. No remote index or prompt logging.
-export function retrieve(corpus: Deal[], rows: Deal[], query: string, similar = false): Match[] {
-  const { idf, avg } = index(corpus);
-  let terms = [...new Set(words(query))];
-  let seed: string | undefined;
-  if (similar) {
-    const q = normalize(query);
-    const matches = corpus
-      .filter((d) => normalize(d.company) === q)
-      .sort((a, b) => b.date.localeCompare(a.date));
-    if (!matches.length || new Set(matches.map(companyKey)).size > 1)
-      throw new AskError("Choose an exact, unambiguous company name from the recorded rounds.");
-    const leader = matches[0];
-    seed = companyKey(leader);
-    const freq = documentFor(leader).freq;
-    const weight = (term: string) => idf(term) * Math.log(1 + freq.get(term)!);
-    const exclude = new Set(words(leader.company));
-    terms = [...freq.keys()]
-      .filter((k) => !exclude.has(k) && k.length > 2)
-      .sort((a, b) => weight(b) - weight(a))
-      .slice(0, 24);
+// A small proximity window allows “automation of outbound marketing” and
+// “marketing automation” to match. Never stitch across fields or sentences.
+function sourceSpan(p: Passage, term: string) {
+  const direct = p.terms.get(term);
+  if (direct || !parts.has(term)) return direct;
+  for (const facets of parts.get(term)!) {
+    if (!facets.every((t) => p.terms.has(t) && !p.denied.has(t))) continue;
+    const spans = facets.map((t) => p.terms.get(t)!);
+    const start = Math.min(...spans.map((s) => s.start)),
+      end = Math.max(...spans.map((s) => s.end));
+    if (end - start > 54) continue;
+    const text = p.raw.slice(start, end);
+    if (
+      !/[.;!?\n]/.test(text) &&
+      !denied.test(normalize(text)) &&
+      text.split(/\s+/).length <= facets.length + 3
+    )
+      return { start, end };
   }
+}
+function quote(p: Passage, words: string[]): Source {
+  const spans = words.flatMap((t) => sourceSpan(p, t) ?? []);
+  const left = spans.length ? Math.min(...spans.map((s) => s.start)) : 0;
+  const right = spans.length ? Math.max(...spans.map((s) => s.end)) : 0;
+  const start = Math.max(0, left - 50);
+  const end = Math.min(p.raw.length, Math.max(start + 165, right + 30));
+  return { field: p.field, start: p.offset + start, end: p.offset + end, quote: p.raw.slice(start, end) };
+}
+export function excerpt(hit: Match) {
+  const source = hit.source;
+  if (!source) return "";
+  const field = fields.find((row) => row[0] === source.field)!;
+  const text = hit.deal[field[0]];
+  if (!text || text.slice(source.start, source.end) !== source.quote) return "";
+  return field[1] + " · " + (source.start ? "…" : "") + source.quote + (source.end < text.length ? "…" : "");
+}
+
+// MiniLM is never loaded by this module. Its static concept vectors were computed
+// from the public glossary in scripts/build-search-vectors.py. A cosine ranks
+// candidates and cannot by itself establish that a company has a product feature.
+function semanticScores(query: string[]) {
+  const qv = query.flatMap((t) => (concepts.has(t) ? [concepts.get(t)!] : []));
+  const scores = qv.map((v) => {
+    const matrix = new Map<string, number>();
+    for (const [term, vec] of concepts) {
+      let score = 0;
+      for (let i = 0; i < vec.length; i++) score += vec[i] * v[i];
+      matrix.set(term, score);
+    }
+    return matrix;
+  });
+  return (labels: string[]) => {
+    let total = 0;
+    for (const matrix of scores) {
+      let best = 0;
+      for (const term of labels) best = Math.max(best, matrix.get(term)!);
+      total += best;
+    }
+    return total / Math.max(1, scores.length);
+  };
+}
+
+type Candidate = {
+  deal: Deal;
+  lexical: number;
+  semantic: number;
+  dense?: number;
+  fusion: number;
+};
+function fuse(candidates: Candidate[], key: "lexical" | "semantic" | "dense") {
+  const ranked = candidates.filter((r) => (r[key] ?? 0) > 0).sort((a, b) => b[key]! - a[key]!);
+  let rank = 0;
+  for (const [i, row] of ranked.entries()) {
+    if (!i || row[key] !== ranked[i - 1][key]) rank = i + 1;
+    row.fusion += 1 / (60 + rank);
+  }
+}
+function peerTerms(corpus: Deal[], query: string, asOf: number) {
+  const name = normalize(query);
+  const matches = corpus
+    .filter((d) => d.m <= asOf && normalize(d.company) === name)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  if (!matches.length || new Set(matches.map(companyKey)).size !== 1)
+    throw new AskError("Choose an exact, unambiguous company name from the recorded rounds.");
+  const first = matches[0],
+    anchor = documentFor(first);
+  const terms = [
+    ...new Set(anchor.passages.filter((p) => p.weight > 1).flatMap((p) => [...p.terms.keys()])),
+  ].filter((t) => t.length > 1 && !["software", "enterprise", "ai", "saas", "automation"].includes(t));
+  return { terms, seed: companyKey(first) };
+}
+
+export function discover(
+  corpus: Deal[],
+  rows: Deal[],
+  query: string,
+  similar = false,
+  asOf = Infinity,
+  mode: SearchMode = "rerank",
+) {
+  initialize();
+  const question = parse(query, "desc", 1);
+  if (!similar && question.denied.size)
+    throw new AskError(
+      "Describe the capabilities required for a product match. Exclusions need an explicit screen.",
+    );
+  const { terms, seed } = similar
+    ? peerTerms(corpus, query, asOf)
+    : { terms: [...question.terms.keys()], seed: undefined };
   if (!terms.length)
     throw new AskError("Add a company name or a product keyword, such as insurance or payments.");
-  const out: Match[] = [];
-  for (const deal of rows) {
-    if (seed === companyKey(deal)) continue;
-    const { freq, length } = documentFor(deal);
-    const matched = terms.filter((t) => freq.has(t));
-    if (matched.length < (similar ? Math.min(2, terms.length) : terms.length)) continue;
-    const score = matched.reduce((n, t) => {
-      const tf = freq.get(t)!;
-      return n + (idf(t) * tf * 2.2) / (tf + 1.2 * (0.25 + (0.75 * length) / avg));
-    }, 0);
-    out.push({ score, deal, terms: matched });
+  const lexicalTerms = similar
+    ? terms
+    : [
+        ...new Set(
+          tokens(query)
+            .words.filter((x) => !noise.has(x))
+            .map(stem),
+        ),
+      ];
+  // Estimate inverse document frequency only within the eligible time and market window.
+  const eligible = rows.filter((d) => d.m <= asOf && (!seed || companyKey(d) !== seed));
+  const documents = eligible.map(documentFor);
+  const avg = documents.reduce((n, d) => n + d.length, 0) / documents.length || 1;
+  const idf = lexicalTerms.map((t) => {
+    const df = documents.reduce((n, d) => n + Number(d.freq.has(t)), 0);
+    return Math.log(1 + (documents.length - df + 0.5) / (df + 0.5));
+  });
+  const semantic = semanticScores(terms);
+  const candidates: Candidate[] = [];
+  for (let i = 0; i < eligible.length; i++) {
+    const deal = eligible[i],
+      doc = documents[i];
+    let lexical = 0;
+    for (let j = 0; j < lexicalTerms.length; j++) {
+      const tf = doc.freq.get(lexicalTerms[j]) ?? 0;
+      lexical += (idf[j] * tf * 2.2) / (tf + 1.2 * (0.25 + (0.75 * doc.length) / avg));
+    }
+    const score = mode === "lexical" ? 0 : semantic(doc.concepts);
+    const dense = similar || mode === "lexical" ? undefined : denseScore(corpus, query, deal);
+    if (
+      lexical ||
+      score >= 0.25 ||
+      (dense ?? 0) >= 0.43 ||
+      doc.passages.some((p) => terms.some((t) => sourceSpan(p, t)))
+    )
+      candidates.push({ deal, lexical, semantic: score, dense, fusion: 0 });
   }
-  return out.sort(
-    (a, b) => b.score - a.score || b.deal.size - a.deal.size || a.deal.id.localeCompare(b.deal.id),
-  );
+  fuse(candidates, "lexical");
+  if (mode !== "lexical") {
+    fuse(candidates, "semantic");
+    fuse(candidates, "dense");
+  }
+  const matches: Match[] = [],
+    related: Match[] = [],
+    near: Match[] = [];
+  for (const c of candidates) {
+    const doc = documentFor(c.deal);
+    const ranked = doc.passages
+      .map((p) => ({ p, hits: terms.filter((t) => sourceSpan(p, t)) }))
+      .sort((a, b) => b.hits.length - a.hits.length || b.p.weight - a.p.weight);
+    const best = ranked.find((r) => r.p.weight > 1 && r.hits.length) ?? ranked[0];
+    if (!best) continue;
+    const { p, hits } = best;
+    const missing = terms.filter((t) => !hits.includes(t));
+    const negative = doc.passages.some((x) => x.weight > 1 && terms.some((t) => x.denied.has(t)));
+    const supported = similar ? hits.length >= Math.min(2, terms.length) : missing.length === 0;
+    const direct = supported && p.weight > 1 && !negative;
+    const grouped = hits.map((t) => sourceSpan(p, t)!);
+    const extent = grouped.length
+      ? Math.max(...grouped.map((s) => s.end)) - Math.min(...grouped.map((s) => s.start))
+      : 0;
+    const proximity = grouped.length < 2 ? 0 : 1 / (1 + extent / 60);
+    const score =
+      mode === "lexical"
+        ? c.lexical
+        : mode === "fusion"
+          ? c.fusion
+          : c.fusion + (0.1 * hits.length) / terms.length + 0.005 * p.weight + proximity * 0.004;
+    const match: Match = {
+      deal: c.deal,
+      score,
+      terms: hits,
+      source: quote(p, hits),
+      missing: similar && supported ? [] : missing,
+    };
+    if (mode === "lexical") {
+      if (c.lexical && lexicalTerms.every((t) => doc.freq.has(t))) matches.push(match);
+    } else if (direct) matches.push(match);
+    else if (!negative) {
+      const meaningful = hits.some(
+        (t) => !["software", "automation", "enterprise", "ai", "saas", "workflow"].includes(t),
+      );
+      if (meaningful && (hits.length * 3 >= terms.length || c.semantic >= 0.4)) {
+        match.reason =
+          p.weight === 1 ? "Product Fit Unconfirmed" : "Unconfirmed · " + missing.slice(0, 3).join(", ");
+        related.push(match);
+      } else if ((c.dense ?? 0) >= 0.43 && c.deal.desc?.trim()) {
+        const desc = doc.passages.find((x) => x.field === "desc")!;
+        near.push({
+          ...match,
+          source: quote(desc, []),
+          reason: "Semantic Similarity Only · Product Fit Unconfirmed",
+        });
+      }
+    }
+  }
+  const order = (a: Match, b: Match) =>
+    b.score - a.score || b.deal.date.localeCompare(a.deal.date) || a.deal.id.localeCompare(b.deal.id);
+  matches.sort(order);
+  const seen = new Set(matches.map((m) => companyKey(m.deal)));
+  const unique = (m: Match) => {
+    const id = companyKey(m.deal);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  };
+  return {
+    matches,
+    related: [...related.sort(order).filter(unique), ...near.sort(order).filter(unique).slice(0, 5)],
+  };
+}
+export function retrieve(
+  corpus: Deal[],
+  rows: Deal[],
+  query: string,
+  similar = false,
+  asOf?: number,
+): Match[] {
+  return discover(corpus, rows, query, similar, asOf).matches;
 }
 
-// Keep multi-word legal names intact before interpreting terms such as "Capital"
-// as metrics. Only resolve an explicit name, never infer a financing from a snippet.
+// Preserve whole legal names before the planner interprets e.g. "Capital" as a measure.
 const entityCache = new WeakMap<Deal[], Map<string, string>>();
 export function entityName(corpus: Deal[], question: string) {
-  const match = question.match(
-    /^(?:(?:what does|what is|tell me about|who (?:backed|funded|led|invested in)|how much (?:capital )?(?:has|did)|show (?:me )?(?:companies |rounds )?(?:backed |led )?by|(?:what|which) (?:companies|rounds|deals) (?:were (?:led|backed) by|did)|(?:largest )?(?:rounds|investors|deals|funding|financings?) (?:at|for|in|by|led by|backed by)) )(.+?)(?: (?:do|raise|raised|invest in|back|lead|in|since|during|last year|this year|ytd|across|over|all time|ever)\b.*)?$/,
+  const q = normalize(question);
+  const match = q.match(
+    /(?:^| )(?:what does|what is|tell me about|who (?:backed|funded|led|invested in)|how much (?:capital )?(?:has|did)|backed by|led by|funded by|(?:what|which|how many) (?:companies|rounds|deals|financings) did|(?:rounds|investors|deals|funding|financings?|valuation) (?:at|for|in|by|of)) (.+)$/,
   );
-  if (!match) return;
-  const key = match[1].trim();
+  const key = match?.[1] ?? q;
   if (
     key.length < 2 ||
     /^(?:the )?(?:most|largest|biggest|top|these|those)\b/.test(key) ||
@@ -196,5 +584,14 @@ export function entityName(corpus: Deal[], question: string) {
     }
     entityCache.set(corpus, names);
   }
-  return names.get(key);
+  if (names.has(key)) return names.get(key);
+  if (!match) return;
+  for (const separator of [
+    ...key.matchAll(
+      / (?:do|raise|raised|invest in|back|lead|participate|in|since|during|last year|this year|ytd|across|over|all time|ever|through|from|20\d\d)\b/g,
+    ),
+  ].reverse()) {
+    const name = names.get(key.slice(0, separator.index));
+    if (name) return name;
+  }
 }

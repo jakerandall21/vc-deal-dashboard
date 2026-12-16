@@ -1,3 +1,8 @@
+import { useEffectEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import type { Workspace } from "@/lib/workspace";
+import { replay } from "@/lib/replay";
+import { AskError } from "@/lib/askPeriod";
 import { AskAtlas, AskMark, type Turn } from "./AskAtlas";
 import { software } from "@/lib/classification";
 import { useState, useEffect, useMemo, useRef } from "react";
@@ -19,8 +24,10 @@ type Target = ResearchTarget;
 const key = (t: Target) => t.kind + ":" + t.id;
 type Entry = { id: string; title: string; group: string; target?: Target; patch?: Patch };
 const views = {
-  structure:"Market Structure · Concentration, Pace and Pricing", rolling:"Rolling Trends",
-  review:"Market Review",research:"Financing Research · Public Issuers and Investors",
+  structure: "Market Structure · Concentration, Pace and Pricing",
+  rolling: "Rolling Trends",
+  review: "Market Review",
+  research: "Financing Research · Public Issuers and Investors",
   coverage: "Data Coverage · Quality and SEC Issuers",
   context: "Market Context · Treasury Yields and SEC Registrations",
   breadth: "Market Breadth",
@@ -53,13 +60,12 @@ function entries(p: Props) {
     const target = { kind, id };
     arr.push({ id: key(target), title, group, target });
   };
-  for (const [chart, name] of Object.entries(views))
-    add(
-      name,
-      "Research",
-      { v: "explore", chart },
-    );
-  for (const [v, name] of Object.entries(pages)) add(name, "Page", { v });
+  for (const [v, name] of Object.entries(pages))
+    add(name, "Page", v === "deals" ? { v, desk: "companies" } : { v });
+  add("Investors", "Page", { v: "deals", desk: "investors" });
+  add("Rounds", "Companies", { v: "deals", desk: "rounds" });
+  for (const [chart, name] of Object.entries(views)) add(name, "Research", { v: "explore", chart });
+
   add("Compare Companies", "Companies", { v: "deals", desk: "compare" });
   const sw = meta.leaves.find((x) => software(meta, x.id));
   if (sw) add("Software Taxonomy", "Industries", { ...clear, v: "industries", b: sw.branch, l: sw.id });
@@ -72,8 +78,8 @@ function entries(p: Props) {
     add(year, "Period · " + monthLabel(ms[0]) + " – " + monthLabel(ms.at(-1)!), {
       from: ms[0],
       to: ms.at(-1),
-      compare: meta.months[meta.months.indexOf(ms[0])-12] ?? null,
-      ...(p.st.view === "explore" && p.st.chart === "monitor" ? {v:"overview"} : {}),
+      compare: meta.months[meta.months.indexOf(ms[0]) - 12] ?? null,
+      ...(p.st.view === "explore" && p.st.chart === "monitor" ? { v: "overview" } : {}),
     });
   }
   for (const k of ["stage", "geo", "band"] as const) {
@@ -106,21 +112,100 @@ function entries(p: Props) {
   const seen = new Set<string>();
   for (const d of rows) {
     const id = companyKey(d);
-    if (!seen.has(id)) entity(d.company, "Company · " + (d.country ?? meta.geos[d.geo].name), "company", id);
+    if (!seen.has(id))
+      entity(
+        d.company,
+        "Company · " + (d.country ?? meta.geos[d.geo].name) + " · " + fmtDate(d.date),
+        "company",
+        id,
+      );
     seen.add(id);
   }
-  for (const name of investorIndex(rows).keys()) entity(name, "Investor", "investor", name);
+  for (const [name, entry] of investorIndex(rows))
+    entity(
+      name,
+      "Investor · " + fmtN(entry.rounds.length) + " " + (entry.rounds.length === 1 ? "Round" : "Rounds"),
+      "investor",
+      name,
+    );
   return arr.map((item) => ({ ...item, token: norm(item.title) }));
 }
 
 type FinderProps = { p: Props; target: Target | null; change: (target: Target | null) => void };
 export function Finder({ p, target, change }: FinderProps) {
   const [visible, show] = useState(false);
-  const [question, ask]=useState<string|null>(null);
-  const context=JSON.stringify([p.data.meta.runId,p.st.f,p.st.lens,p.st.theme,p.st.segment,p.st.chart,p.st.topic,p.st.without,p.st.reviewSet,p.reviews]);
-  const [thread, storeThread] = useState<{context:string;chat:Turn[]}>();
-  const chat=thread?.context===context?thread.chat:[];
-  const update=(turns:Turn[])=>storeThread({context,chat:turns});
+  const [question, ask] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const restore = useRef<{ url: string; scroll: number } | null>(null);
+  const sp = useSearchParams(),
+    saved = sp.get("answer");
+  const context = JSON.stringify([
+    p.data.meta.runId,
+    p.st.f,
+    p.st.lens,
+    p.st.theme,
+    p.st.segment,
+    p.st.chart,
+    p.st.topic,
+    p.st.without,
+    p.st.reviewSet,
+    p.reviews,
+  ]);
+  const [thread, storeThread] = useState<{ context: string; chat: Turn[] }>();
+  const chat = thread?.context === context ? thread.chat : [];
+  const update = (turns: Turn[]) => storeThread({ context, chat: turns });
+  const opened = useRef("");
+  const openSaved = useEffectEvent((turn: Turn) => {
+    opened.current = location.search;
+    update([turn]);
+    show(false);
+    change(null);
+    ask("");
+  });
+  const query = sp.toString();
+  useEffect(() => {
+    if (!saved) {
+      opened.current = "";
+      return;
+    }
+    if (opened.current === location.search || (!p.data.deals && !p.data.rowError)) return;
+    let ignore = false;
+    const load = async () => {
+      const t: Turn = { question: "Saved Answer" };
+      try {
+        const res = await fetch("/api/workspace", {
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(14000),
+        });
+        if (!res.ok) throw Error();
+        const library: Workspace = await res.json();
+        const view = library.spaces
+          .filter((x) => !x.archived)
+          .flatMap((x) => x.views)
+          .find((v) => v.id === saved && !v.archived);
+        if (!view?.snapshot) throw new AskError("This answer is unavailable in your active workspaces.");
+        const actual = new URLSearchParams(query),
+          expected = new URLSearchParams(view.query);
+        expected.set("reviews", "team");
+        expected.set("answer", saved);
+        actual.sort();
+        expected.sort();
+        if (actual.toString() !== expected.toString() || p.reviews || p.st.reviewSet !== "team")
+          throw new AskError("The link does not match the saved selection. Open the original in Workspaces.");
+        t.question += " · " + view.name;
+        t.result = await replay(p.data, p.gaps, view.snapshot);
+      } catch (e) {
+        t.error =
+          e instanceof AskError ? e.message : "Cannot verify this saved answer. Reopen it from Workspaces.";
+      }
+      if (!ignore) openSaved(t);
+    };
+    void load();
+    return () => {
+      ignore = true;
+    };
+  }, [query, saved, p.data, p.gaps, p.reviews, p.st.reviewSet]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.altKey && !e.isComposing) {
@@ -131,39 +216,86 @@ export function Finder({ p, target, change }: FinderProps) {
         } else if (!document.querySelector("dialog[open]") || visible) show(!visible);
       }
     };
+    const explain = (e: Event) => {
+      const q = (e as CustomEvent<string>).detail;
+      if (typeof q !== "string" || !q.trim() || document.querySelector("dialog[open]")) return;
+      storeThread(undefined);
+      ask(q);
+    };
+    const back = () => {
+      const prev = restore.current;
+      if (prev?.url === location.href) {
+        restore.current = null;
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: prev.scroll, behavior: "instant" });
+          if (!new URLSearchParams(location.search).has("answer")) ask("");
+        });
+      }
+    };
+    window.addEventListener("popstate", back);
+    window.addEventListener("atlas:ask", explain);
     window.addEventListener("keydown", handle);
-    return () => window.removeEventListener("keydown", handle);
+    return () => {
+      window.removeEventListener("keydown", handle);
+      window.removeEventListener("atlas:ask", explain);
+      window.removeEventListener("popstate", back);
+    };
   }, [visible, target, change]);
+  function dismiss(outbound = false) {
+    if (outbound) restore.current = { url: location.href, scroll: window.scrollY };
+    else {
+      restore.current = null;
+      if (saved) {
+        const url = new URL(location.href);
+        url.searchParams.delete("answer");
+        history.replaceState(null, "", url);
+      }
+      requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    }
+    ask(null);
+  }
   return (
     <>
       <button
         className={s.trigger}
+        ref={trigger}
         onClick={() => show(true)}
-        aria-label="Search Atlas"
+        aria-label="Search or Ask Atlas"
         aria-keyshortcuts="Meta+k Control+k"
       >
         <Icon name="search" />
-        Search <kbd aria-hidden="true" />
+        Search <span>or Ask</span> <kbd aria-hidden="true" />
       </button>
-      <button className={s.ask} title="Ask Atlas" onClick={()=>ask("")}><AskMark/>Ask Atlas</button>
-      {question!==null && <AskAtlas p={p} chat={chat} update={update} initial={question} close={()=>ask(null)}/>}
+      {question !== null && <AskAtlas p={p} chat={chat} update={update} initial={question} close={dismiss} />}
       {(visible || target) && (
         <Overlay
-          ask={q=>{show(false);change(null);ask(q);}}
+          ask={(q) => {
+            show(false);
+            change(null);
+            ask(q);
+          }}
           p={p}
+          resumed={!!chat.length}
           target={target}
           change={change}
           close={() => {
             show(false);
             change(null);
+            if (!target) requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
           }}
         />
       )}
     </>
   );
 }
-
-function Overlay({ p, target, change, close, ask }: FinderProps & { close: () => void; ask:(q:string)=>void }) {
+function Overlay({
+  p,
+  target,
+  change,
+  close,
+  ask,
+  resumed,
+}: FinderProps & { resumed: boolean; close: () => void; ask: (q: string) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [stack, push] = useState<(Target | null)[]>([]);
   const { recent = [], pins = [], update, error } = useLibrary(p);
@@ -182,6 +314,13 @@ function Overlay({ p, target, change, close, ask }: FinderProps & { close: () =>
   function score(name: string) {
     return name === query ? 3 : name.startsWith(query) ? 2 : name.includes(query) ? 1 : 0;
   }
+  const analyze =
+    /^(who|what|which|how|why|show|explain|find|only|exclude|compare|list|identify|where|rank|top|largest|median|capital|funding|investment|valuation|those|these|outside|in)\b/i.test(
+      query,
+    ) ||
+    q.includes("?") ||
+    /\b(deals|funding|rounds|valuations?|companies|investors|ltm|ttm|ytd|raised|leads?)\b/.test(query);
+  const suggested = !analyze && query && !results.length ? "Find companies building " + q.trim() : q.trim();
   const selected = Math.min(idx, Math.max(0, results.length - 1));
   function run(patch: Patch) {
     close();
@@ -293,7 +432,7 @@ function Overlay({ p, target, change, close, ask }: FinderProps & { close: () =>
                 if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  if(!results.length && q.trim()) ask(q);
+                  if (!results.length && q.trim()) ask(suggested);
                   else choose(results[selected]);
                 } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
@@ -308,6 +447,29 @@ function Overlay({ p, target, change, close, ask }: FinderProps & { close: () =>
             />
             {dismiss}
           </div>
+          <button className={s.query} onClick={() => ask(suggested)}>
+            <AskMark />
+            <span>
+              <b>
+                {q.trim()
+                  ? analyze
+                    ? "Analyze"
+                    : "Discover Companies"
+                  : resumed
+                    ? "Resume Ask Atlas"
+                    : "Ask Atlas"}
+              </b>
+              <small>
+                {!q.trim()
+                  ? "Ask a question or describe a product"
+                  : analyze
+                    ? "Check the answer against the source records"
+                    : "Search products and descriptions · $100M+ rounds"}
+              </small>
+            </span>
+            {query && !results.length ? <kbd>Enter</kbd> : <Icon name="arrow" />}
+          </button>
+          {results.length > 0 && <div className={s.kind}>{query ? "Go To" : "Quick Access"}</div>}
           <div className={s.list} role="listbox" id="atlas-results" aria-label="Results">
             {results.map((item, i) => (
               <div
@@ -335,9 +497,9 @@ function Overlay({ p, target, change, close, ask }: FinderProps & { close: () =>
               </div>
             ))}
           </div>
-          <button className={s.query} onClick={()=>ask(q)}><AskMark/>{q.trim()? "Ask Atlas About This":"Ask Atlas"} <Icon name="arrow"/></button>
+
           <div className={s.foot}>
-            <small>↑ ↓ Move · Enter Open · Esc Close</small>
+            <small>{results.length ? "↑ ↓ Move · Enter Open · " : ""}Esc Close</small>
             {!query && recent.length > 0 && (
               <button onClick={() => update({ recent: [] })}>Clear Recent</button>
             )}
@@ -427,7 +589,8 @@ function Profile({
     return (
       <>
         <p>
-          {rangeText(meta, f)} · {filterText(meta, { ...scope, branch: null, leaf: null })} · {lensLabels[lens]}
+          {rangeText(meta, f)} · {filterText(meta, { ...scope, branch: null, leaf: null })} ·{" "}
+          {lensLabels[lens]}
         </p>
         {stats(l.cur.total.n, l.cur.total.cap, share(l.cur.total.cap, l.global.cap), "Global Share")}
         {previous && (

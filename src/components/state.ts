@@ -242,7 +242,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     topic: sp.get("topic") ?? theme ?? "ai",
     without: sp.get("without") === "1",
     space: sp.get("space"),
-    desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
+    desk: ["companies", "investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     reviewList:
       (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
     flow: sp.get("flow") ?? "current",
@@ -303,6 +303,7 @@ export function useUrlState(meta: Meta | undefined) {
   const set = useCallback<Setter>(
     (patch, replace = false) => {
       const p = new URLSearchParams(window.location.search);
+      p.delete("answer");
       // Monthly Changes is a one-month report. Remember the multi-month
       // dashboard selection through report navigation and round drill-down.
       if (meta && patch.chart === "monitor" && !(p.get("chart") === "monitor" && p.get("v") === "explore")) {

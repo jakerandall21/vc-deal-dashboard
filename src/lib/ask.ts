@@ -2,16 +2,16 @@ import type { Deal, Filters, Meta } from "./types";
 import { equal, exact, minus, prior, rowScope, sum, totalRows, type Data } from "./ledger";
 import { supported, type Agg } from "./query";
 import { source, study, type Gaps } from "./intelligence";
-import { bySize, lensLabels, movement, type Lens } from "./surface";
+import { bySize, exclusionKeys, missingKeys, lensLabels, movement, type Lens } from "./surface";
 import { companyChanges } from "./rolling";
 import { companies, companyKey, investorIndex, parties, participants } from "./research";
 import { pricing } from "./financing";
-import { themes, terms, segments } from "./classification";
+import { themes, terms, segments, software } from "./classification";
 import { fmtCap, fmtDate, fmtN, fmtPct, fmtMeasure, fmtMillions } from "./format";
 import { comparisonLabel } from "./periods";
 import { periodLabel, AskError } from "./askPeriod";
 import { type Plan, interpret } from "./askPlan";
-import { entityName, excerpt, normalize, retrieve, type Match } from "./askSearch";
+import { entityName, excerpt, normalize, discover, type Match } from "./askSearch";
 
 export type Line = {
   name: string;
@@ -21,6 +21,7 @@ export type Line = {
   link?: string;
   evidence?: string;
   ids?: string[];
+  source?: { field: keyof Deal; start: number; end: number; quote: string; id: string };
 };
 type Display = {
   headline: string;
@@ -57,6 +58,9 @@ export function scopeName(meta: Meta, plan: Plan) {
     plan.repeat ? "Repeat Raises" : null,
     plan.age ? "Last Round " + plan.age.join("–") + " Months Ago" : null,
     plan.lens !== "all" ? lensLabels[plan.lens] : null,
+    plan.selected
+      ? "Top " + plan.selected.limit + (plan.selected.by === "companies" ? " Companies" : " Rounds")
+      : null,
     plan.drop ? "Excluding Largest " + plan.drop : null,
   ].filter(Boolean);
   return labels.length ? labels.join(" · ") : "Global VC";
@@ -84,13 +88,131 @@ function path(meta: Meta, plan: Plan, f: Filters, lens: Lens, route: Record<stri
   return "/?" + query;
 }
 
+// Source links use the original period for each financing, including the
+// earlier side of a contribution. Excluded deals need the unadjusted book.
+export function dealLink(meta: Meta, plan: Plan, deal: Deal, excludedIds: string[] = []) {
+  const earlier = prior(plan.f);
+  const f = deal.m < plan.f.from && earlier ? { ...earlier, compareFrom: undefined } : { ...plan.f };
+  let lens = plan.lens;
+  if (excludedIds.includes(deal.id)) {
+    lens = "all";
+    delete f.omit;
+  } else if (plan.drop && excludedIds.length) {
+    lens = "custom";
+    f.omit = excludedIds.map((id) => "deal/" + id);
+  }
+  return path(meta, plan, f, lens, { v: "deals", deal: deal.id });
+}
+const whole = (x: number, lower: number, upper: number) =>
+  Number.isSafeInteger(x) && x >= lower && x <= upper;
+const optionalIndex = (value: number | null, labels: unknown[]) =>
+  value === null || whole(value, 0, labels.length - 1);
+function validate(meta: Meta, corpus: Deal[], plan: Plan) {
+  const invalid = () => {
+    throw new AskError("The saved selection is invalid for this release. Start a new search.");
+  };
+  if (!plan?.f) invalid();
+  const { f, selected } = plan;
+  if (
+    !whole(f.from, 0, meta.months.length - 1) ||
+    !whole(f.to, f.from, meta.months.length - 1) ||
+    (f.compareFrom !== undefined && !whole(f.compareFrom, -12, Math.max(-1, f.from - (f.to - f.from + 1)))) ||
+    !["cap", "n"].includes(f.measure) ||
+    !["month", "quarter", "year"].includes(f.gran) ||
+    !optionalIndex(f.stage, meta.stages) ||
+    !optionalIndex(f.geo, meta.geos) ||
+    !optionalIndex(f.band, meta.bands) ||
+    (f.branch !== null && !meta.branches.some((x) => x.id === f.branch)) ||
+    (f.leaf !== null && !meta.leaves.some((x) => x.id === f.leaf && (!f.branch || x.branch === f.branch))) ||
+    !Object.hasOwn(lensLabels, plan.lens) ||
+    (plan.lens === "custom"
+      ? !exclusionKeys(f.omit) || missingKeys(corpus, f.omit).length > 0
+      : f.omit !== undefined) ||
+    !["market", "drivers", "industries", "rounds", "companies", "investors", "pricing", "flags"].includes(
+      plan.kind,
+    ) ||
+    !["all", "gainers", "losers", "divergent"].includes(plan.share) ||
+    (plan.theme !== null && !themes.some((x) => x.id === plan.theme)) ||
+    (plan.segment !== null && (!software(meta, f.leaf) || !segments.some((x) => x.id === plan.segment))) ||
+    (plan.age !== undefined &&
+      (!Array.isArray(plan.age) ||
+        plan.age.length !== 2 ||
+        !whole(plan.age[0], 0, 9999) ||
+        !whole(plan.age[1], plan.age[0], 9999))) ||
+    ![plan.leads, plan.repeat, plan.similar].every((x) => typeof x === "boolean") ||
+    [plan.strictMin, plan.byLead].some((x) => x !== undefined && typeof x !== "boolean") ||
+    typeof plan.topic !== "string" ||
+    plan.topic.length > 360 ||
+    (plan.entity !== undefined && plan.entity !== plan.topic) ||
+    !whole(plan.take, 1, 25) ||
+    !whole(plan.drop, 0, 25) ||
+    (plan.drop && plan.lens !== "all") ||
+    (plan.min !== 0 &&
+      (!Number.isFinite(plan.min) ||
+        plan.min < 100 ||
+        ((f.leaf || f.branch) && (f.stage !== null || f.geo !== null)))) ||
+    (plan.requestTop !== undefined &&
+      (!whole(plan.requestTop, 1, 25) || !["rounds", "companies", "investors"].includes(plan.kind))) ||
+    (plan.kind === "industries" &&
+      (plan.theme || plan.segment || plan.topic || plan.min || plan.age || plan.repeat || selected))
+  )
+    invalid();
+  const removed = plan.removed;
+  if (removed !== undefined) {
+    if (!plan.drop || !removed || removed.release !== meta.runId) invalid();
+    const index = new Map(corpus.map((d) => [d.id, d]));
+    for (const [ids, cut] of [
+      [removed.ids, f],
+      [removed.priorIds, prior(f)],
+    ] as const) {
+      if (!Array.isArray(ids) || ids.length !== (cut ? plan.drop : 0) || new Set(ids).size !== ids.length)
+        invalid();
+      for (const id of ids) {
+        const d = index.get(id);
+        if (!cut || !d || d.m < cut.from || d.m > cut.to) return invalid();
+      }
+    }
+  }
+  if (selected !== undefined) {
+    if (
+      !selected ||
+      selected.release !== meta.runId ||
+      !whole(selected.limit, 1, 25) ||
+      (selected.by !== undefined && !["rounds", "companies"].includes(selected.by)) ||
+      plan.requestTop
+    )
+      invalid();
+    const index = new Map(corpus.map((d) => [d.id, d]));
+    for (const [ids, cut] of [
+      [selected.ids, f],
+      [selected.priorIds, prior(f)],
+    ] as const) {
+      if (!Array.isArray(ids) || ids.length > index.size || new Set(ids).size !== ids.length) invalid();
+      const keys = new Set<string>();
+      for (const id of ids) {
+        const d = index.get(id);
+        if (!cut || !d || d.m < cut.from || d.m > cut.to) return invalid();
+        keys.add(selected.by === "companies" ? companyKey(d) : id);
+      }
+      if (keys.size > selected.limit) invalid();
+    }
+  }
+}
+
 export function answer(data: Data, gaps: Gaps, base: Plan, question: string, history?: Plan) {
+  const corpus = source(data).deals;
+  if (!corpus) throw new AskError(data.rowError ?? "Records are still loading. Try again in a moment.");
+  const plan = interpret(data.meta, question, base, history, (q) => entityName(corpus, q));
+  return answerFromPlan(data, gaps, plan);
+}
+
+export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   const { meta } = data;
   const original = source(data);
-  if (!original.deals)
-    throw new AskError(data.rowError ?? "Records are still loading. Try again in a moment.");
   const corpus = original.deals;
-  const plan = interpret(meta, question, base, history, (q) => entityName(corpus, q));
+  if (!corpus) throw new AskError(data.rowError ?? "Records are still loading. Try again in a moment.");
+  validate(meta, corpus, input);
+  const plan = { ...input };
   const { kind, theme, segment, topic, similar, drop, min, age, repeat, leads } = plan;
   const f = { ...plan.f };
   let lens = plan.lens;
@@ -99,6 +221,17 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
       "Industry can be combined with only one of geography, stage or size. Clear a filter to continue.",
     );
   if (f.compareFrom !== undefined && f.compareFrom < 0) f.compareFrom = -1;
+  const previousCut = prior(f);
+  const noAnchor =
+    similar &&
+    (previousCut
+      ? !corpus.some((d) => d.m <= previousCut.to && normalize(d.company) === normalize(topic))
+      : f.compareFrom === -1);
+  if (noAnchor) {
+    // Keep the persisted cut identical to the audited calculation.
+    f.compareFrom = -1;
+    plan.f = { ...plan.f, compareFrom: -1 };
+  }
   const before = prior(f);
   const scoped = study(original, f, lens, gaps);
   if (scoped.error || !scoped.current) throw new AskError(scoped.error ?? "This market is unavailable.");
@@ -112,14 +245,16 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     min ||
     age ||
     repeat ||
+    plan.selected ||
+    plan.requestTop ||
     !["market", "drivers", "industries"].includes(kind)
   );
   if (current.below && recordOnly)
     throw new AskError(
       "Only aggregates exist below $100M. Clear the size filter to look up individual financings.",
     );
-  if ((age || repeat) && !["companies", "investors"].includes(kind))
-    throw new AskError("Ask a company or investor question for a repeat or time-since-financing screen.");
+  let near: Match[] = [];
+  const sources = (match?: Match) => (match?.source ? { ...match.source, id: match.deal.id } : undefined);
   const text = new Map<string, Match>();
   const allDates = new Map<string, number>();
   if (age)
@@ -139,7 +274,9 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     );
   if (new Set(namedCompany.map(companyKey)).size > 1)
     throw new AskError("Several company IDs share that name. Use Search to select a specific company.");
-  const byQuery = (items: Deal[]) => {
+  if (plan.entity && !namedCompany.length && !namedInvestor)
+    throw new AskError("This name is unavailable in this release. Search for its current identity.");
+  const byQuery = (items: Deal[], earlier = false) => {
     let rows = rowScope(items, theme, segment).filter((d) => (plan.strictMin ? d.size > min : d.size >= min));
     if (age)
       rows = rows.filter((d) => {
@@ -160,7 +297,8 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
           (plan.byLead ? parties(d.leads) : participants(d)).some((x) => normalize(x) === normalize(topic)),
         );
       else {
-        const matches = retrieve(corpus, rows, topic, similar);
+        const { matches, related } = discover(corpus, rows, topic, similar, earlier ? before?.to : f.to);
+        if (!earlier) near = related;
         for (const hit of matches) text.set(hit.deal.id, hit);
         rows = matches.map((x) => x.deal);
       }
@@ -175,23 +313,57 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     }
     return rows;
   };
-  let nowRows = byQuery(current.rows),
-    oldRows = previous ? byQuery(previous.rows) : [];
+  const groupRank = (rows: Deal[]) => {
+    const groups = companies(rows);
+    if (text.size) {
+      const best = (rounds: Deal[]) => Math.max(...rounds.map((d) => text.get(d.id)?.score ?? 0));
+      groups.sort(
+        (a, b) => best(b.rounds) - best(a.rounds) || b.total.cap - a.total.cap || a.id.localeCompare(b.id),
+      );
+    }
+    return groups;
+  };
+  const choose = (rows: Deal[], limit: number) =>
+    plan.selectionKind === "companies"
+      ? groupRank(rows)
+          .slice(0, limit)
+          .flatMap((x) => x.rounds)
+      : rows.slice().sort(bySize).slice(0, limit);
+  const restrict = (rows: Deal[], ids?: string[]) => {
+    if (!ids) return rows;
+    const scoped = new Map(rows.map((d) => [d.id, d]));
+    return ids.flatMap((id) => scoped.get(id) ?? []);
+  };
+  let matching = byQuery(current.rows),
+    priorMatching = previous ? byQuery(previous.rows, true) : [];
+  let nowRows = restrict(matching, plan.selected?.ids),
+    oldRows = restrict(priorMatching, plan.selected?.priorIds);
   const gross = recordOnly ? totalRows(nowRows) : current.cur.total;
   const priorGross = previous ? (recordOnly ? totalRows(oldRows) : previous.cur.total) : undefined;
   const excluded: Deal[] = [];
   if (drop) {
     if (repeat || similar)
       throw new AskError("Excluding rounds would redefine this company screen. Try a market or theme first.");
-    for (const list of [nowRows, ...(previous ? [oldRows] : [])]) {
-      if (list.length < drop)
-        throw new AskError(
-          "Both periods need at least " +
-            drop +
-            " matching $100M+ rounds to remove that many with confidence.",
-        );
-      excluded.push(...list.slice().sort(bySize).slice(0, drop));
+    // Freeze the exclusion once. Replaying a smaller subsequent selection
+    // must never remove the next largest records a second time.
+    if (!plan.removed) {
+      const remove = (list: Deal[]) => {
+        if (list.length < drop)
+          throw new AskError(
+            "Each period needs at least " +
+              drop +
+              " matching $100M+ rounds to remove that many with confidence.",
+          );
+        return list
+          .slice()
+          .sort(bySize)
+          .slice(0, drop)
+          .map((d) => d.id);
+      };
+      plan.removed = { release: meta.runId, ids: remove(nowRows), priorIds: previous ? remove(oldRows) : [] };
     }
+    const index = new Map(corpus.map((d) => [d.id, d]));
+    for (const id of [...plan.removed.ids, ...plan.removed.priorIds]) excluded.push(index.get(id)!);
     f.omit = excluded.map((d) => "deal/" + d.id);
     lens = "custom";
     const checked = study(original, f, lens, gaps);
@@ -200,8 +372,23 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     current = checked.current;
     previous = checked.previous;
     adjusted = checked.data;
-    nowRows = byQuery(current.rows);
-    oldRows = previous ? byQuery(previous.rows) : [];
+    matching = byQuery(current.rows);
+    priorMatching = previous ? byQuery(previous.rows, true) : [];
+    nowRows = restrict(matching, plan.selected?.ids);
+    oldRows = restrict(priorMatching, plan.selected?.priorIds);
+  }
+  const idsOf = (rows: Deal[]) => rows.map((d) => d.id);
+  if (plan.requestTop) {
+    nowRows = choose(nowRows, plan.requestTop);
+    oldRows = choose(oldRows, plan.requestTop);
+    plan.selected = {
+      release: meta.runId,
+      limit: plan.requestTop,
+      by: plan.selectionKind === "companies" ? "companies" : "rounds",
+      ids: idsOf(nowRows),
+      priorIds: idsOf(oldRows),
+    };
+    delete plan.requestTop;
   }
   const now: Scope = { total: recordOnly ? totalRows(nowRows) : current.cur.total, rows: nowRows };
   const then: Scope | null = previous
@@ -212,6 +399,26 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     const cut = d.m < f.from && before ? { ...before, compareFrom: undefined, omit: f.omit } : f;
     return path(meta, plan, cut, lens, { v: "deals", deal: d.id });
   };
+  const related: Line[] = [];
+  if (!plan.selected && !repeat) {
+    const seen = new Set(nowRows.map(companyKey));
+    for (const hit of near) {
+      const d = hit.deal;
+      if (seen.has(companyKey(d))) continue;
+      seen.add(companyKey(d));
+      related.push({
+        name: d.company,
+        amount: "Related",
+        value: 0,
+        detail: hit.reason ?? "Related product · Exact fit unverified",
+        link: round(d),
+        evidence: excerpt(hit),
+        ids: [d.id],
+        source: sources(hit),
+      });
+      if (related.length === 5) break;
+    }
+  }
   const detail = (d: Deal) => fmtDate(d.date) + " · " + (d.est ? "Est. " : "") + fmtCap(d.size);
   const proof = (d: Deal) =>
     text.has(d.id)
@@ -223,6 +430,16 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
   const m = f.measure,
     measure = m === "n" ? "Deal Count" : "Capital";
   const roundsRoute = { v: "deals" };
+  let valuation:
+    | {
+        median: number | null;
+        pricedIds: string[];
+        middleIds: string[];
+        missing: number;
+        pairedIds: string[];
+        flaggedIds: string[];
+      }
+    | undefined;
   function build(): Display {
     if (kind === "market" || kind === "drivers") {
       const delta = then ? minus(now.total, then.total) : null;
@@ -254,6 +471,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
         if (ranked.length > plan.take)
           lines.push({
             name: "Other Recorded Companies",
+            ids: ranked.slice(plan.take).flatMap((x) => idsOf([...x.current, ...x.previous])),
             detail: "Net Change",
             value: rest[m],
             amount: signed(rest[m], m),
@@ -290,6 +508,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
           amount: fmtMeasure(now.total[m], m),
           value: now.total[m],
           detail: "Selected Period",
+          ids: idsOf(now.rows),
         },
       ];
       if (then && before)
@@ -298,6 +517,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
           amount: fmtMeasure(then.total[m], m),
           value: then.total[m],
           detail: "Comparison",
+          ids: idsOf(then.rows),
         });
       return {
         headline,
@@ -362,7 +582,11 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
         label: "Share Change",
         lines: results.map((r) => ({
           name: r.name,
-          detail: fmtCap(r.now.cap) + " · " + signed(r.delta.n, "n") + " deals",
+          detail:
+            fmtCap(r.now.cap) +
+            " · " +
+            signed(r.delta.n, "n") +
+            (Math.abs(r.delta.n) === 1 ? " deal" : " deals"),
           value: r.points,
           amount: points(r.points),
           link: open(f.branch ? { v: "industries", l: r.id } : { v: "industries", b: r.id }),
@@ -404,13 +628,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
       };
     }
     if (kind === "companies") {
-      const grouped = companies(now.rows);
-      if (text.size)
-        grouped.sort(
-          (a, b) =>
-            Math.max(...b.rounds.map((d) => text.get(d.id)?.score ?? 0)) -
-            Math.max(...a.rounds.map((d) => text.get(d.id)?.score ?? 0)),
-        );
+      const grouped = groupRank(now.rows);
       const missing = grouped.filter((x) => !x.latest.companyId).length;
       return {
         headline: similar
@@ -420,7 +638,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
             : "Matching Companies",
         insight:
           fmtN(grouped.length - missing) +
-          " identified companies" +
+          (grouped.length - missing === 1 ? " identified company" : " identified companies") +
           (missing ? " and " + count(missing, "unlinked round") : "") +
           " across " +
           count(now.total.n, "matching financing") +
@@ -436,6 +654,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
             amount: fmtCap(x.total.cap),
             value: x.total.cap,
             link: round(best),
+            source: sources(text.get(best.id)),
             evidence: proof(best) ?? best.desc?.slice(0, 160),
             ids: x.rounds.map((d) => d.id),
           };
@@ -446,7 +665,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
           (age
             ? " Last raise means the latest recorded $100M+ financing through the release. Smaller follow-ons are unknown."
             : "") +
-          (text.size ? " Ranked by matching words and their rarity in the corpus." : ""),
+          (text.size ? " Ranked by product evidence. Related candidates are excluded from the totals." : ""),
       };
     }
     if (kind === "flags" || kind === "pricing") {
@@ -462,10 +681,18 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
       const median = priced.length
         ? (priced[middle].post! + priced[Math.floor((priced.length - 1) / 2)].post!) / 2
         : null;
+      valuation = {
+        median,
+        pricedIds: idsOf(priced),
+        pairedIds: idsOf(pair),
+        middleIds: idsOf(priced.slice(Math.floor((priced.length - 1) / 2), middle + 1)),
+        missing: now.rows.length - priced.length,
+        flaggedIds: idsOf(pair.filter((d) => pricing(d).mismatch)),
+      };
       return {
         headline: flagged ? "Valuation Discrepancies" : "Median Post-Money Valuation",
         insight: flagged
-          ? fmtN(rows.length) + " flagged out of " + fmtN(pair.length) + " rounds with paired valuations."
+          ? fmtN(rows.length) + " flagged out of " + count(pair.length, "round") + " with paired valuations."
           : median
             ? fmtCap(median) + " across " + count(priced.length, "priced round") + "."
             : "No positive reported post-money valuations.",
@@ -490,8 +717,8 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
       headline: "Largest Financings",
       insight: head.length
         ? count(head.length, "round") +
-          " account for " +
-          fmtPct(totalRows(head).cap / now.total.cap, 1) +
+          (head.length === 1 ? " accounts for " : " account for ") +
+          fmtPct(totalRows(head).cap / totalRows(matching).cap, 1) +
           " of the matching recorded capital."
         : "No recorded rounds match these filters.",
       label: "Reported Round Size",
@@ -505,6 +732,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
         value: d.size,
         link: round(d),
         evidence: proof(d) ?? d.synopsis?.slice(0, 145),
+        source: sources(text.get(d.id)),
         ids: [d.id],
       })),
       route: roundsRoute,
@@ -517,8 +745,32 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     recordOnly && (current.stageGap.n || previous?.stageGap.n)
       ? " Unmapped stage records are absent from this stage list."
       : "";
+  const selection = {
+    release: meta.runId,
+    ids: idsOf(now.rows),
+    priorIds: idsOf(oldRows),
+    matchedIds: idsOf(matching),
+    priorMatchedIds: idsOf(priorMatching),
+    excludedIds: idsOf([...current.removedRows, ...(previous?.removedRows ?? [])]),
+    market: current.cur.total,
+    priorMarket: previous?.cur.total,
+    eligible: current.recorded,
+    priorEligible: previous?.recorded,
+    cube: current.cur.cube,
+    recordOnly,
+    stageGap: current.stageGap,
+    priorStageGap: previous?.stageGap,
+    low: current.low,
+    priorLow: previous?.low,
+  };
   const facts = [
     ["Release", meta.runId],
+    ...(plan.selected
+      ? [
+          ["All Matching Rounds", exact(totalRows(matching))],
+          ["Selection", exact(now.total)],
+        ]
+      : []),
     ["Market", scopeName(meta, plan)],
     ["Source", recordOnly ? "Recorded Deal IDs" : "Cube " + current.cur.cube.toUpperCase()],
     [periodLabel(meta, f), exact(now.total)],
@@ -542,7 +794,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
           ["Unadjusted Global VC", exact(current.rawGlobal)],
         ]
       : []),
-    ...(drop
+    ...(drop && !plan.selected
       ? [
           ["Before Exclusions", exact(gross)],
           ...(priorGross ? [["Prior Before Exclusions", exact(priorGross)]] : []),
@@ -558,6 +810,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
   if (!fits(now.total, current.cur.total) || (then && previous && !fits(then.total, previous.cur.total)))
     throw new AskError("The result failed its control total. Check Methods.");
   const limited = !!(
+    plan.selected ||
     min ||
     repeat ||
     age ||
@@ -568,7 +821,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     (f.compareFrom !== undefined && f.compareFrom < 0)
   );
   const unadjusted =
-    drop && then && priorGross
+    drop && !plan.selected && then && priorGross
       ? "Excluding the largest " +
         drop +
         " in each period changes the " +
@@ -581,6 +834,9 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
       : "";
   return {
     ...result,
+    selection,
+    related,
+    valuation,
     insight: unadjusted + result.insight,
     plan,
     coverage,
@@ -597,10 +853,22 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     limited,
     basis:
       result.basis +
+      (plan.selected
+        ? (plan.selected.by === "companies"
+            ? " Companies are ranked by recorded capital or product relevance."
+            : " Rounds are ranked independently per period by size, then latest date and ID.") +
+          " Follow-ups retain selected IDs until you request all matches."
+        : "") +
       hint +
-      (drop ? " Removed the largest " + drop + " matching rounds independently in each period." : ""),
-    suggestions:
-      kind === "industries"
+      (noAnchor
+        ? " The reference company had no earlier recorded financing. A peer comparison is unavailable."
+        : "") +
+      (drop
+        ? " Exclusions retain the IDs of the original " + drop + " largest matching rounds per period."
+        : ""),
+    suggestions: plan.selected
+      ? [kind === "investors" ? "Show the largest rounds" : "Who led these rounds?", "Show all matches"]
+      : kind === "industries"
         ? [
             plan.share !== "all" ? "Show industry share" : "Which sectors gained share with fewer deals?",
             "Show the largest rounds",

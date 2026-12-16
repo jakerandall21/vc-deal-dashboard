@@ -9,8 +9,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
-    "work/atlas-test/**",
-    "work/pilot-test/**",
+    "work/**", // Ignored build output, synthetic fixtures and model verification artifacts.
     "out/**",
     "build/**",
     "next-env.d.ts",

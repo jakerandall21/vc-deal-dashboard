@@ -4,13 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "models": "node scripts/search-models.mjs",
+    "test:semantic": "tsc --module commonjs --target es2022 --skipLibCheck --esModuleInterop --outDir work/model-compile src/server/vectorIndex.ts && ATLAS_TEST_DENSE=1 npm test",
     "prebuild": "node scripts/verify-preview.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsc --module commonjs --target es2022 --skipLibCheck --resolveJsonModule --esModuleInterop --outDir work/atlas-test src/lib/ledger.ts src/lib/surface.ts src/lib/research.ts src/lib/intelligence.ts src/lib/signals.ts src/lib/evidence.ts src/lib/publicResearch.ts src/lib/coverage.ts src/lib/rolling.ts src/lib/capital.ts src/lib/structure.ts src/lib/marketHistory.ts src/lib/marketMap.ts src/lib/periods.ts src/lib/ask.ts && tsc --module commonjs --target es2022 --skipLibCheck --esModuleInterop --outDir work/pilot-test src/app/api/workspace/route.ts && node --test tests/*.test.mjs"
+    "test": "tsc --module commonjs --target es2022 --skipLibCheck --resolveJsonModule --esModuleInterop --outDir work/atlas-test src/lib/ledger.ts src/lib/surface.ts src/lib/research.ts src/lib/intelligence.ts src/lib/signals.ts src/lib/evidence.ts src/lib/publicResearch.ts src/lib/coverage.ts src/lib/rolling.ts src/lib/capital.ts src/lib/structure.ts src/lib/marketHistory.ts src/lib/marketMap.ts src/lib/periods.ts src/lib/ask.ts src/lib/askEvidence.ts src/lib/replay.ts src/lib/publicBrief.ts && tsc --module commonjs --target es2022 --skipLibCheck --resolveJsonModule --esModuleInterop --outDir work/pilot-test src/app/api/workspace/route.ts && node --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@huggingface/tokenizers": "0.2.0",
     "@tanstack/react-table": "^9.3.1",
     "@tanstack/react-virtual": "^3.14.34",
     "@vercel/blob": "2.9.0",
@@ -21,6 +24,7 @@
     "d3-time-format": "^4.1.1",
     "html-to-image": "^1.11.13",
     "next": "16.5.1",
+    "onnxruntime-node": "1.22.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

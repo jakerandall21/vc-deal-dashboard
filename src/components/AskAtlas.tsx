@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Icon, download, type Props } from "./Atlas";
-import { answer, scopeName, type Answer } from "@/lib/ask";
+import { Icon, share, type Props } from "./Atlas";
+import { AnswerBrief } from "./AnswerBrief";
+import { answerWithSearch } from "@/lib/answerWithSearch";
+import { scopeName, type Answer } from "@/lib/ask";
 import { startingPlan } from "@/lib/askPlan";
 import { AskError, periodLabel } from "@/lib/askPeriod";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
-import { saveView } from "@/lib/research";
-import { useTeam } from "./useTeam";
+import { AnswerEvidence, ClaimEvidence } from "./AnswerEvidence";
+import { SaveAnswer } from "./SaveAnswer";
 import s from "./AskAtlas.module.css";
 
 export type Turn = { question: string; result?: Answer; error?: string };
@@ -16,9 +18,9 @@ type PropsAsk = {
   initial: string;
   chat: Turn[];
   update: (items: Turn[]) => void;
-  close: () => void;
+  close: (restore?: boolean) => void;
 };
-type ResultProps = { a: Answer; p: Props; close: () => void };
+type ResultProps = { a: Answer; p: Props; close: (restore?: boolean) => void };
 
 export function AskMark() {
   return (
@@ -43,13 +45,18 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
     p.st.segment,
   );
   const [draft, type] = useState("");
+  const [editing, revise] = useState(false);
   const [busy, wait] = useState(false);
+  const [wide, setWide] = useState(false);
   const [expanded, expand] = useState(-1);
   const field = useRef<HTMLTextAreaElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const first = useRef(false);
-  const prior = chat
+  // A revision uses the context that preceded the edited question. Reusing
+  // that question's own answer would silently inherit its selected deal IDs.
+  const history = editing ? chat.slice(0, -1) : chat;
+  const prior = history
     .slice()
     .reverse()
     .find((t) => t.result)?.result;
@@ -57,10 +64,11 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
   const current = prior?.plan ?? base;
   const latest = monthLabel(meta.dataEnd);
   const examples = [
-    ["What drove the change in funding?", "Compare the selected periods"],
-    ["Which industries gained share with fewer deals?", "Screen for shifts in capital"],
-    ["Who led the most AI rounds?", "Rank investors by financing count"],
-    ["Find companies building insurance software", "Search company and deal descriptions"],
+    ["What drove the change in funding?", "Market"],
+    ["Which industries gained share with fewer deals?", "Industries"],
+    ["Show the five largest rounds", "Financings"],
+    ["Who led the most AI rounds?", "Investors"],
+    ["Find companies building insurance software", "Companies"],
   ];
   function ask(value: string) {
     const question = value.trim();
@@ -69,18 +77,20 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
     type("");
     expand(-1);
     requestAnimationFrame(() =>
-      setTimeout(() => {
+      setTimeout(async () => {
         if (!dialog.current?.open) return;
         const turn: Turn = { question };
         try {
-          turn.result = answer(p.data, p.gaps, base, question, prior?.plan);
+          turn.result = await answerWithSearch(p.data, p.gaps, base, question, prior?.plan);
         } catch (error) {
           turn.error =
             error instanceof AskError
               ? error.message
               : "I couldn’t verify this answer. Try a simpler selection or check Methods.";
         }
-        update([...chat.slice(-11), turn]);
+        if (!dialog.current?.open) return;
+        update([...history.slice(-11), turn]);
+        revise(false);
         wait(false);
         field.current?.focus({ preventScroll: true });
       }, 0),
@@ -105,25 +115,46 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
   useEffect(() => {
     const box = scroller.current;
     if (box) box.scrollTop = box.querySelector<HTMLElement>("[data-latest]")?.offsetTop ?? 0;
-  }, [last]);
+  }, [last, wide]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     ask(draft);
   };
+
+  const context = [scopeName(meta, current), periodLabel(meta, current.f)].join(" · ");
+  const hints = last?.result && last.result.now.n > 0 ? last.result.suggestions.slice(0, 2) : [];
+  const cancelEdit = () => {
+    revise(false);
+    type("");
+    field.current?.focus();
+  };
   return (
     <dialog
       className={s.drawer}
+      data-wide={wide || undefined}
       aria-label="Ask Atlas"
       ref={dialog}
-      onCancel={close}
+      onCancel={(e) => {
+        if (!editing || busy) return close();
+        e.preventDefault();
+        cancelEdit();
+      }}
       onClick={(e) => {
-        if (e.target === dialog.current && e.clientX < dialog.current.getBoundingClientRect().left) close();
+        const el = dialog.current;
+        if (!el || e.target !== el) return;
+        const bounds = el.getBoundingClientRect();
+        if (
+          e.clientX < bounds.left ||
+          e.clientX > bounds.right ||
+          e.clientY < bounds.top ||
+          e.clientY > bounds.bottom
+        )
+          close();
       }}
     >
       <div className={s.top}>
         <h2>
-          <AskMark />
-          Ask Atlas
+          <AskMark /> Ask Atlas
         </h2>
         {chat.length > 0 && (
           <button
@@ -131,39 +162,69 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
             disabled={busy}
             onClick={() => {
               update([]);
-              type("");
+              cancelEdit();
               expand(-1);
-              field.current?.focus();
             }}
           >
             New Chat
           </button>
         )}
-        <button className="icon" aria-label="Close Ask Atlas" onClick={close}>
-          ×
+        <button
+          className={s.resize}
+          aria-label={wide ? "Collapse Research" : "Expand Research"}
+          title={wide ? "Collapse Research" : "Expand Research"}
+          onClick={() => setWide(!wide)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.7}
+            aria-hidden
+          >
+            <path
+              d={wide ? "M3 9h6V3M21 15h-6v6M3 3l6 6m12 12-6-6" : "M14 4h6v6M10 20H4v-6M4 20l6-6m10-10-6 6"}
+            />
+          </svg>
         </button>
+        <button className={s.x} aria-label="Close Ask Atlas" onClick={() => close()}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeWidth={1.8}
+            aria-hidden
+          >
+            <path d="M5 5l14 14M5 19L19 5" />
+          </svg>
+        </button>
+      </div>
+      <div className={s.sr} role="status" aria-atomic="true">
+        {busy ? "Checking the selected records…" : last?.result && announce(last.result)}
       </div>
       <div className={s.scroll} ref={scroller}>
         {!chat.length && !busy && (
           <section className={s.intro}>
-            <small>Current Market</small>
-            <h3>{scopeName(meta, base)}</h3>
-            <p>{periodLabel(meta, base.f)} · USD</p>
+            <div>
+              <small>Current Market</small>
+              <h3>{scopeName(meta, base)}</h3>
+              <p>{periodLabel(meta, base.f)} · USD</p>
+            </div>
             <div className={s.examples}>
               {examples.map(([question, hint]) => (
                 <button key={question} onClick={() => ask(question)}>
                   <span>
-                    {question}
                     <small>{hint}</small>
+                    {question}
                   </span>
-                  <Icon name="right" />
+                  <Icon name="arrow" />
                 </button>
               ))}
             </div>
-            <p>
-              Search monthly totals, $100M+ rounds and company descriptions. Follow-ups keep the last
-              selection. Your chat stays in this tab.
-            </p>
+            <p>Market totals follow the selected filters. Company and investor records start at $100M.</p>
           </section>
         )}
         {chat.map(({ question, result, error }, i) => {
@@ -171,14 +232,28 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
           return (
             <section className={s.turn} key={i + question} data-latest={latestTurn || undefined}>
               {latestTurn ? (
-                <h3>{question}</h3>
+                <div className={s.question}>
+                  <h3>{question}</h3>
+                  <button
+                    className="txt"
+                    disabled={busy}
+                    type="button"
+                    onClick={() => {
+                      type(question);
+                      revise(true);
+                      field.current?.focus();
+                    }}
+                  >
+                    {error || result?.now.n === 0 ? "Revise" : "Edit"}
+                  </button>
+                </div>
               ) : (
                 <button
-                  aria-expanded={expanded === i}
                   className={s.earlier}
+                  aria-expanded={expanded === i}
                   onClick={() => expand(expanded === i ? -1 : i)}
                 >
-                  {question}
+                  <span>{question}</span>
                   <Icon name={expanded === i ? "down" : "right"} />
                 </button>
               )}
@@ -195,28 +270,45 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
             </section>
           );
         })}
-        {busy && <p role="status">Checking the selected records…</p>}
+        {busy && (
+          <p className={s.busy} aria-hidden>
+            Checking the selected records…
+          </p>
+        )}
       </div>
       <form className={s.composer} onSubmit={submit}>
-        {chat.length > 0 && (
-          <div className={s.hints}>
-            {(last?.result?.suggestions ?? ["Show the largest rounds", "What drove the change in funding?"])
-              .slice(0, 2)
-              .map((t) => (
+        {editing ? (
+          <div className={s.editing}>
+            <small>Editing Question</small>
+            <button type="button" className="txt" disabled={busy} onClick={cancelEdit}>
+              Cancel Edit
+            </button>
+          </div>
+        ) : (
+          hints.length > 0 && (
+            <div className={s.hints}>
+              {hints.map((t) => (
                 <button type="button" disabled={busy} key={t} onClick={() => ask(t)}>
                   {t}
                 </button>
               ))}
-          </div>
+            </div>
+          )
         )}
         <div className={s.box}>
           <textarea
             ref={field}
             aria-label="Ask a Question"
-            rows={2}
+            rows={1}
             spellCheck={false}
             autoComplete="off"
-            placeholder={chat.length ? "Ask a follow-up…" : "Ask about venture activity…"}
+            placeholder={
+              editing
+                ? "Revise the question…"
+                : chat.length
+                  ? "Ask a follow-up…"
+                  : "Ask about venture activity…"
+            }
             maxLength={360}
             value={draft}
             onChange={(e) => type(e.target.value)}
@@ -228,214 +320,215 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
             <Icon name="arrow" />
           </button>
         </div>
-        <small>
-          {prior
-            ? scopeName(meta, current) + " · " + periodLabel(meta, current.f)
-            : "PitchBook · Through " + latest}{" "}
-          · Private Search
+        <small title={prior ? context : undefined}>
+          <span>
+            {prior
+              ? context
+              : (meta.runId === "SYNTHETIC" ? "Synthetic Demo" : "PitchBook") + " · Through " + latest}
+          </span>
+          <span>Private Search</span>
         </small>
       </form>
     </dialog>
   );
 }
 
+function announce(a: Answer) {
+  const { valuation, plan, now } = a;
+  const amount =
+    plan.kind === "pricing" && valuation
+      ? (valuation.median === null ? "Unavailable" : fmtCap(valuation.median)) +
+        " across " +
+        num(valuation.pricedIds.length, "priced round")
+      : ["drivers", "market", "rounds"].includes(plan.kind)
+        ? fmtCap(now.cap) + " across " + num(now.n, plan.kind === "rounds" ? "round" : "deal")
+        : "";
+  return [a.headline, amount, a.scope, a.title, a.coverage, a.preliminary ? "Preliminary" : "", a.insight]
+    .filter(Boolean)
+    .join(". ");
+}
+
+function num(n: number, noun: string) {
+  return fmtN(n) + " " + noun + (n === 1 ? "" : "s");
+}
+
+// Make the unit of the primary answer match the question. Universe totals
+// are retained in the audit details when the answer is a sample statistic.
+function Readout({ a }: { a: Answer }) {
+  const { plan, valuation, now, then } = a;
+  if (plan.kind === "pricing" && valuation) {
+    const n = valuation.pricedIds.length;
+    return (
+      <div className={s.readout}>
+        <strong className={s.big}>
+          {valuation.median === null ? "Unavailable" : fmtCap(valuation.median)}
+        </strong>
+        <span>
+          {fmtN(n)} of {num(now.n, "round")} with positive post-money values
+        </span>
+        {!!now.n && (
+          <>
+            <span className={s.track} aria-hidden>
+              <span style={{ width: (100 * n) / now.n + "%" }} />
+            </span>
+            <small>
+              {num(valuation.missing, "round")} without a positive value · {share(n, now.n)} coverage
+            </small>
+          </>
+        )}
+      </div>
+    );
+  }
+  if (plan.kind === "investors" || plan.kind === "companies" || plan.kind === "flags") {
+    return (
+      <>
+        <p className={s.insight}>{a.insight}</p>
+        {plan.kind === "investors" && (
+          <small>Full round amounts. Investor check sizes are unavailable.</small>
+        )}
+      </>
+    );
+  }
+  if (plan.kind === "industries")
+    return (
+      <>
+        <small>{a.comparison}</small>
+        <p className={s.insight}>{a.insight}</p>
+      </>
+    );
+  const counts = plan.f.measure === "n" && plan.kind !== "rounds";
+  const value = (v: typeof now, label: string) => (
+    <div>
+      <small>{label}</small>
+      <strong>{counts ? fmtN(v.n) : fmtCap(v.cap)}</strong>
+      <span>
+        {counts ? fmtCap(v.cap) + " invested" : num(v.n, plan.kind === "rounds" ? "round" : "deal")}
+      </span>
+    </div>
+  );
+  const pair = !!then && plan.kind !== "rounds";
+  return (
+    <>
+      <div className={s.metrics}>
+        {value(now, a.title)}
+        {pair && value(then, a.comparison.split(" · ").at(-1)!)}
+      </div>
+      {pair && <small>{a.comparison.split(" · ")[0]}</small>}
+      <p className={s.insight}>{a.insight}</p>
+    </>
+  );
+}
+
 function Result({ a, p, close }: ResultProps) {
   const [limit, more] = useState(a.limit ?? a.plan.take);
   const [saving, save] = useState(false);
-  const max = Math.max(1, ...a.lines.map((x) => Math.abs(x.value)));
+  const max = a.lines.reduce((n, l) => Math.max(n, Math.abs(l.value)), 0) || 1;
   const signed = a.lines.some((x) => x.value < 0);
   const rows = a.plan.kind === "drivers" ? a.lines : a.lines.slice(0, limit);
   const link = (href: string) =>
     p.st.reviewSet ? href + "&reviews=" + encodeURIComponent(p.st.reviewSet) : href;
-  return (
-    <article className={s.answer}>
-      <div className={s.scope}>
-        {a.scope} · {a.coverage}
-        {a.preliminary && <b>Preliminary</b>}
-      </div>
-      <h4 role="status">{a.headline}</h4>
-      <div className={s.metrics}>
-        <div>
-          <small>{a.title}</small>
-          <strong>{fmtCap(a.now.cap)}</strong>
-          <span>
-            {fmtN(a.now.n)} {a.now.n === 1 ? "deal" : "deals"}
+  const outbound = () => close(true);
+  const go = (
+    <Link className="btn primary" prefetch={false} onClick={outbound} href={link(a.href)}>
+      {a.limited ? "Open Source Market" : "Open Analysis"}
+      <Icon name="arrow" />
+    </Link>
+  );
+  const related = a.related ?? [];
+  const dated = ["investors", "companies", "industries", "flags", "pricing"].includes(a.plan.kind);
+  const hasSelection = !!a.plan.selected;
+  const isList = a.plan.kind !== "market";
+  function entry(row: Answer["lines"][number], i: number, near = false) {
+    const width = (100 * Math.abs(row.value)) / max / (signed ? 2 : 1);
+    const content = (
+      <>
+        <span className={s.item}>
+          <b>{row.name}</b>
+          {!near && <strong>{row.amount}</strong>}
+          {row.link && <Icon name="right" />}
+        </span>
+        {!near && a.plan.kind !== "companies" && (
+          <span className={s.track} aria-hidden data-both={signed || undefined}>
+            <span
+              style={{ width: width + "%", left: (signed ? (row.value < 0 ? 50 - width : 50) : 0) + "%" }}
+              data-negative={row.value < 0 || undefined}
+            />
           </span>
-        </div>
-        {a.then && (
-          <div>
-            <small>{a.comparison.split(" · ").at(-1)}</small>
-            <strong>{fmtCap(a.then.cap)}</strong>
-            <span>
-              {fmtN(a.then.n)} {a.then.n === 1 ? "deal" : "deals"}
-            </span>
-          </div>
         )}
-      </div>
-      <small>
-        {a.comparison.split(" · ")[0]}
-        {a.plan.kind === "pricing" || a.plan.kind === "flags" ? " · Financing Universe" : ""}
-      </small>
-      <p>{a.insight}</p>
-      <h5>{a.label}</h5>
-      {rows.map((row, i) => {
-        const width = (100 * Math.abs(row.value)) / max / (signed ? 2 : 1);
-        const content = (
-          <>
-            <span className={s.item}>
-              <b>{row.name}</b>
-              <strong>{row.amount}</strong>
-              {row.link && <Icon name="right" />}
-            </span>
-            <span className={s.track} aria-hidden data-both={signed || undefined}>
-              <span
-                style={{ width: width + "%", left: (signed ? (row.value < 0 ? 50 - width : 50) : 0) + "%" }}
-                data-negative={row.value < 0 || undefined}
-              />
-            </span>
-            <small>{row.detail}</small>
-            {row.evidence && <span className={s.quote}>{row.evidence}</span>}
-          </>
-        );
-        return row.link ? (
-          <Link key={i} prefetch={false} className={s.line} href={link(row.link)} onClick={close}>
+        <small>{row.detail}</small>
+        {row.evidence && <span className={s.quote}>{row.evidence}</span>}
+      </>
+    );
+    return (
+      <div key={i} className={s.entry}>
+        {row.link ? (
+          <Link prefetch={false} className={s.line} href={link(row.link)} onClick={outbound}>
             {content}
           </Link>
         ) : (
-          <div className={s.line} key={i}>
-            {content}
-          </div>
-        );
-      })}
-      {!rows.length && <p>No matching records in this selection.</p>}
-      {a.lines.length > rows.length && (
-        <button className="txt" onClick={() => more(limit + 10)}>
-          Show More · {fmtN(a.lines.length - rows.length)} Remaining
-        </button>
-      )}
-      <details className={s.sources}>
-        <summary>Sources & Calculation</summary>
-        <p>{a.basis}</p>
-        <dl>
-          {a.facts.map(([label, value], i) => (
-            <div key={i}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <button
-          className="txt"
-          onClick={() =>
-            download(
-              [
-                [
-                  "Result",
-                  "Value",
-                  "Unit",
-                  "Measure",
-                  "Detail",
-                  "Evidence",
-                  "Deal IDs",
-                  "Release",
-                  "Market",
-                  "Period",
-                  "Comparison",
-                  "Coverage",
-                ],
-                ...a.lines.map((x) => [
-                  x.name,
-                  x.value,
-                  a.plan.kind === "investors"
-                    ? "Rounds"
-                    : a.plan.kind === "industries"
-                      ? "Percentage Points"
-                      : ["market", "drivers"].includes(a.plan.kind) && a.plan.f.measure === "n"
-                        ? "Deals"
-                        : "USD Millions",
-                  a.label,
-                  x.detail,
-                  x.evidence ?? "",
-                  x.ids?.join(" ") ?? "",
-                  p.data.meta.runId,
-                  a.scope,
-                  a.title,
-                  a.comparison,
-                  a.coverage,
-                ]),
-              ],
-              "atlas-answer-" + p.data.meta.runId,
-            )
-          }
-        >
-          Export Results <Icon name="export" />
-        </button>
-      </details>
-      <div className={s.actions}>
-        <Link className="btn primary" prefetch={false} onClick={close} href={link(a.href)}>
-          {a.limited ? "Open Source Market" : "Open Analysis"}
-          <Icon name="arrow" />
-        </Link>
-        {!a.limited && !p.reviews && (
-          <button className="txt" onClick={() => save(!saving)}>
-            <Icon name="bookmark" />
-            {saving ? "Cancel" : "Save Team View"}
-          </button>
+          <div className={s.line}>{content}</div>
         )}
+        <ClaimEvidence a={a} p={p} close={outbound} line={row} />
       </div>
-      {saving && <Save a={a} p={p} />}
-    </article>
-  );
-}
-
-function Save({ a, p }: Omit<ResultProps, "close">) {
-  const team = useTeam(true);
-  const [space, select] = useState(p.st.space || "team");
-  const [name, rename] = useState("");
-  const { meta } = p.data;
-  const view = saveView(name, a.href.slice(2), meta, a.plan.f, false);
+    );
+  }
   return (
-    <form
-      className={s.save}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (await team.edit({ type: "save", space, view }, "Saved to the team workspace.")) rename("");
-      }}
-    >
-      <label>
-        Workspace
-        <select value={space} onChange={(e) => select(e.target.value)}>
-          {team.data?.spaces
-            .filter((x) => !x.archived)
-            .map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label>
-        View Name
-        <input
-          maxLength={55}
-          value={name}
-          onChange={(e) => rename(e.target.value)}
-          placeholder="Name the Analysis"
-        />
-      </label>
-      <p>Shares the analysis and fixed dates. Your chat stays in this tab.</p>
-      <button className="btn primary" disabled={!team.data || team.disabled || !name.trim()}>
-        Save to Team
-      </button>
-      {team.error && (
-        <p role="alert">
-          {team.error}{" "}
-          <button className="txt" type="button" onClick={() => void team.refresh()}>
-            Refresh
-          </button>
-        </p>
+    <article className={s.answer} data-split={isList || undefined}>
+      <div className={s.summary}>
+        <div className={s.scope}>
+          <span>
+            {dated ? a.title + " · " : ""}
+            {a.scope} · {a.coverage}
+          </span>
+          {a.preliminary && <b>Preliminary</b>}
+        </div>
+        {hasSelection && (
+          <div className={s.selection}>
+            {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)} matching
+          </div>
+        )}
+        <h4>{a.headline}</h4>
+        <Readout a={a} />
+        <AnswerBrief a={a} p={p} close={outbound} />
+        <AnswerEvidence a={a} p={p} close={outbound} />
+        <div className={s.actions}>
+          {go}
+          {!p.reviews && (
+            <button className="txt" aria-expanded={saving} onClick={() => save(!saving)}>
+              <Icon name="bookmark" />
+              {saving ? "Cancel" : "Save Team View"}
+            </button>
+          )}
+        </div>
+        {saving && <SaveAnswer a={a} p={p} />}
+      </div>
+      {isList && (
+        <div className={s.list}>
+          {rows.length > 0 && (
+            <>
+              <h5>{a.label}</h5>
+              {rows.map((row, i) => entry(row, i))}
+              {a.lines.length > rows.length && (
+                <button className="txt" onClick={() => more(limit + 10)}>
+                  Show More · {fmtN(a.lines.length - rows.length)} Remaining
+                </button>
+              )}
+            </>
+          )}
+          {!rows.length && !related.length && (
+            <p className={s.empty}>No matching records in this selection.</p>
+          )}
+          {related.length > 0 && (
+            <div className={s.related}>
+              <h5>Related Companies</h5>
+              <p>
+                These may be relevant, but the records do not confirm every criterion. Excluded from totals.
+              </p>
+              {related.map((row, i) => entry(row, i, true))}
+            </div>
+          )}
+        </div>
       )}
-      {team.notice && <p role="status">{team.notice}</p>}
-    </form>
+    </article>
   );
 }

@@ -19,8 +19,14 @@ export function askPeriod(meta: Meta, input: string, base: Filters) {
   const currentMonth = Number(meta.dataEnd.slice(5));
   const first = calendar[0];
   if (
-    /\b\d{4}-\d{2}-\d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)\b|\b(?:days?|weeks?|q[05-9])\b/.test(input) ||
-    [...input.matchAll(named)].some((m) => /^\s+[0-3]?\d\b/.test(input.slice(m.index! + m[0].length)))
+    /\d\s*[/.]\s*\d+\s*[/.]\s*\d|\b\d{1,2}\/\d{2,4}\b|\b\d{1,2}-\d{1,2}-(?:\d{2}|\d{4})\b|\b\d{4}-\d{2}-\d{1,2}\b|\b\d{1,2}(?:st|nd|rd|th)\b|\b(?:days?|weeks?|q[05-9])\b/.test(
+      input,
+    ) ||
+    [...input.matchAll(named)].some(
+      (m) =>
+        /^\s+[0-3]?\d\b/.test(input.slice(m.index! + m[0].length)) ||
+        /\b[0-3]?\d\s+$/.test(input.slice(0, m.index!)),
+    )
   )
     throw new AskError("Use a full month or quarter. Daily and weekly totals are unavailable.");
   const invalid = () => {
@@ -42,14 +48,20 @@ export function askPeriod(meta: Meta, input: string, base: Filters) {
         s,
       );
     const ytd = /\b(?:ytd|year[ -]to[ -]date|this year)\b/i.test(s);
-    const since = /\b(?:since|starting in|from)\b/i.test(s) && !/\b(to|until|through)\b/i.test(s);
+    const since =
+      (/\b(?:since|starting in)\b/i.test(s) ||
+        /\bfrom\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4]|(?:19|20)\d{2})/i.test(s)) &&
+      !/\b(to|until|through)\b/i.test(s);
     const dates = s.match(/\b(?:19|20)\d\d-\d\d\b/g) ?? [];
     if (
       dates.length > 2 ||
       (dates.length && namedMonths.length) ||
       (s.match(/\bq[1-4]\b/g)?.length ?? 0) > 1 ||
       (trailing && ytd) ||
-      (quarter && namedMonths.length)
+      (quarter && (namedMonths.length || dates.length || years.length > 1 || trailing || ytd)) ||
+      (namedMonths.length === 2 && (trailing || ytd)) ||
+      (dates.length && (dates.length !== years.length || (dates.length === 2 && (trailing || ytd)))) ||
+      (namedMonths.length === 1 && years.length > 1)
     )
       throw new AskError("Use one period, or separate two comparable periods with “vs”.");
     const length = s.match(
@@ -108,6 +120,8 @@ export function askPeriod(meta: Meta, input: string, base: Filters) {
         : 12;
       from = to - count + 1;
     }
+    if (since && (trailing || length || ytd))
+      throw new AskError("Choose a single date range or a trailing window.");
     if (ytd) {
       if (!namedMonths.length && !dates.length) to = pick(ym(endYear ?? latest, currentMonth));
       from = pick(calendar[to].slice(0, 4) + "-01");
@@ -147,6 +161,11 @@ export function askPeriod(meta: Meta, input: string, base: Filters) {
       throw new AskError(
         "Month-over-month growth requires a single month. Choose one month or use the year-over-year comparison.",
       );
+    compareFrom = undefined;
+  }
+  if (/\b(?:qoq|quarter (?:on|over) quarter|previous quarter|prior quarter)\b/.test(input)) {
+    if (size !== 3 || Number(calendar[a.from].slice(5)) % 3 !== 1)
+      throw new AskError("Choose one complete calendar quarter for a quarter-over-quarter comparison.");
     compareFrom = undefined;
   }
   if (/\b(?:yoy|year over year|year on year|year ago)\b/.test(input)) {

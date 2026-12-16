@@ -574,6 +574,7 @@ export function verify(input, lib) {
   }
   return {
     ask: verifyAsk(input, f, gaps, lib),
+    audit: verifyQuestionAudit(input, f, gaps, lib),
     reference,
     periods,
     history,
@@ -745,13 +746,129 @@ export function verifyAsk(input, f, gaps, lib) {
     const ids = byLead.get(line.name);
     check(line.value === ids?.size && line.ids.every((id) => ids.has(id)));
   }
-  const { retrieve, excerpt } = require(resolve(lib, "askSearch.js"));
-  // Check evidence against the original row. Never emit a query or source text.
-  const sample = deals.find((d) => /\b(?:software|insurance|payments|robotics)\b/i.test(d.desc ?? ""));
+  const { discover } = require(resolve(lib, "askSearch.js"));
+  // Never assume the first mention of a product is affirmative. Check a source
+  // span on an explicitly eligible record, even when a word also appears on
+  // unrelated rounds or in negative statements elsewhere in the corpus.
+  const term = /\b(?:software|insurance|payments|robotics)\b/i;
+  const negation = /\b(no|not|never|without|lack\w*|exclud\w*|neither|nor|unrelated|unavailable|discontinued|unsupported|plan\w*|intend\w*|cannot|doesn|won)\b/i;
+  const sample = deals.find((d) => term.test(d.desc ?? "") &&
+    ![d.desc, d.verticals, d.keywords, d.spaces].some((value) => negation.test(value ?? "")));
   if (sample) {
-    const word = sample.desc.match(/\b(?:software|insurance|payments|robotics)\b/i)[0];
-    const match = retrieve(deals, deals, word).find((x) => x.deal.id === sample.id);
-    check(match && excerpt(match).length > 0);
+    const word = sample.desc.match(term)[0];
+    const { matches } = discover(deals, deals, word);
+    const span = matches.find((x) => x.deal.id === sample.id)?.source;
+    check(span && span.quote.length > 0 && sample[span.field].slice(span.start, span.end) === span.quote);
   }
   return stats;
+}
+
+// Independently derive the records preceding and following each question directly
+// from the release rows. No question text, IDs, names or amounts enter the receipt.
+export function verifyQuestionAudit(input, f, gaps, lib) {
+  const { answer } = require(resolve(lib, "ask.js"));
+  const { startingPlan } = require(resolve(lib, "askPlan.js"));
+  const { auditAnswer, exportEvidence } = require(resolve(lib, "askEvidence.js"));
+  const { AskError } = require(resolve(lib, "askPeriod.js"));
+  const { meta, deals } = input;
+  const base = startingPlan(f, "all");
+  const report = { answers: 0, membership: 0, exports: 0, refusals: 0 };
+  const insist = (ok) => {
+    if (!ok) throw Error("Release answer differs from the independent source check");
+  };
+  const run = (prompt, parent) => {
+    const a = answer(input, gaps, base, prompt, parent?.plan);
+    insist(auditAnswer(input, a).valid);
+    insist(a.selection.release === meta.runId);
+    report.answers++;
+    return a;
+  };
+  const byRank = (x, y) => y.size - x.size || y.date.localeCompare(x.date) || x.id.localeCompare(y.id);
+  const length = f.to - f.from + 1;
+  const records = (start) =>
+    start < 0 ? [] : deals.filter((d) => d.m >= start && d.m < start + length).sort(byRank);
+  const current = records(f.from),
+    previous = records(f.from - length);
+  const expected = (reported, rows) => {
+    const ids = new Set(reported);
+    insist(ids.size === reported.length && ids.size === rows.length && rows.every((d) => ids.has(d.id)));
+    report.membership++;
+  };
+  const cents = (amount) => Math.round(amount * 1e8);
+  const pair = (a, now, prior) => {
+    insist(a.plan.f.from === f.from && a.plan.f.to === f.to && Boolean(a.then) === (f.from >= length));
+    for (const [side, rows, ids] of [
+      [a.now, now, a.selection.ids],
+      [a.then, prior, a.selection.priorIds],
+    ]) {
+      expected(ids, rows);
+      if (side)
+        insist(side.n === rows.length && cents(side.cap) === rows.reduce((n, d) => n + cents(d.size), 0));
+    }
+  };
+  const top = run("Show the top 5 rounds");
+  const leaders = run("Who led these rounds?", top);
+  const selected = current.slice(0, 5),
+    prior = previous.slice(0, 5);
+  for (const a of [top, leaders]) pair(a, selected, prior);
+  expected(top.selection.matchedIds, current);
+  expected(top.selection.priorMatchedIds, previous);
+  insist(
+    top.lines.length === selected.length && top.lines.every((line, i) => line.ids?.[0] === selected[i].id),
+  );
+  insist(leaders.plan.kind === "investors" && leaders.plan.leads === true);
+  // A selected export and the broader population must stay distinct, even on ties.
+  for (const mode of ["selection", "matches"]) {
+    const [header, ...records] = exportEvidence(input, top, mode);
+    const key = header.indexOf("Deal ID"),
+      membership = header.indexOf("Included in Selection");
+    insist(key >= 0 && membership >= 0);
+    const included = [...selected, ...prior];
+    expected(
+      records.map((r) => r[key]),
+      mode === "selection" ? included : [...current, ...previous],
+    );
+    expected(
+      records.filter((r) => r[membership] === "Yes").map((r) => r[key]),
+      included,
+    );
+    report.exports++;
+  }
+  for (const [q, predicate] of [
+    ["List $100M+ rounds", (d) => d.size >= 100],
+    ["List rounds over $100M", (d) => d.size > 100],
+    ["List $1B+ rounds", (d) => d.size >= 1000],
+  ])
+    pair(run(q), current.filter(predicate), previous.filter(predicate));
+  const price = run("Median post-money valuation");
+  pair(price, current, previous);
+  const priced = current.filter((d) => d.post > 0).sort((x, y) => x.post - y.post);
+  expected(price.valuation.pricedIds, priced);
+  const n = priced.length,
+    median = n ? (priced[Math.floor((n - 1) / 2)].post + priced[Math.floor(n / 2)].post) / 2 : null;
+  insist(price.valuation.median === median && price.valuation.missing === current.length - n);
+  const change = run("What drove the change in funding?");
+  expected(change.selection.ids, current);
+  expected(change.selection.priorIds, previous);
+  if (current.length >= 3 && previous.length >= 3) {
+    const adjusted = run("Exclude the three largest rounds", change);
+    expected(adjusted.selection.ids, current.slice(3));
+    expected(adjusted.selection.priorIds, previous.slice(3));
+    expected(adjusted.selection.excludedIds, [...current.slice(0, 3), ...previous.slice(0, 3)]);
+  }
+  for (const q of [
+    "Show individual financings below $100M",
+    "Show daily VC totals",
+    "Show me funding in 2026-08-01",
+  ]) {
+    try {
+      answer(input, gaps, base, q);
+    } catch (error) {
+      insist(error instanceof AskError);
+      report.refusals++;
+      continue;
+    }
+    insist(false);
+  }
+  return report;
 }

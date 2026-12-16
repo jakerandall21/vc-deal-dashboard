@@ -60,6 +60,41 @@ def run():
         assert all(r["Matching Rounds"] == "12" and r["Exported Rounds"] == "2" for r in visible)
         assert all(r["PitchBook Company ID"] == "c1" and "Rank" not in r for r in visible)
 
+        # Header discovery groups only released IDs. An unlinked round counts
+        # toward coverage but never becomes an additional identified company.
+        button("Companies").click()
+        expect(button("By Company")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator(".dintro")).to_contain_text("3 identified companies")
+        groups = export("Export Visible Companies")
+        assert len(groups) == 4 and sum(int(r["Matching Rounds"]) for r in groups) == 36
+        assert sum(float(r["Full Round Value ($M)"]) for r in groups) == 5700
+        ids = [i for row in groups for i in row["PitchBook Deal IDs"].split(" | ")]
+        assert len(set(ids)) == len(ids) == 36
+        assert [r["PitchBook Deal IDs"] for r in groups if r["Unlinked Record"]] == ["d83-2"]
+        assert sum(int(r["Estimated Size Count"]) for r in groups) == 1
+        disclosure = page.locator("summary", has_text="Arbor").first
+        disclosure.focus()
+        disclosure.press("Enter")
+        previous = page.locator('button[data-deal="d82-0"]')
+        previous.click()
+        expect(page.locator("h1")).to_have_text("Arbor")
+        expect(button("Previous Company")).to_be_disabled()
+        button("Back to Companies").click()
+        expect(previous).to_be_focused()
+        page.set_viewport_size({"width": 320, "height": 780})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.get_by_label("Search Company or Investor").fill("Oak")
+        expect(page.get_by_role("status")).to_contain_text("11 matching rounds")
+        filtered = export("Export Visible Companies")
+        assert len(filtered) == 1 and float(filtered[0]["Full Round Value ($M)"]) == 2200
+        page.locator('button[data-deal="d82-0"]').first.click()
+        expect(page.locator(".history")).to_contain_text("$2.20B in 11 rounds")
+        expect(page.locator(".history .events [data-outside]")).to_have_count(73)
+        button("Back to Companies").click()
+        button("Rounds").click()
+        expect(page.get_by_label("Sort Deals")).to_be_visible()
+
         go("v=deals&desk=investors" + december)
         ranking = {r["Investor"]: r for r in export("Export Ranking")}
         assert ranking["New Fund"]["Prior Deal IDs"] == "d71-0"

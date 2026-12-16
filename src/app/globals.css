@@ -93,7 +93,7 @@ footer {
   gap: 16px;
 }
 .bar {
-  height: 82px;
+  height: 72px;
   gap: 62px;
 }
 .logo {
@@ -1177,7 +1177,7 @@ dialog label select {
 
 main.view-industries,
 main.view-deals {
-  padding-top: 48px;
+  padding-top: 32px;
 }
 .view-industries h1,
 .view-deals h1,
@@ -1278,7 +1278,7 @@ main.view-deals {
 }
 .irank {
   grid-template-columns: 2.7fr 1.9fr 1.2fr 1fr 1fr 1fr 24px;
-  min-height: 68px;
+  min-height: 60px;
 }
 .irank span:first-child,
 .dealrow span:nth-child(2) {
@@ -1446,7 +1446,7 @@ main.view-deals {
 }
 .dealrow {
   grid-template-columns: 36px minmax(0, 2.35fr) 1.7fr 1.3fr 1.35fr 1fr 0.85fr 22px;
-  min-height: 65px;
+  min-height: 58px;
 }
 .dealrow span:first-child {
   text-align: left;
@@ -2489,3 +2489,20 @@ html { scroll-padding-top: 64px; }
 .view-overview .facts {margin-top:20px}
 @media(max-width:760px){.modelActions{grid-column:1/-1;margin-top:10px}}
 @media(max-width:380px){.bar nav{gap:0;justify-content:space-between;width:100%}.bar nav button{font-size:12px;letter-spacing:-.045em;min-height:38px}}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Preserve membership in the selection even while inspecting a round. */
+.events button[data-outside] u {
+  background: repeating-linear-gradient(135deg, #61766d 0 1.5px, #e4ebe6 1.5px 4px);
+}
+.events button[data-outside][aria-pressed="true"] u {
+  background: repeating-linear-gradient(135deg, var(--coral) 0 3px, #fff2e8 3px 5px);
+}

@@ -228,22 +228,7 @@ export function Investors({
                 go={(name) => p.set({ investor: name, fresh: null })}
               />
               <h3>Transaction History</h3>
-              {rows.map((d) => (
-                <button
-                  key={d.id}
-                  data-deal={d.id}
-                  className={s.line}
-                  onClick={() => p.set({ deal: d.id, investor: current.name })}
-                >
-                  <span>{d.company}</span>
-                  <small>{fmtDate(d.date)}</small>
-                  <b>
-                    {d.est ? "Est. " : ""}
-                    {fmtCap(d.size)}
-                  </b>
-                  <Icon name="right" />
-                </button>
-              ))}
+              <Transactions p={p} rows={rows} investor={current.name} />
             </>
           ) : (
             <p role="status">
@@ -258,6 +243,34 @@ export function Investors({
       </div>
       <p>Rankings use reported names. Spelling variants count separately and source lists may omit names.</p>
     </section>
+  );
+}
+
+function Transactions({ rows, p, investor }: { rows: Deal[]; p: Props; investor: string }) {
+  const line = (d: Deal) => (
+    <button key={d.id} data-deal={d.id} className={s.line} onClick={() => p.set({ deal: d.id, investor })}>
+      <span>{d.company}</span>
+      <small>{fmtDate(d.date)}</small>
+      <b>
+        {d.est ? "Est. " : ""}
+        {fmtCap(d.size)}
+      </b>
+      <Icon name="right" />
+    </button>
+  );
+  const rest = rows.slice(5);
+  return (
+    <>
+      {rows.slice(0, 5).map(line)}
+      {rest.length > 0 && (
+        <details className={interior.transactions}>
+          <summary>
+            {fmtN(rest.length)} More {rest.length === 1 ? "Round" : "Rounds"}
+          </summary>
+          {rest.map(line)}
+        </details>
+      )}
+    </>
   );
 }
 

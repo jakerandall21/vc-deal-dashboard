@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
+      ONNXRUNTIME_NODE_INSTALL: 'skip'
       PORT: '3400'
     steps:
       - uses: actions/checkout@v4

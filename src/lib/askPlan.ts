@@ -5,7 +5,21 @@ import { software, themes } from "./classification";
 import type { Lens } from "./surface";
 
 type Kind = "market" | "drivers" | "industries" | "rounds" | "companies" | "investors" | "pricing" | "flags";
+export type SelectedRounds = {
+  release: string;
+  ids: string[];
+  priorIds: string[];
+  limit: number;
+  by?: "rounds" | "companies";
+};
 export type Plan = {
+  // A requested rank is an operation. Its result is an explicit set of
+  // immutable deal IDs, separate from the number of rows currently visible.
+  requestTop?: number;
+  selected?: SelectedRounds;
+  removed?: Pick<SelectedRounds, "release" | "ids" | "priorIds">;
+  selectionKind?: "rounds" | "companies";
+  entity?: string;
   f: Filters;
   lens: Lens;
   theme: string | null;
@@ -45,12 +59,46 @@ export function startingPlan(
     min: 0,
   };
 }
+const quantity = (word: string) =>
+  (
+    ({
+      one: 1,
+      two: 2,
+      three: 3,
+      four: 4,
+      five: 5,
+      six: 6,
+      seven: 7,
+      eight: 8,
+      nine: 9,
+      ten: 10,
+      fifteen: 15,
+      twenty: 20,
+    }) as Record<string, number>
+  )[word] ?? Number(word);
 const words = new Set(
   (
-    "a an individually individual quarter until ending ended can break breakdown per picture drive drives due the did is are have was were who what which how when where why any has that those these show me find give list tell total totals difference changed moved caused change changes more less only all in on for by from during since between across with within to through and or of up down it same again now about this as at please there does do would if look like happened occurred affect impact results first most recent last latest over months month years year period end prior previous past time new reset question full history ever compared compare against vs versus q1 q2 q3 q4 ttm ltm ytd trailing rolling yoy mom twelve six three since ago " +
+    "a an back invest fund account accounted calculate totalled went goes select selected matched matching matches results return restore them those these that their it list filter narrowed narrow keep just rank ranked ranking make much single still instead same excluding overall basis remaining entire remove include contributed growth showing explain explore give changed did ever ytd first individually individual quarter until ending ended can break breakdown per picture drive drives due the did is are have was were who what which how when where why any has that those these show me find give list tell total totals difference changed moved caused change changes more less only all in on for by from during since between across with within to through and or of up down it same again now about this as at please there does do would if look like happened occurred affect impact results first most recent last latest over months month years year period end prior previous past time new reset question full history ever compared compare against vs versus q1 q2 q3 q4 ttm ltm ytd trailing rolling yoy mom qoq twelve six three since ago " +
     "vc venture capital dollars activity invested investment investments investing deployed raised raise raising value growth grow trend trends funding funded deal deals round rounds volume amount size count number many much market markets financing financings money increase increased decrease decreased decline drop jump spike grew contributed contributors contribution driver drivers behind drove driving explain attribution top largest biggest names company companies firms repeat multiple twice several startup startups building based industries industry sector sectors gained gain gaining share lost losing fewer while shrinking falling declining active investor investors participants led lead leads leading backed backers post median valuation valuations price pricing flags mismatch mismatches gap discrepancies include exclude excluding without remove take out above least globally global worldwide regions geographies sizes stages themes"
   ).split(" "),
 );
+// Explicit geographies must be supported cube cuts. Otherwise a product
+// search for e.g. “companies in Argentina” could match mere text mentions.
+let countryNames: RegExp | undefined;
+function unsupportedCountry(q: string) {
+  if (!countryNames) {
+    const names = new Intl.DisplayNames("en", { type: "region", fallback: "none" });
+    const list = new Set<string>();
+    for (let i = 0; i < 26 * 26; i++) {
+      const code = String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26));
+      const name = names.of(code);
+      if (name && code !== "US" && code !== "ZZ" && name.length >= 4) list.add(normalize(name));
+    }
+    countryNames = new RegExp("\\b(?:" + [...list].join("|") + ")\\b");
+  }
+  return countryNames.test(q);
+}
+
 const months =
   /^(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)$/;
 export function interpret(
@@ -63,17 +111,28 @@ export function interpret(
   const raw = question
     .trim()
     .toLowerCase()
-    .replace(/u\.s\.?/g, "us")
+    .replace(/\bu\.s\.(?:a\.)?|\bu\.s\b/g, "us")
+    .replace(/\byear[- ]to[- ]date\b/g, "ytd")
+    .replace(/\bhow many funding rounds\b/g, "how many rounds")
+    .replace(/\bquarter-over-quarter\b/g, "quarter over quarter")
+    .replace(/\bq([1-4])['’ ]?((?:19|20)\d{2})\b/g, "q$1 $2")
+    .replace(
+      /\b(?:top|largest|biggest)\s+(one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty)\b/g,
+      (s, number: string) => s.replace(number, String(quantity(number))),
+    )
     .replace(/['’]s\b/g, "")
-    .replace(/\b(?:two or more|2 or more|at least two|at least 2|more than once)\b/g, "multiple")
+    .replace(
+      /\b(?:two or more|2 or more|at least two|at least 2|more than once|more than one|more than 1)\b/g,
+      "multiple",
+    )
     .replace(/\b(?:selling|sell|sells|catering|caters|serving|serve|serves) (?:to )?/g, "")
     .replace(
-      /\b(one|two|three|four|five|ten) (?=largest|biggest)/g,
-      (word) =>
-        (({ one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10 }) as Record<string, number>)[word.trim()] +
-        " ",
+      /\b(one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty) (?=largest|biggest)/g,
+      (word) => quantity(word.trim()) + " ",
     )
     .replace(/\b(\d{1,2}) (largest|biggest)\b/g, "$2 $1")
+    .replace(/\bbetween\s+([\w -]+?)\s+and\s+(?=\w+)/g, "from $1 through ")
+    .replace(/\b(?:previous|last)\s+calendar\s+year\b/g, "last year")
     .replace(/year-over-year/g, "year over year")
     .replace(/month-over-month/g, "month over month")
     .replace(/\bwhat about\b/g, "about")
@@ -100,6 +159,14 @@ export function interpret(
     throw new AskError(
       "The repeat screen covers two or more matching financings. Try “Which companies raised multiple rounds?”",
     );
+  if (
+    /\b(?:more than|fewer than|less than|exactly|at least|at most|over|under|above)\s+\w+ (?:qualifying )?(?:rounds?|deals?|financings?)\b|\b(?:\d+|three|four|five) (?:or more )?(?:rounds|financings) (?:each|per company)\b/.test(
+      raw,
+    )
+  )
+    throw new AskError(
+      "The repeat screen supports at least two matching financings. Choose “multiple rounds” or remove the count condition.",
+    );
   const age = raw.match(/(\d+)\s*(?:–|—|-|to)\s*(\d+)\s*months? ago/);
   const dollars = /\$\s*(\d+(?:\.\d+)?)\s*(million|billion|mm|mn|bn|m|b)\b/i;
   const cleaned = normalize(
@@ -108,17 +175,62 @@ export function interpret(
       .replace(age?.[0] ?? "", "")
       .replace(dollars, ""),
   );
-  const identified = entity && !ref ? entity(cleaned) : undefined;
+  // Keep the issuer intact in constructions such as “Who led a round in Lumen?”
+  // before evaluating words that might otherwise be mistaken for geography.
+  const nameQuery = cleaned.replace(
+    /^(who (?:led|funded|backed)) (?:a |the )?(?:rounds?|financings?|deals?) (?:in|for|at|by) /,
+    "$1 ",
+  );
+  const identified = entity && !ref ? entity(nameQuery) : undefined;
   const q = identified
     ? (" " + cleaned + " ").replace(" " + normalize(identified) + " ", " ").trim()
     : cleaned;
   const drop = q.match(
     /\b(?:exclude|excluding|without|remove|strip out|take out) (?:the )?(?:(?:largest|biggest|top) )?(one|two|three|four|five|ten|\d+)\b/,
   );
-  const take = drop ? null : q.match(/\b(?:top|largest|biggest) (\d{1,2})\b/);
+  const take = drop ? null : q.match(/\b(?:top|largest|biggest) (\d{1,3})\b/);
+  if (/\b(?:outside|except|non|excluding all|excluding the us|other than|not|no|neither|minus)\b/.test(q))
+    throw new AskError(
+      "A negative filter would change the market. Choose one included region, stage or industry instead.",
+    );
+  if (
+    /\b(?:series [a-z]\d?|headquartered|headquarters|hq|located in|based in|by country|by city|by state|by province)\b/.test(
+      q,
+    )
+  )
+    throw new AskError(
+      "Choose a published region and stage. The market cubes do not support countries, cities or series letters.",
+    );
+  if (
+    unsupportedCountry(q) ||
+    /\b(?:canadian|uk|britain|german|england|korea|chinese|french|new york|california|london|san francisco|san diego|bay area|silicon valley|boston|berlin|paris|tokyo|chicago|north america|latin america|africa|middle east|asia pacific|emea|apac)\b/.test(
+      q,
+    )
+  )
+    throw new AskError(
+      "Choose a supported geography from Filters. Location words cannot be treated as product evidence.",
+    );
   const prev = /\b(?:new question|reset|start over)\b/.test(q) ? undefined : previous;
   const plan = { ...(prev ?? base) };
+  if (!prev && /\b(?:these|those|them)\b/.test(q) && !plan.selected && !plan.topic)
+    throw new AskError("Select a set of rounds or companies first so the follow-up has a clear scope.");
+  delete plan.requestTop;
+  const allMatches =
+    /\b(?:all|every) (?:matching )?(?:matches|results|deals|rounds|financings)\b|\b(?:clear|remove|reset) (?:the )?(?:rank|top \d+|selection|limit)\b/.test(
+      q,
+    );
+  if (allMatches || take) delete plan.selected;
+  if (drop || /\ball (?:rounds|sizes)\b/.test(q)) delete plan.removed;
+  if (plan.selected && plan.selected.release !== meta.runId)
+    throw new AskError("This selection belongs to another release. Start a new search.");
   const f = askPeriod(meta, raw.replace(age?.[0] ?? "", ""), plan.f);
+  if (
+    (plan.selected || plan.removed) &&
+    (f.from !== plan.f.from || f.to !== plan.f.to || f.compareFrom !== plan.f.compareFrom)
+  )
+    throw new AskError(
+      "These round IDs belong to a different period. Start a new search to change the comparison.",
+    );
   plan.f = f;
   if (/\b(?:worldwide|global|globally|all geographies|all regions)\b/.test(q)) f.geo = null;
   if (/\ball stages\b/.test(q)) f.stage = null;
@@ -126,12 +238,22 @@ export function interpret(
     f.leaf = f.branch = null;
     plan.segment = null;
   }
-  if (/\ball (?:themes|companies)\b/.test(q)) plan.theme = null;
+  if (/\ball themes\b/.test(q)) plan.theme = null;
+  if (/\ball companies\b/.test(q)) {
+    plan.topic = "";
+    plan.similar = false;
+    delete plan.entity;
+    delete plan.byLead;
+    delete plan.selected;
+    delete plan.age;
+    plan.repeat = false;
+  }
   if (/\ball (?:rounds|sizes)\b/.test(q)) {
     f.band = null;
     plan.min = 0;
     plan.strictMin = false;
     plan.drop = 0;
+    delete plan.removed;
     plan.lens = "all";
     delete f.omit;
   }
@@ -147,10 +269,12 @@ export function interpret(
     [/\blate(?:r)? stage\b/, "late"],
     [/\bventure growth\b/, "growth"],
   ] as const;
-  let remainder = q.replace(
-    /\b(?:start over|strip out|last full quarter|most recent quarter|year to date|year on year|month on month)\b/g,
-    "",
-  );
+  let remainder = q
+    .replace(/\b(?:clear|remove|reset) (?:the )?(?:rank|top \d+|selection|limit)\b/, "")
+    .replace(
+      /\b(?:start over|strip out|last full quarter|most recent quarter|year to date|year on year|month on month)\b/g,
+      "",
+    );
   for (const [dim, rules] of [
     ["geo", regionRules],
     ["stage", stageRules],
@@ -169,38 +293,45 @@ export function interpret(
       remainder = remainder.replace(re, "");
     }
   }
-  const compute = /\b(?:ai infrastructure|ai compute|gpu infrastructure|ml infrastructure)\b/.test(q);
-  const tags = compute ? [] : themes.filter((t) => t.test.test(q));
+  // Product intent takes precedence over overlapping theme vocabulary. A
+  // description can support “builds network security” without a theme tag.
+  const product =
+    /\b(?:build(?:s|ing)?|making|offer(?:s|ing)?|develop(?:s|ing)?|provid(?:e|es|ing)|selling|sell|sells|serving|serve|serves|similar to|peers of|like|helping)\b/.test(
+      question.toLowerCase(),
+    );
+  const compute =
+    !product && /\b(?:ai infrastructure|ai compute|gpu infrastructure|ml infrastructure)\b/.test(q);
+  const tags = compute || product ? [] : themes.filter((t) => t.test.test(q));
   if (tags.length > 1) throw new AskError("Choose one theme at a time. The tags can overlap.");
   if (tags.length) {
     plan.theme = tags[0].id;
     remainder = remainder.replace(tags[0].test, "");
   }
-  if (compute) plan.theme = null;
+  if (compute && !plan.topic) plan.theme = null;
   const selections = [...meta.leaves, ...meta.branches].sort((a, b) => b.name.length - a.name.length);
   const normalized = " " + remainder.replace(/\band\b/g, "").replace(/ +/g, " ") + " ";
-  const industry = selections.find((s) =>
-    normalized.includes(" " + normalize(s.name).replace(/ and /g, " ") + " "),
-  );
+  const industry = product
+    ? undefined
+    : selections.find((s) => normalized.includes(" " + normalize(s.name).replace(/ and /g, " ") + " "));
   if (industry) {
     f.branch = "branch" in industry ? String(industry.branch) : industry.id;
     f.leaf = "branch" in industry ? industry.id : null;
     if (!software(meta, f.leaf)) plan.segment = null;
     remainder = normalized.replace(" " + normalize(industry.name).replace(/ and /g, " ") + " ", " ");
   }
-  if (/\b(?:without|exclude|excluding|remove)\b/.test(q) && !drop)
+  if (/\b(?:without|exclude|excluding|remove)\b/.test(q) && !drop && !allMatches)
     throw new AskError(
       "Specify a number of rounds to exclude, for example “Exclude the three largest rounds”.",
     );
   if (drop) {
-    plan.drop = Number(
-      ({ one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10 } as Record<string, number>)[drop[1]] ?? drop[1],
-    );
+    plan.drop = quantity(drop[1]);
     if (!plan.drop || plan.drop > 25 || plan.lens !== "all")
       throw new AskError("Start with all rounds and exclude 1–25 largest rounds per period.");
     remainder = remainder.replace(drop[0], "");
   }
-  if (take) plan.take = Math.max(1, Math.min(25, Number(take[1])));
+  if (take && (+take[1] < 1 || +take[1] > 25))
+    throw new AskError("Choose a top list of 1 to 25 and open all matches for the complete ranking.");
+  if (take) plan.take = Number(take[1]);
   if (/\b(?:exclude|excluding|without|remove)\b/.test(q) && drop && !/\b(?:biggest|top|largest)\b/.test(q))
     throw new AskError("Specify which rounds to remove, such as “Exclude the three largest rounds”.");
   if (age) {
@@ -242,9 +373,16 @@ export function interpret(
   if (/\b(?:this quarter|next quarter|next month|next year|last week)\b/.test(q))
     throw new AskError("Specify a completed quarter or month, such as Q2 2025.");
   const sectors =
+    !product &&
     /\b(?:industries|sectors|industry|sector)\b/.test(q) &&
     (!industry || /\b(?:by|which|share|across)\b/.test(q));
-  const rounds = /\b(?:biggest|largest|top|list|show me|what deals|which deals|what rounds)\b/.test(q);
+  const rounds =
+    /\b(?:biggest|largest|top|list|show me|what deals|which deals|what rounds|which rounds|what financings|which financings)\b/.test(
+      q,
+    ) ||
+    (/\b(?:show|find|give)\b/.test(q) &&
+      /\b(?:rounds|deals|financings)\b/.test(q) &&
+      !/\b(?:how many|number of|count|volume|total|capital)\b/.test(q));
   const financial =
     /\b(?:investment|deals?|financings?|capital|vc|total|how much|how many|funding|volume|raised|growth|amount|market|trend|activity)\b/.test(
       q,
@@ -252,7 +390,18 @@ export function interpret(
   const rankedDeals =
     /\b(?:biggest|largest|top) (?:\d+ )?(?:\w+ )?(?:deals|financings|rounds)\b/.test(q) &&
     !/\b(?:who|which investors)\b/.test(q);
-  const byInvestor = !!identified && /\b(?:led by|backed by)\b/.test(q);
+  const investorRequest =
+    /\b(?:led by|backed by|funded by)\b/.test(q) ||
+    /\b(?:companies|rounds|deals|financings) did (?:lead|back|fund|invest)\b/.test(q);
+  if (
+    !identified &&
+    /\b(?:led by|backed by|funded by)\b/.test(q) &&
+    !/\b(?:led by|backed by|funded by) (?:these|those)\b/.test(q)
+  )
+    throw new AskError("I couldn’t verify that investor name. Choose a reported name in Investors.");
+  const byInvestor = !!identified && investorRequest;
+  if (take && /\b(?:valuation|valuations|discrepancies|flags)\b/.test(q) && /\b(?:deals|rounds)\b/.test(q))
+    throw new AskError("Choose a ranked financing list first, then ask for the valuation in those rounds.");
   const explicit = /\b(?:gap|flags?|mismatch|mismatches|discrepanc\w*)\b/.test(q)
     ? "flags"
     : /\b(?:valuations?|pricing)\b/.test(q)
@@ -273,6 +422,28 @@ export function interpret(
                     ? "market"
                     : undefined;
   if (explicit) plan.kind = explicit;
+  const rankRounds =
+    /\b(?:top|biggest|largest) \d+(?: \w+){0,4} (?:deals|rounds|financings)\b/.test(q) &&
+    !/\b(?:top|biggest|largest) \d+(?: \w+){0,2} (?:investors|leads|companies)\b/.test(q);
+  if (
+    take &&
+    (plan.kind === "rounds" || plan.kind === "companies" || (rankRounds && plan.kind === "investors"))
+  ) {
+    plan.requestTop = plan.take;
+    plan.selectionKind = plan.kind === "companies" && !rankRounds ? "companies" : "rounds";
+  } else if (
+    !drop &&
+    (plan.kind === "rounds" || plan.kind === "investors") &&
+    /\b(?:largest|biggest|top) (?:single )?(?:round|financing|deal)\b/.test(q)
+  ) {
+    plan.requestTop = 1;
+    plan.selectionKind = "rounds";
+    delete plan.selected;
+  }
+  if (plan.selected && plan.kind === "industries")
+    throw new AskError(
+      "Share calculations use a full market. Choose all matches before comparing industries.",
+    );
   if (sectors) {
     if (
       /\b(fewer|less|declining|falling|losing|shrinking) (?:deal|deals|rounds|volume|financings)\b/.test(q)
@@ -284,25 +455,52 @@ export function interpret(
     else if (/\b(gain|gained|gaining)\b/.test(q)) plan.share = "gainers";
     else plan.share = "all";
   }
-  if (identified) plan.byLead = byInvestor && /\bled by\b/.test(q);
+  if (identified) plan.byLead = byInvestor && /\b(?:led by|did lead)\b/.test(q);
   if (investors) plan.leads = /\b(?:led|leads?|leading|lead)\b/.test(q);
-  if (companies && !/\bthese companies\b/.test(q))
-    plan.repeat = /\b(?:repeat|multiple|twice|several)\b/.test(q);
+  if (companies && /\b(?:repeat|multiple|twice|several)\b/.test(q)) plan.repeat = true;
+  if (/\b(?:clear all|reset all|remove all) filters\b/.test(q))
+    throw new AskError("Start a new chat and use Filters to clear the dashboard selection.");
   if (
-    /\b(?:how many deals|deal count|number of deals|deal volume|how many rounds|how many financings)\b/.test(
+    /\b(?:(?:how many|number of)(?: \w+){0,8} (?:deals|rounds|financings)|deal count|deal volume)\b/.test(
       q,
     ) &&
     !sectors
   )
     f.measure = "n";
-  if (/\b(?:capital|dollars|amount|how much|funding)\b/.test(q)) f.measure = "cap";
+  else if (/\b(?:capital|dollars|amount|how much|funding)\b/.test(q)) f.measure = "cap";
   if (/\b(?:quarter|last|latest)\b/.test(q) && /\b(?:first|second|third|fourth) quarter\b/.test(q))
     throw new AskError("Write the quarter as Q1, Q2, Q3 or Q4 and a year.");
   const keywords = remainder
     .split(" ")
-    .filter((k) => !words.has(k) && !months.test(k) && !/^\d+$/.test(k))
+    .filter(
+      (k) =>
+        !words.has(k) &&
+        !months.test(k) &&
+        !/^\d+$/.test(k) &&
+        !(
+          product && /^(?:builds?|making|offers?|offering|develops?|developing|provides?|providing)$/.test(k)
+        ),
+    )
     .join(" ")
     .trim();
+  // A place name in a locative phrase is a possible hard constraint. Do
+  // not silently downgrade it to a company-description keyword.
+  if (!identified && keywords) {
+    for (const match of question.matchAll(/\b(?:in|from|across)\s+(?:the )?([A-Z][a-z]{2,})\b/g)) {
+      const candidate = normalize(match[1]);
+      if (
+        keywords.split(" ").includes(candidate) &&
+        !/^(?:enterprise|fintech|insurance|biotech|robotics|software|health|healthcare|payments|technology|security|construction|banking|education|cloud|energy|food|data)$/.test(
+          candidate,
+        )
+      )
+        throw new AskError(
+          "I couldn’t tell if “" +
+            match[1] +
+            "” is a location or product. Choose a region or describe what the company builds.",
+        );
+    }
+  }
   if (identified) {
     if (keywords)
       throw new AskError(
@@ -311,12 +509,21 @@ export function interpret(
           "” to this name. Ask about one company or investor at a time.",
       );
     plan.topic = identified;
+    plan.entity = identified;
     plan.similar = false;
   } else if (compute) {
+    if (prev?.topic && prev.topic !== "AI Infrastructure" && /\b(?:only|within|these|those)\b/.test(q))
+      throw new AskError(
+        "Choose one product screen. An infrastructure search would replace the current product filter.",
+      );
     plan.topic = "AI Infrastructure";
+    delete plan.entity;
+    delete plan.byLead;
     plan.similar = false;
   } else if (ref) {
     plan.topic = ref[1].trim();
+    delete plan.entity;
+    delete plan.byLead;
     plan.similar = true;
   } else if (keywords) {
     if (["industries", "market", "drivers", "pricing", "flags"].includes(plan.kind) && (explicit || prev))
@@ -325,12 +532,15 @@ export function interpret(
           keywords.slice(0, 55) +
           "” to a market filter. Try a question about companies matching those words.",
       );
+    if (prev?.topic && /\b(?:only|within|these|those)\b/.test(q) && normalize(prev.topic) !== keywords)
+      throw new AskError(
+        "This would replace the current product search. Start a new search or add a supported filter.",
+      );
     plan.topic = keywords;
+    delete plan.entity;
+    delete plan.byLead;
     plan.similar = false;
     if (!explicit) plan.kind = "companies";
-  } else if ((tags.length || industry) && !prev?.similar) {
-    plan.topic = "";
-    plan.similar = false;
   }
   if (
     !explicit &&

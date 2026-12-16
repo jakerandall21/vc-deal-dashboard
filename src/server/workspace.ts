@@ -2,7 +2,10 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { applyEdit, initialWorkspace, Validation, type Workspace } from "../lib/workspace";
 
-export const pilotPath = "atlas/pilot/workspace-v1.enc";
+// Candidate workspace writes must never change the existing pilot library.
+export const pilotPath = process.env.ATLAS_CANDIDATE === "1"
+  ? "atlas/research/workspace-v1.enc"
+  : "atlas/pilot/workspace-v1.enc";
 function workspaceKey() {
   const source = Buffer.from(process.env.DATA_KEY ?? "", "base64");
   if (source.length !== 32) throw Error("Workspace unavailable");

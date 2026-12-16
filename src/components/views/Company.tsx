@@ -67,9 +67,10 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
     .filter(same)
     .sort((a, b) => b.date.localeCompare(a.date));
   const inScope = all.filter(same),
+    selectedIds = new Set(inScope.map((d) => d.id)),
     selected = totalRows(inScope);
   const r = history.find((d) => d.id === st.round) ?? deal;
-  const outside = !inScope.some((x) => x.id === r.id);
+  const outside = !selectedIds.has(r.id);
   const max = Math.max(...history.map((d) => d.size));
   const { watched } = useLibrary(props);
   const shared = st.desk === "watch" && !!st.space;
@@ -84,7 +85,9 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
     const byID = new Map(companies(all).map((c) => [c.id, c.latest]));
     navigation = [...new Set(ids)].flatMap((id) => byID.get(id) ?? []);
   }
-  const i = navigation.findIndex((d) => (ids ? companyKey(d) === companyKey(deal) : d.id === deal.id));
+  const i = navigation.findIndex((d) =>
+    ids || st.desk === "companies" ? companyKey(d) === companyKey(deal) : d.id === deal.id,
+  );
   const prev =
     i > 0
       ? navigation
@@ -165,7 +168,12 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
               deal: null,
               origin: null,
               ...(back === "deals"
-                ? { page: st.desk === "rounds" && i >= st.topN ? Math.floor(i / st.topN) + 1 : null }
+                ? {
+                    page:
+                      ["rounds", "companies"].includes(st.desk) && i >= st.topN
+                        ? Math.floor(i / st.topN) + 1
+                        : null,
+                  }
                 : { v: back, ...(back === "overview" && st.backTheme ? { theme: st.backTheme } : {}) }),
             });
           }}
@@ -254,15 +262,33 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
                 {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"}
               </strong>{" "}
               in selection
+              {st.desk === "companies" && st.find.trim() && " · Matching “" + st.find.trim() + "”"}
               {st.desk === "investors" && st.investor
                 ? ` · ${st.role === "leads" ? "Led by" : "With"} ${st.investor}`
                 : ""}
             </span>
           </p>
+          {history.some((d) => !selectedIds.has(d.id)) && (
+            <div className={interior.historyKey}>
+              <span>In Selection</span>
+              <span>Outside Selection</span>
+            </div>
+          )}
           <div className="events">
             {history.map((d) => (
-              <button key={d.id} aria-pressed={d.id === r.id} onClick={() => set({ round: d.id }, true)}>
-                <span title={fmtDate(d.date)}>{monthLabel(meta.months[d.m])}</span>
+              <button
+                key={d.id}
+                aria-pressed={d.id === r.id}
+                data-outside={!selectedIds.has(d.id) || undefined}
+                title={selectedIds.has(d.id) ? "In Selection" : "Outside Selection"}
+                onClick={() => set({ round: d.id }, true)}
+              >
+                <span title={fmtDate(d.date)}>
+                  {monthLabel(meta.months[d.m])}
+                  <small className="sr-only">
+                    {selectedIds.has(d.id) ? "In Selection" : "Outside Selection"}
+                  </small>
+                </span>
                 <b>{d.series || d.type}</b>
                 <i>
                   <u style={{ width: (100 * d.size) / max + "%" }} />

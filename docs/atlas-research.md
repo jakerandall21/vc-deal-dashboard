@@ -4,10 +4,12 @@ See [Team Pilot](pilot.md) for shared workspaces, access controls and protected 
 
 ## Ask Atlas
 
-Open **Ask Atlas** in the header or type a question in **Search** and select **Ask Atlas About This**. Start with the displayed market and dates. Each follow-up keeps the last successful selection until you change it. **New Chat** returns to the dashboard selection. Check the dates and coverage on each answer, especially when moving from the full market to individual financings.
+Open **Search or Ask** with ⌘K or Ctrl K. Select a named profile, type a product phrase to discover companies, or ask a question. The action shown above the list tells you how Atlas will use the text. Start with the displayed market and dates. Each follow-up keeps the last successful selection until you change it. **New Chat** returns to the dashboard selection. Check the dates and coverage on each answer, especially when moving from the full market to individual financings.
 
 | Try This | What to Check |
 | --- | --- |
+| Show the top five rounds in 2025 | Follow with “Who led these rounds?” Compare **Selected IDs** with the five original rounds. **All Matches** includes the larger eligible population. |
+| Median post-money valuation | Review the priced sample, missing records and middle observations. |
 | What drove the change in funding in November 2026? | Compare company contributions with the same month a year earlier. The aggregate remainder stays visible. |
 | Exclude the three largest rounds | Each period drops its own largest matching financings. Expand **Sources & Calculation** to see the IDs, amounts and both original totals. |
 | Which industries gained share with fewer deals? | Each change is in percentage points of the selected market's capital. |
@@ -16,9 +18,11 @@ Open **Ask Atlas** in the header or type a question in **Search** and select **A
 
 **Coverage.** Market totals use the same validated monthly cubes as the dashboard. Company, investor, theme, valuation and keyword questions cover recorded $100M+ rounds only. A named investor's round size represents the full financing. Similarity uses shared terms from the named company's latest recorded round. The time since a raise uses the latest recorded $100M+ round through the end of the release. Smaller financings may have occurred since.
 
-**Search and privacy.** A local question parser selects a supported calculation. Text retrieval ranks field-weighted terms by frequency and rarity across the recorded corpus, with a limited synonym list. Product searches require all retained terms. Answers use calculations and source excerpts. No model provider, embeddings service, PitchBook call or stored chat transcript is involved. The tab retains up to 12 turns in memory. Use specific names and dates. If the scope looks wrong, start a new chat or use dashboard filters.
+**Search and privacy.** The browser interprets questions and runs the financial ledger. Search uses field-weighted BM25, a versioned concept dictionary and MiniLM similarity. The private semantic endpoint receives the product topic and release. It returns scores aligned to the encrypted release. Atlas ranks eligible records in the selected periods, fuses rankings and checks the source text. An embeddings outage leaves a labeled keyword and concept search available. Related candidates never enter the calculation. Descriptions reflect the available profile and cannot establish what was sold at an earlier date.
 
-**Sharing.** Use **Save Team View** to share a reproducible dashboard selection and fixed dates. When Atlas cannot reproduce the full search in a URL, **Open Source Market** opens the underlying selection. **Export Results** includes matching IDs where available. Handle downloads as private data.
+**Ask the Sources.** Pick Product, Customers, Use of Funds or Round Terms to inspect up to three cited companies. The browser sends only a question type, release and selected deal IDs. Local FLAN-T5 proposes a phrase from the description or financing synopsis. The server and browser both check character offsets and context. Only original text appears. Highlighting is a reading aid. Check the full passage for timing and customer fit. Missing text, abstentions and outages are explicit. Financial answers are computed without model output. Issuer announcements and SEC filings are separate references in the evidence inspector.
+
+**Sharing.** The latest 12 turns stay in tab memory. **Save Team View** stores a name, normalized plan including the topic and any frozen selections, fixed dates, release, retrieval mode and a SHA-256 digest in the private team library. It does not save chats, model highlights or source passages. A teammate opens a link with an opaque answer ID, fixed dates and measure. The app checks the active workspace, link and release, reruns the same search and checks the original IDs, source fields, cube cells and outputs against the digest. A difference withholds the answer. Team views use the shared taxonomy. **Open Source Market** deliberately opens the broader market for analysis that cannot be represented by page filters. **Sources & Calculation** separates result, selection, all-match and source-cell exports. Keep these downloads private.
 
 **Release checks.** The protected build asks one question for every month and every full trailing year. It compares both sides against independently summed source cells in cents, checks the latest exclusions, verifies full-history deal IDs and recomputes every valuation flag. The build logs include counts only.
 

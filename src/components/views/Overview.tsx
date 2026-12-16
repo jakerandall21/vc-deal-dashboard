@@ -734,6 +734,20 @@ export function Overview(props: Props) {
                 warn("");
                 preview(selectPeriod(f, a, b));
               }}
+              drivers={
+                canPreview && old && !p.l.below && !st.segment && lens !== "m100"
+                  ? () =>
+                      window.dispatchEvent(
+                        new CustomEvent("atlas:ask", {
+                          // Themes narrow the records list, never the timeline.
+                          detail:
+                            "What drove the change in " +
+                            (f.measure === "cap" ? "funding" : "deal count") +
+                            (st.theme ? " across all themes?" : "?"),
+                        }),
+                      )
+                  : undefined
+              }
               calculation={() => props.explain(f.measure)}
               table={() => table(true)}
               cancel={cancel}

@@ -1,0 +1,97 @@
+.brief,
+.note {
+  font-size: 13px;
+  line-height: 1.48;
+  color: var(--muted);
+  margin-top: 12px;
+}
+.note strong,
+.brief strong {
+  color: var(--ink);
+  display: block;
+  font-weight: 580;
+}
+.brief > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  list-style: none;
+  letter-spacing: -0.015em;
+  font-size: 14px;
+  color: var(--evergreen);
+  font-weight: 550;
+}
+.brief > summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.brief > summary svg {
+  height: 14px;
+  width: 14px;
+}
+.brief[open] > summary svg {
+  transform: rotate(90deg);
+}
+.brief > summary::-webkit-details-marker {
+  display: none;
+}
+.brief summary {
+  cursor: pointer;
+}
+.brief p {
+  margin: 4px 0 10px;
+}
+.controls {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 10px 0 15px;
+}
+.controls button {
+  font-size: 13px;
+  letter-spacing: -0.01em;
+  padding: 6px 9px;
+  min-height: 34px;
+  color: var(--evergreen);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+}
+.controls button:hover {
+  border-color: var(--evergreen);
+}
+.controls [aria-pressed="true"] {
+  background: var(--evergreen);
+  color: white;
+}
+.brief section {
+  border-top: 1px solid var(--line);
+  margin: 12px 0;
+  padding-top: 12px;
+}
+.brief a {
+  font-weight: 600;
+  color: var(--evergreen);
+  font-size: 15px;
+}
+.brief small {
+  display: block;
+  font-size: 12px;
+  margin: 2px 0 8px;
+}
+.brief blockquote {
+  margin: 6px 0;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.55;
+}
+.brief mark {
+  background: #ffdfcd;
+  color: var(--ink);
+}
+.brief a svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+}

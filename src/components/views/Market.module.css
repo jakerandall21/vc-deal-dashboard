@@ -96,7 +96,7 @@
   color: var(--evergreen);
   letter-spacing: -0.075em;
 }
-.measure:nth-child(2) .metric b {
+.measure[data-active="false"] .metric b {
   font-size: clamp(40px, 4vw, 56px);
   letter-spacing: -0.06em;
   color: var(--ink);
@@ -311,7 +311,7 @@
   .metric b {
     font-size: 52px;
   }
-  .measure:nth-child(2) .metric b {
+  .measure[data-active="false"] .metric b {
     font-size: 40px;
   }
   .dates > div button {
@@ -391,7 +391,7 @@
     font-size: 13px;
   }
   .metric b,
-  .measure:nth-child(2) .metric b {
+  .measure[data-active="false"] .metric b {
     font-size: clamp(29px, 8.6vw, 45px);
     line-height: 1.1;
   }
@@ -460,7 +460,7 @@
 }
 @media (max-width: 365px) {
   .metric b,
-  .measure:nth-child(2) .metric b {
+  .measure[data-active="false"] .metric b {
     font-size: 26px;
   }
   .industry {

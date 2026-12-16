@@ -129,7 +129,7 @@ export function Industries(props: Props) {
               </span>
               <span>Capital</span>
               <span>Deals</span>
-              <span>Share</span>
+              <span>{m === "cap" ? "Capital" : "Deal"} Share</span>
               <span>Change</span>
               <span />
             </div>
@@ -166,7 +166,14 @@ export function Industries(props: Props) {
                       </span>
                       <span className={m === "cap" ? "emph" : ""}>{fmtCap(r.total.cap)}</span>
                       <span className={m === "n" ? "emph" : ""}>{fmtN(r.total.n)}</span>
-                      <span>{share(r.total[m], z[m])}</span>
+                      <span className={interior.portion}>
+                        {share(r.total[m], z[m])}
+                        {!taxonomy && z[m] > 0 && (
+                          <em aria-hidden>
+                            <b style={{ width: (100 * r.total[m]) / z[m] + "%" }} />
+                          </em>
+                        )}
+                      </span>
                       <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
                       <Icon name={r.residual ? "info" : "right"} />
                     </button>

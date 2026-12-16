@@ -418,8 +418,12 @@ function ViewRow({ p, v, close }: PanelProps & { v: TeamView }) {
   );
   const detail = available
     ? [
-        v.months ? "Live · " + v.months + "M" : "Fixed",
-        filterText(meta, st.f),
+        v.snapshot ? "Saved Answer" : v.months ? "Live · " + v.months + "M" : "Fixed",
+        v.snapshot
+          ? v.snapshot.plan.kind === "flags"
+            ? "Valuation Review"
+            : v.snapshot.plan.topic || "Recheck on Open"
+          : filterText(meta, st.f),
         theme ? (st.without ? "Excluding " : "") + theme.name : null,
         st.lens !== "all" ? lensLabels[st.lens] : null,
         st.f.measure === "n" ? "Deal Count" : null,
@@ -439,7 +443,11 @@ function ViewRow({ p, v, close }: PanelProps & { v: TeamView }) {
   return (
     <div className={s.row}>
       {available ? (
-        <Link href={path + "&reviews=team"} prefetch={false} onClick={close}>
+        <Link
+          href={path + "&reviews=team" + (v.snapshot ? "&answer=" + encodeURIComponent(v.id) : "")}
+          prefetch={false}
+          onClick={close}
+        >
           {label} <Icon name="right" />
         </Link>
       ) : (

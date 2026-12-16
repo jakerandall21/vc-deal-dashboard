@@ -12,6 +12,9 @@ if (process.env.VERCEL_ENV === "preview") {
   if (!process.env.DATA_KEY) throw Error("Preview requires the encrypted snapshot key.");
   const require = createRequire(import.meta.url);
   const dir = "work/preview-checks";
+  const neural = process.env.ATLAS_NEURAL === "1";
+  if (neural)
+    execFileSync(process.execPath, ["scripts/search-models.mjs", "--offline"], { stdio: "inherit" });
   execFileSync(
     process.execPath,
     [
@@ -35,8 +38,12 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/marketMap.ts",
       "src/lib/periods.ts",
       "src/lib/ask.ts",
+      "src/lib/askEvidence.ts",
+      "src/lib/replay.ts",
+      "src/lib/publicBrief.ts",
       "src/app/api/data/[name]/route.ts",
       "src/app/api/workspace/route.ts",
+      ...(neural ? ["src/app/api/semantic/route.ts", "src/app/api/brief/route.ts"] : []),
     ],
     { stdio: "inherit" },
   );
@@ -49,26 +56,28 @@ if (process.env.VERCEL_ENV === "preview") {
     if (!response.ok || !response.headers.get("X-Data-Gzip")) throw Error("Encrypted release unavailable.");
     return JSON.parse(gunzipSync(Buffer.from(await response.arrayBuffer())));
   };
-  let report;
+  let report, input;
   try {
     const meta = await read("meta");
     if (meta.runId === "SYNTHETIC") throw Error();
-    report = verify(
-      {
-        meta,
-        cubes: await read("cubes"),
-        deals: await read("deals"),
-        publicSet: await read("form-d"),
-        registry: await read("issuers"),
-      },
-      resolve(dir, "lib"),
-    );
+    input = {
+      meta,
+      cubes: await read("cubes"),
+      deals: await read("deals"),
+      publicSet: await read("form-d"),
+      registry: await read("issuers"),
+    };
+    report = verify(input, resolve(dir, "lib"));
   } catch {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
   console.log("Atlas encrypted release verified", JSON.stringify(report));
+  if (neural) {
+    const { verifySemantic } = await import("./verify-semantic.mjs");
+    console.log("Atlas semantic search verified", JSON.stringify(await verifySemantic(input, dir)));
+  }
   if (process.env.ATLAS_PILOT_HOST) {
-    const {verifyWorkspace} = await import("./verify-workspace.mjs");
+    const { verifyWorkspace } = await import("./verify-workspace.mjs");
     await verifyWorkspace(dir, process.env.ATLAS_PILOT_HOST);
   }
 }

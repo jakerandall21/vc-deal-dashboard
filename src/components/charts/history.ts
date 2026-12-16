@@ -10,6 +10,7 @@ export type HistoryPlotProps = {
   compare: { from: number; to: number } | null; // preceding, non-overlapping comparison
   company: string | null;
   select: (from: number, to: number) => void; // inclusive month indices
+  drivers?: () => void;
   calculation: () => void;
   table: () => void; // a parent-owned accessible data dialog
   preview: (from: number, to: number) => void; // live range update while dragging

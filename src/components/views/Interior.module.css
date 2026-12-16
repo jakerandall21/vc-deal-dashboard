@@ -126,3 +126,66 @@ section.desk {
   display: block;
   color: var(--ink);
 }
+
+.historyKey,
+.historyKey span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.historyKey {
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.historyKey span::before {
+  content: "";
+  width: 16px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--evergreen);
+}
+.historyKey span:last-child::before {
+  background: repeating-linear-gradient(135deg, #61766d 0 1.5px, #e4ebe6 1.5px 4px);
+}
+.transactions summary {
+  padding: 14px 0;
+  color: var(--evergreen);
+  font-weight: 540;
+  font-size: 14px;
+  cursor: pointer;
+}
+.transactions summary:hover {
+  text-decoration: underline;
+}
+.portion {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+.portion em {
+  position: absolute;
+  top: calc(100% + 3px);
+  right: 0;
+  width: min(100%, 54px);
+  height: 3px;
+  background: #e4eae2;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.portion b {
+  display: block;
+  height: 100%;
+  background: var(--evergreen);
+}
+
+
+@media (max-width: 380px) {
+  .intro .heading :global(.miniTabs) button {
+    padding-inline: 6px;
+    font-size: 12px;
+    min-height: 33px;
+    white-space: nowrap;
+  }
+}

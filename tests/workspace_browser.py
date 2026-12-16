@@ -134,7 +134,8 @@ with subprocess.Popen(["node", "tests/pilot-repository.mjs"], stdin=subprocess.P
     for page in (a, b):
         page.keyboard.press("Escape")
         expect(dialog(page)).not_to_be_visible()
-    button(a, "Ask Atlas").click()
+    button(a, "Search or Ask Atlas").click()
+    a.get_by_role("button",name=re.compile("^Ask Atlas")).click()
     question = "What drove the change in November funding?"
     field = a.get_by_label("Ask a Question")
     field.fill(question)
@@ -152,6 +153,11 @@ with subprocess.Popen(["node", "tests/pilot-repository.mjs"], stdin=subprocess.P
     expect(b).to_have_url(re.compile("from=2025-11"))
     expect(b).to_have_url(re.compile("compare=2024-11"))
     expect(b).to_have_url(re.compile("asof=SYNTHETIC"))
+    saved=b.get_by_role("dialog",name="Ask Atlas")
+    expect(saved).to_contain_text("Saved Answer · November Review")
+    expect(saved).to_contain_text("Capital Was Flat")
+    expect(saved).not_to_contain_text(question)
+    expect(saved.get_by_role("alert")).to_have_count(0)
     assert not errors, errors
     browser.close()
     repo.stdin.close()

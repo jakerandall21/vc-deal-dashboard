@@ -11,6 +11,7 @@ import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
 import { scoped } from "./util";
 import { Company, Mark } from "./Company";
+import { CompanyGroups, groupMatches, companyOrder, exportGroups } from "./CompanyGroups";
 import interior from "./Interior.module.css";
 
 function rows({ l, st }: Props) {
@@ -194,8 +195,9 @@ export function DealPreview(props: Props) {
   );
 }
 export function Deals(props: Props) {
-  // A desk change clears the URL search. Reset the corresponding local input too.
-  return <Desk key={props.st.desk} {...props} />;
+  // Market changes clear URL search. Clear the corresponding local input too.
+  const { desk, f, theme, segment } = props.st;
+  return <Desk key={JSON.stringify([desk, f, theme, segment])} {...props} />;
 }
 function Desk(props: Props) {
   const { data, l, set, st } = props,
@@ -216,6 +218,8 @@ function Desk(props: Props) {
         '[data-deal="' + CSS.escape(lastDeal.current) + '"]',
       );
       if (row) {
+        const section = row.closest("details");
+        if (section) section.open = true;
         row.focus({ preventScroll: true });
         row.scrollIntoView({ block: "center" });
       }
@@ -223,6 +227,7 @@ function Desk(props: Props) {
     }
   }, [st.deal]);
   const all = rows(props),
+    companyCount = new Set(all.map((d) => d.companyId).filter(Boolean)).size,
     total = totalRows(all);
   const needle = search.trim().toLowerCase();
   const matches = needle
@@ -237,24 +242,48 @@ function Desk(props: Props) {
   const leaf = meta.leaves.find((x) => x.id === st.f.leaf);
   const branch = meta.branches.find((x) => x.id === st.f.branch);
   const segment = segments.find((x) => x.id === st.segment);
-  const page = Math.min(st.page, Math.max(1, Math.ceil(matches.length / st.topN)));
+  const grouped = st.desk === "companies" ? groupMatches(matches, st.sort) : null;
+  const results = grouped?.groups.length ?? matches.length;
+  const unit = !grouped
+    ? results === 1
+      ? "round"
+      : "rounds"
+    : grouped.unlinked
+      ? results === 1
+        ? "group"
+        : "groups"
+      : results === 1
+        ? "company"
+        : "companies";
+  const page = Math.min(st.page, Math.max(1, Math.ceil(results / st.topN)));
   const offset = (page - 1) * st.topN,
-    visible = matches.slice(offset, offset + st.topN);
+    visible = matches.slice(offset, offset + st.topN),
+    visibleGroups = grouped?.groups.slice(offset, offset + st.topN),
+    end = offset + (visibleGroups?.length ?? visible.length);
   const ranking = st.desk === "investors";
   const theme = themes.find((t) => t.id === st.theme);
   const shareKnown = !props.blocked && l.cur.total.cap > 0;
   const ready = !!data.deals && !l.below;
   const portfolio =
     st.desk === "investors" && st.investor ? investorHistory(all, st.investor, st.role === "leads") : null;
-  const selected = (portfolio ?? all).find((d) => d.id === st.deal);
+  if (grouped && !grouped.valid)
+    return (
+      <p role="alert">Company totals differ from the matching rounds. Review reconciliation in Methods.</p>
+    );
+  const scope = portfolio ?? (grouped ? matches : all);
+  const selected = scope.find((d) => d.id === st.deal);
   if (st.deal && ready)
     return selected ? (
       <Company
         key={selected.id}
         props={props}
         deal={selected}
-        list={portfolio ?? (st.desk === "rounds" ? matches : all)}
-        all={portfolio ?? all}
+        list={
+          grouped
+            ? grouped.groups.map((g) => g.latest)
+            : (portfolio ?? (st.desk === "rounds" ? matches : all))
+        }
+        all={scope}
       />
     ) : (
       <>
@@ -289,17 +318,20 @@ function Desk(props: Props) {
               !props.blocked && <InvestorControls p={props} />
             ) : (
               <div className="tabs miniTabs" data-no-export role="group" aria-label="Company View">
-                {Object.entries({ rounds: "Rounds", compare: "Compare", watch: "Watchlist" }).map(
-                  ([id, title]) => (
-                    <button
-                      key={id}
-                      aria-pressed={st.desk === id}
-                      onClick={() => set({ desk: id === "rounds" ? null : id })}
-                    >
-                      {title}
-                    </button>
-                  ),
-                )}
+                {Object.entries({
+                  companies: "By Company",
+                  rounds: "Rounds",
+                  compare: "Compare",
+                  watch: "Watchlist",
+                }).map(([id, title]) => (
+                  <button
+                    key={id}
+                    aria-pressed={st.desk === id}
+                    onClick={() => set({ desk: id === "rounds" ? null : id })}
+                  >
+                    {title}
+                  </button>
+                ))}
               </div>
             ))}
         </div>
@@ -318,6 +350,12 @@ function Desk(props: Props) {
             >
               {fmtCap(total.cap)}
             </button>
+            {!!companyCount && !ranking && (
+              <>
+                {" "}
+                · {fmtN(companyCount)} identified {companyCount === 1 ? "company" : "companies"}
+              </>
+            )}
             {shareKnown && (
               <>
                 {" "}
@@ -336,6 +374,7 @@ function Desk(props: Props) {
       </div>
       {ready &&
         st.desk !== "rounds" &&
+        !grouped &&
         (props.blocked ? (
           <p>Review reconciliation in Methods.</p>
         ) : st.desk === "investors" ? (
@@ -343,7 +382,7 @@ function Desk(props: Props) {
         ) : (
           <CompanyDesk p={props} all={all} />
         ))}
-      {ready && st.desk === "rounds" && (
+      {ready && (st.desk === "rounds" || grouped) && (
         <>
           <div className={`dtools ${interior.search}`}>
             <label>
@@ -351,7 +390,7 @@ function Desk(props: Props) {
               <input
                 type="search"
                 aria-label="Search Company or Investor"
-                placeholder="Search Company or Investor"
+                placeholder="Filter by Company or Investor"
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -359,16 +398,27 @@ function Desk(props: Props) {
               />
             </label>
             <div>
-              <button className="txt" aria-pressed={quick} onClick={() => peek(!quick)}>
-                Quick View{quick ? " ✓" : ""}
-              </button>
-              <Picker label="Sort Deals" value={st.sort} choices={order} onChange={(sort) => set({ sort })} />
+              {!grouped && (
+                <button className="txt" aria-pressed={quick} onClick={() => peek(!quick)}>
+                  Quick View{quick ? " ✓" : ""}
+                </button>
+              )}
+              <Picker
+                label={grouped ? "Sort Companies" : "Sort Deals"}
+                value={st.sort}
+                choices={grouped ? companyOrder : order}
+                onChange={(sort) => set({ sort })}
+              />
               <button
-                disabled={!visible.length}
+                disabled={!results}
                 className="download"
-                title="Export Visible Rows"
-                aria-label="Export Visible Rows"
-                onClick={() => exportRows(visible, props, offset, search, matches.length)}
+                title={grouped ? "Export Visible Companies" : "Export Visible Rows"}
+                aria-label={grouped ? "Export Visible Companies" : "Export Visible Rows"}
+                onClick={() =>
+                  visibleGroups
+                    ? exportGroups(props, visibleGroups, offset, search, results)
+                    : exportRows(visible, props, offset, search, matches.length)
+                }
               >
                 <Icon name="export" />
               </button>
@@ -376,11 +426,25 @@ function Desk(props: Props) {
           </div>
           {needle && (
             <p role="status">
-              {fmtN(matches.length)} {matches.length === 1 ? "match" : "matches"} ·{" "}
+              {fmtN(matches.length)} {matches.length === 1 ? "matching round" : "matching rounds"} ·{" "}
               {fmtCap(totalRows(matches).cap)} of {fmtCap(total.cap)} recorded
             </p>
           )}
-          {visible.length ? (
+          {!!grouped?.unlinked && (
+            <p>
+              {fmtN(grouped.unlinked)}{" "}
+              {grouped.unlinked === 1 ? "round without a company ID is" : "rounds without company IDs are"}{" "}
+              listed separately.
+            </p>
+          )}
+          {visibleGroups?.length && grouped ? (
+            <CompanyGroups
+              groups={visibleGroups}
+              needle={needle}
+              p={props}
+              max={Math.max(...grouped.groups.map((g) => g.total.cap))}
+            />
+          ) : visible.length ? (
             <Rounds props={props} offset={offset} items={visible} needle={needle} quick={quick} />
           ) : (
             <p>
@@ -394,8 +458,8 @@ function Desk(props: Props) {
           )}
           <div className="row pager">
             <span>
-              {matches.length ? fmtN(offset + 1) + "–" + fmtN(offset + visible.length) + " of " : ""}
-              {fmtN(matches.length)} {matches.length === 1 ? "round" : "rounds"}
+              {results ? fmtN(offset + 1) + "–" + fmtN(end) + " of " : ""}
+              {fmtN(results)} {unit}
             </span>
             <Picker
               label="Rows Per Page"
@@ -408,16 +472,15 @@ function Desk(props: Props) {
                 <Icon name="left" />
                 Previous
               </button>
-              <button
-                disabled={offset + visible.length >= matches.length}
-                onClick={() => set({ page: page + 1 })}
-              >
+              <button disabled={end >= results} onClick={() => set({ page: page + 1 })}>
                 Next
                 <Icon name="arrow" />
               </button>
             </div>
           </div>
           <p className="small">
+            {grouped &&
+              "Company totals include the matching rounds only. Open the round count to inspect them. "}
             Industry, HQ and description reflect current company attributes. Estimated sizes are marked.
           </p>
         </>

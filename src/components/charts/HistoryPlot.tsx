@@ -394,6 +394,19 @@ export function HistoryPlot(props: HistoryPlotProps) {
           <span>{choosing ? "Release to apply" : "Drag to Select"}</span>
           <span>{choosing ? "Enter to apply · Esc to cancel" : "Shift + arrows to select"}</span>
         </span>
+        {props.drivers && (
+          <button
+            data-no-export
+            className={s.drivers}
+            onClick={props.drivers}
+            disabled={choosing}
+            aria-haspopup="dialog"
+            title="Explain Change in Ask Atlas"
+          >
+            Explain Change
+            <Icon name="arrow" />
+          </button>
+        )}
         <button
           data-no-export
           className={s.table}

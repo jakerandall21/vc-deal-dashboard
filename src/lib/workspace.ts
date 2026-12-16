@@ -1,8 +1,10 @@
+import { validSnapshot, type AnswerSnapshot } from "./answerSnapshot";
 import type { SavedView } from "./research";
 
 // One edit boundary for the pilot. Members share the same data entitlement.
 // Only view definitions and stable company keys belong here, never deal rows or metrics.
-export type TeamView = SavedView & { id: string; archived?: boolean };
+type SharedView = SavedView & { snapshot?: AnswerSnapshot };
+export type TeamView = SharedView & { id: string; archived?: boolean };
 export type Space = {
   id: string;
   name: string;
@@ -14,7 +16,7 @@ export type Workspace = { schema: 1; revision: number; spaces: Space[] };
 export type Edit =
   | { type: "create"; name: string }
   | { type: "rename"; space: string; name: string }
-  | { type: "save"; space: string; view: SavedView }
+  | { type: "save"; space: string; view: SharedView }
   | { type: "archive" | "restore"; space: string; viewId?: string }
   | { type: "watch" | "unwatch"; space: string; key: string };
 
@@ -87,7 +89,7 @@ function ordinal(value: string | null) {
   assert(value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value));
   return Number(value.slice(0, 4)) * 12 + Number(value.slice(5));
 }
-function cleanView(view: SavedView, space: Space): SavedView {
+function cleanView(view: SharedView, space: Space): SharedView {
   assert(
     view && typeof view.query === "string" && view.query.length <= 5000,
     "This view is too large to share.",
@@ -104,7 +106,21 @@ function cleanView(view: SavedView, space: Space): SavedView {
   else assert(lag === null);
   if (months) assert(liveAllowed(p) && !p.has("asof"));
   else assert(p.get("asof"));
-  return { name: unique(view.name, space.views), months, lag, query };
+  const { snapshot } = view;
+  if (snapshot !== undefined) {
+    assert(
+      !months && validSnapshot(snapshot) && snapshot.release === p.get("asof"),
+      "This answer cannot be replayed. Review the selection.",
+    );
+    assert(Array.from(p.keys()).every((k) => ["from", "to", "compare", "asof", "ms"].includes(k)));
+    const f = snapshot.plan.f;
+    assert(p.get("ms") === f.measure && ordinal(snapshot.calendarStart) + f.from === start);
+    assert(
+      length === f.to - f.from + 1 &&
+        (f.compareFrom != null && f.compareFrom >= 0 ? lag === f.from - f.compareFrom : lag === null),
+    );
+  }
+  return { name: unique(view.name, space.views), months, lag, query, ...(snapshot ? { snapshot } : {}) };
 }
 export function applyEdit(current: Workspace, edit: Edit): Workspace {
   assert(edit && typeof edit === "object");
