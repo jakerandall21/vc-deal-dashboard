@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { verifyCuts, verifyWindows } from "./reference.mjs";
 import { resolve } from "node:path";
 const require = createRequire(import.meta.url);
 
@@ -142,6 +143,27 @@ export function verify(input, lib) {
   const { rollingSeries, attribution, companyChanges } = require(resolve(lib, "rolling.js"));
   const { capitalIndex, quality } = require(resolve(lib, "capital.js"));
   const { lenses } = require(resolve(lib, "surface.js"));
+  const { query } = require(resolve(lib, "query.js"));
+  const { structure, acceleration } = require(resolve(lib, "structure.js"));
+  const reference = {
+    ...verifyCuts(input, (cut) => query(input.cubes, meta, cut, "m")),
+    ...verifyWindows(input, f, (lens, filter) => {
+      const series = rollingSeries(input, filter, lens, gaps);
+      const book = ledger(project(input, filter, lens), filter, gaps);
+      const identity = structure(book, evidenceIndex);
+      if (filter.to >= 35) {
+        const speed = acceleration(input, filter, lens, gaps);
+        check(speed && equal(sum(speed.rows.map((x) => x.now)), book.cur.total), "Acceleration mismatch");
+      }
+      check(
+        !book.issues.length &&
+          equal(book.cur.total, series.points.at(-1).total) &&
+          equal(sum([identity.mega, identity.mid, identity.residual]), book.cur.total),
+        "Structure comparison failed",
+      );
+      return series;
+    }),
+  };
   const capital = capitalIndex(deals);
   const rolling = {
     windows: 0,
@@ -315,8 +337,9 @@ export function verify(input, lib) {
     }
   }
   return {
-    publicCoverage,
+    reference,
     rolling,
+    publicCoverage,
     sourcePassed: meta.checks.filter((c) => c.status === "pass").length,
     sourceTotal: meta.checks.length,
     defaultScenarios: primary.length,

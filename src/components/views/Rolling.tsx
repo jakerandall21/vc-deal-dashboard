@@ -69,7 +69,19 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
             {reading ? period(p.data.meta, reading) : monthLabel(months[index + length - 1])}
             {reading?.preliminary && <em>Preliminary</em>}
           </span>
-          <strong>{reading ? fmtMeasure(reading.total[m], m) : "Unavailable"}</strong>
+          <strong>
+            {reading ? (
+              <button
+                className="metricTap"
+                onClick={() => p.explain("rolling")}
+                title="Explain Rolling Total"
+              >
+                {fmtMeasure(reading.total[m], m)}
+              </button>
+            ) : (
+              "Unavailable"
+            )}
+          </strong>
         </div>
         <div>
           <span>Rank to Date</span>
@@ -84,6 +96,12 @@ function ScaleChart({ p, series, index, select }: ChartProps) {
           <b>{stats?.stats ? fmtMeasure(stats.stats.high, m) : "—"}</b>
         </div>
       </div>
+      {stats && curr && p.st.lens !== "all" && (
+        <p className={s.note}>
+          Before Exclusions · {fmtMeasure(curr.gross[m], m)} · Rank {stats.reportedRank} of {stats.count}{" "}
+          comparable windows
+        </p>
+      )}
       <div className={s.frame}>
         <div className={s.axis} aria-hidden>
           {[scale, scale / 2, 0].map((v) => (
@@ -363,6 +381,8 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
       "Status",
       "Capital ($M)",
       "Deals",
+      "Before Exclusions ($M)",
+      "Before Exclusions (deals)",
       ...[
         ...groups.map((k) => name(k, series)),
         "Rolling In",
@@ -379,6 +399,7 @@ function Table({ p, series, index, select, close }: ChartProps & { close: () => 
         x ? (x.preliminary ? "Preliminary" : "Complete") : "Unmapped stage",
         ...[
           x?.total,
+          x?.gross,
           ...groups.map((k) => x?.[k]),
           a?.incoming.total,
           a?.outgoing.total,
@@ -477,7 +498,8 @@ function Board({ p, series, report }: { p: Props; series: Series; report: boolea
       data: { meta },
     } = p,
     { f } = st;
-  const [index, select] = useState(series.points.length - 1);
+  const index = st.inspected - series.length + 1;
+  const select = (i: number) => set({ end: i === f.from ? null : meta.months[i + series.length - 1] }, true);
   const [show, open] = useState(false);
   const point = series.points[index];
   const params = { p, series, index, select };

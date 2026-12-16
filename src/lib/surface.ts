@@ -25,13 +25,39 @@ export const lenses = {
   m500: "Exclude $500M+",
   m100: "Exclude $100M+",
 };
-export type Lens = keyof typeof lenses;
+export const lensLabels = { ...lenses, custom: "Custom Scenario" };
+export type Lens = keyof typeof lensLabels;
+export function exclusionKeys(keys: unknown): keys is string[] {
+  return (
+    Array.isArray(keys) &&
+    keys.length > 0 &&
+    keys.length <= 50 &&
+    keys.every((k) => typeof k === "string" && /^(company|deal)\/[^/\s]{1,90}$/.test(k)) &&
+    new Set(keys).size === keys.length
+  );
+}
+export function missingKeys(deals: Deal[], keys: string[]) {
+  const available = new Set<string>();
+  for (const d of deals) {
+    available.add("deal/" + d.id);
+    if (d.companyId) available.add("company/" + d.companyId);
+  }
+  return keys.filter((k) => !available.has(k));
+}
+export function matches(d: Deal, keys: Set<string>) {
+  return keys.has("deal/" + d.id) || (!!d.companyId && keys.has("company/" + d.companyId));
+}
 export const bySize = (a: Deal, b: Deal) =>
   b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
 
 // Freeze one global list per window, so opening an industry never re-ranks it.
 export function exclusions(deals: Deal[], f: Filters, lens: Lens) {
   if (lens === "all") return [];
+  if (lens === "custom") {
+    if (!exclusionKeys(f.omit)) throw Error("Missing scenario IDs");
+    const keys = new Set(f.omit);
+    return deals.filter((d) => d.m >= f.from && d.m <= f.to && matches(d, keys)).sort(bySize);
+  }
   const count = lens === "top10" ? 10 : lens === "top50" ? 50 : null;
   const threshold = lens === "b1" ? 1000 : lens === "m500" ? 500 : 100;
   const sorted = deals.filter((d) => d.m >= f.from && d.m <= f.to && d.size >= threshold).sort(bySize);
@@ -124,7 +150,7 @@ export function scenarioChecks(original: Data, selection: Filters) {
   const f = { ...globalCut(selection), gran: "month" as const };
   const prev = prior(f);
   const leaf = original.meta.leaves.find((d) => software(original.meta, d.id));
-  return (Object.keys(lenses) as Lens[]).flatMap((lens) => {
+  return (Object.keys(f.omit?.length ? lensLabels : lenses) as Lens[]).flatMap((lens) => {
     const data = project(original, f, lens);
     return [f, ...(prev ? [prev] : [])].map((window) => {
       const l = ledger(data, window);
@@ -139,7 +165,8 @@ export function scenarioChecks(original: Data, selection: Filters) {
         const cut = { ...window, branch: leaf.branch, leaf: leaf.id };
         const book = ledger(data, cut);
         const split = splitLeaf(data, cut, book);
-        if (auditProjection(book).length || !split || !balanced(split, book)) issues.push("Software breakdown");
+        if (auditProjection(book).length || !split || !balanced(split, book))
+          issues.push("Software breakdown");
       }
       for (const group of [false, true]) {
         try {

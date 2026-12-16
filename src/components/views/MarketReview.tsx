@@ -1,7 +1,7 @@
 import { useMemo, useState, useRef } from "react";
 import { Icon, Change, Picker, RowStatus, download, type Props } from "../Atlas";
 import { evidenceBook, indexHistory, type Queue } from "@/lib/evidence";
-import { movement, lenses, type Lens } from "@/lib/surface";
+import { movement, lensLabels, type Lens } from "@/lib/surface";
 import { fmtCap, fmtDate, fmtN, fmtMeasure } from "@/lib/format";
 import { companyKey, investorIndex } from "@/lib/research";
 import { study } from "@/lib/intelligence";
@@ -37,7 +37,7 @@ function Scenario(p: Props) {
             onClick={() => set({ ex: k === "all" ? null : k })}
           >
             <span>
-              {lenses[k]}
+              {lensLabels[k]}
               <Icon name="arrow" />
             </span>
             {value ? (

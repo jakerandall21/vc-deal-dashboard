@@ -23,7 +23,7 @@ import { Industries } from "./views/Industries";
 import { Deals } from "./views/Deals";
 import { Methods } from "./views/Methods";
 import { Explore } from "./views/Explore";
-import { lenses, project, auditProjection } from "@/lib/surface";
+import { lensLabels, project, missingKeys, auditProjection } from "@/lib/surface";
 import { Audit, Icon, download, type Props } from "./Atlas";
 import { filterText } from "./views/util";
 import { categoryTitle, fmtN } from "@/lib/format";
@@ -31,6 +31,7 @@ import { categoryTitle, fmtN } from "@/lib/format";
 import { load } from "./load";
 import { Finder } from "./Finder";
 import { Saved } from "./Library";
+import { Scenario, Receipt, ScenarioLine } from "./Scenario";
 import { ChartExport } from "./ChartExport";
 
 export function Dashboard() {
@@ -87,6 +88,16 @@ export function Dashboard() {
         <Link href="/">Reset Selection</Link>
       </main>
     );
+  if (st.f.omit && data.deals && missingKeys(data.deals, st.f.omit).length)
+    return (
+      <main>
+        <h1>Scenario Unavailable</h1>
+        <p role="alert">Some IDs are absent in this release. No partial scenario has been applied.</p>
+        <button className="btn" onClick={() => set({ ex: null, asof: null })}>
+          Restore All Rounds
+        </button>
+      </main>
+    );
   return <Market data={data} st={st} set={set} />;
 }
 function reviewStamp(run: string, decisions: Map<string, string>) {
@@ -129,13 +140,17 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
           }
         : data;
     return project(reviewed, st.f, st.lens);
-  }, [data, st, reviews, meta]);
+  }, [data, st.f, st.lens, reviews, meta]);
   function review(key: string, id: string) {
     const next = new Map(reviews);
     if (id) next.set(key, id);
     else next.delete(key);
     try {
+      const logKey = storage + ".history";
+      const log = JSON.parse(localStorage.getItem(logKey) ?? "[]");
+      const entry = { at: new Date().toISOString(), key, from: reviews.get(key) ?? "", to: id };
       localStorage.setItem(storage, JSON.stringify([...next]));
+      localStorage.setItem(logKey, JSON.stringify([entry, ...(Array.isArray(log) ? log : [])]));
       storageIssue(false);
     } catch {
       storageIssue(true);
@@ -158,7 +173,7 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
   if (st.lens !== "all" && (stageBlocked || !data.deals || locked))
     return (
       <main>
-        <h1>{lenses[st.lens]}</h1>
+        <h1>{lensLabels[st.lens]}</h1>
         <p role="status">
           {stageBlocked
             ? "An excluded round has no mapped stage in one of these periods. Clear Stage to keep this exclusion."
@@ -224,7 +239,10 @@ function Shell({
 
   const l = useMemo(() => ledger(data, f, coverage.gaps), [data, f, coverage]);
   const before = prior(f);
-  const previous = before ? ledger(data, before, coverage.gaps) : null;
+  const previous = useMemo(() => {
+    const cut = prior(f);
+    return cut ? ledger(data, cut, coverage.gaps) : null;
+  }, [data, f, coverage]);
 
   const demo = meta.runId === "SYNTHETIC";
   const warnings = [
@@ -236,7 +254,10 @@ function Shell({
   ];
   const [target, inspect] = useState<Parameters<Props["inspect"]>[0] | null>(null);
   const [focus, show] = useState<FilterFocus | null>(null);
+  const [panel, showPanel] = useState<{ model?: boolean; key?: string } | null>(null);
   const props: Props = {
+    model: (key) => showPanel({ model: true, key }),
+    explain: (key) => showPanel({ key }),
     editFilters: () => show("Filters"),
     gaps: coverage.gaps,
     inspect,
@@ -283,7 +304,7 @@ function Shell({
           p.partial ? "yes" : "no",
           filterText(meta, f),
           meta.runId,
-          lenses[st.lens],
+          lensLabels[st.lens] + (f.omit ? " · " + f.omit.join(" ") : ""),
         ]),
       ],
       "vc-totals",
@@ -300,16 +321,28 @@ function Shell({
               <circle cx="27" cy="8.8" r="8.7" fill="#ff7758" />
               <path fill="#005846" d="M0 17A17 17 0 0 1 17 0v17ZM0 19.5h36a18 16.5 0 0 1-36 0" />
             </svg>
-            Global VC
+            Atlas
           </button>
           <nav aria-label="Views">
-            {Object.entries(pages).map(([v, title]) => (
+            {(["overview", "industries", "deals", "investors", "explore"] as const).map((v) => (
               <button
                 key={v}
-                aria-current={v === view ? "page" : undefined}
-                onClick={() => set(v === "explore" ? { v, chart: "review" } : { v })}
+                aria-current={
+                  v === (view === "deals" && st.desk === "investors" ? "investors" : view)
+                    ? "page"
+                    : undefined
+                }
+                onClick={() =>
+                  set(
+                    v === "investors"
+                      ? { v: "deals", desk: "investors" }
+                      : v === "explore"
+                        ? { v, chart: "review" }
+                        : { v },
+                  )
+                }
               >
-                {title}
+                {v === "investors" ? "Investors" : pages[v]}
               </button>
             ))}
           </nav>
@@ -320,8 +353,23 @@ function Shell({
           </div>
         </div>
       </header>
+      {st.asof && st.asof !== meta.runId && (
+        <div role="alert" className="warning">
+          This link was created for a different release. Viewing {meta.runId}.{" "}
+          <button className="txt" onClick={() => set({ asof: null }, true)}>
+            Use This Release
+          </button>
+        </div>
+      )}
+      {panel &&
+        (panel.model ? (
+          <Scenario p={props} initial={panel.key} close={() => showPanel(null)} />
+        ) : (
+          <Receipt p={props} metric={panel.key} close={() => showPanel(null)} />
+        ))}
       <FilterBar p={props} focus={focus} show={show} />
       <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
+        {!publicOnly(props) && st.lens !== "all" && <ScenarioLine p={props} />}
         {!publicOnly(props) && l.stageGap.n > 0 && (
           <p className="warning">
             <strong>Stage Difference · {exact(l.stageGap)}</strong>
@@ -386,6 +434,9 @@ function Shell({
               {demo ? "Synthetic Demo" : "PitchBook Data, Inc."} · USD · Through {monthLabel(meta.dataEnd)} ·
               Internal use only
             </span>
+            <button className="txt" onClick={() => set({ v: "methods" })}>
+              Methods
+            </button>
             <button className="txt" onClick={exportTotals}>
               <Icon name="export" /> Export Market Totals
             </button>

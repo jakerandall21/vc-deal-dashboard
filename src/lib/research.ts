@@ -95,7 +95,10 @@ export function saveView(name: string, query: string, meta: Meta, f: Filters, ro
   const params = new URLSearchParams(query);
   params.set("from", meta.months[f.from]);
   params.set("to", meta.months[f.to]);
-  if (rolling) for (const key of ["deal", "origin", "round", "page"]) params.delete(key);
+  if (rolling)
+    for (const key of ["deal", "origin", "round", "page", "end", "driver", "expand", "asof"])
+      params.delete(key);
+  else if (meta.runId) params.set("asof", meta.runId);
   return {
     name,
     query: params.toString(),

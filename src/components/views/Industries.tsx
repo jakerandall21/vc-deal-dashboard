@@ -263,7 +263,17 @@ export function Industries(props: Props) {
         </div>
       </div>
       <div className="summary">
-        <b>{fmtCap(z.cap)}</b> · <b>{fmtN(z.n)} deals</b>
+        <b>
+          <button className="metricTap" title="Explain Capital" onClick={() => props.explain("cap")}>
+            {fmtCap(z.cap)}
+          </button>
+        </b>{" "}
+        ·{" "}
+        <b>
+          <button className="metricTap" title="Explain Deals" onClick={() => props.explain("n")}>
+            {fmtN(z.n)} deals
+          </button>
+        </b>
         {branch &&
           " · " +
             share(z[m], l.global[m]) +

@@ -4,7 +4,7 @@ import { monthLabel, type Agg } from "@/lib/query";
 import { rowScope, totalRows, prior, minus } from "@/lib/ledger";
 import { themes, segments } from "@/lib/classification";
 import { pages } from "./state";
-import { lenses } from "@/lib/surface";
+import { lensLabels } from "@/lib/surface";
 import { Dialog, Icon, type Props } from "./Atlas";
 import { analysisLocation } from "./AnalysisNav";
 import { filterText, rangeText } from "./views/util";
@@ -87,7 +87,7 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
             <span>
               {[
                 filterText(meta, f),
-                breadth ? "All Rounds" : st.lens !== "all" ? lenses[st.lens] : null,
+                breadth ? "All Rounds" : st.lens !== "all" ? lensLabels[st.lens] : null,
                 list && theme ? "Records · " + theme : null,
                 segment,
               ]
@@ -108,7 +108,14 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
           ) : (
             <>
               <div>
-                <span>{marketLabel}</span> <b>{describe(market)}</b>
+                <span>{marketLabel}</span>{" "}
+                {breadth ? (
+                  <b>{describe(market)}</b>
+                ) : (
+                  <button className="metricTap" title="Explain Market Total" onClick={() => p.explain()}>
+                    <b>{describe(market)}</b>
+                  </button>
+                )}
               </div>
               {breadth && st.lens !== "all" && (
                 <div>
@@ -148,9 +155,9 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
           </button>
         </div>
       </section>
-      {(theme || segment || st.lens !== "all" || p.reviews > 0) && (
+      {(theme || segment || (breadth && st.lens !== "all") || p.reviews > 0) && (
         <div className={s.notes}>
-          {st.lens !== "all" && (
+          {st.lens !== "all" && breadth && (
             <span>
               {breadth ? (
                 "Benchmarks use separate exclusions"
@@ -191,7 +198,7 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
         <Dialog title="Data Scope" close={() => open(false)}>
           <div className={s.audit}>
             <p>
-              {rangeText(meta, f)} · {filterText(meta, f)} · {lenses[st.lens]}
+              {rangeText(meta, f)} · {filterText(meta, f)} · {lensLabels[st.lens]}
             </p>
             {before && <p>Comparison · {rangeText(meta, before)}</p>}
             {breadth && (

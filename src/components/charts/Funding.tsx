@@ -6,7 +6,7 @@ import { monthLabel } from "@/lib/query";
 import { useWidth } from "../useSize";
 import { Change, Dialog, Picker, Icon, type Props } from "../Atlas";
 
-export function Funding({ data, st, set, l, previous }: Props) {
+export function Funding({ data, st, set, l, previous, explain }: Props) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [pin, select] = useState<number | null>(null);
   const [compare, toggle] = useState(false);
@@ -45,7 +45,8 @@ export function Funding({ data, st, set, l, previous }: Props) {
   const warning = rerank && (
     <small>Opening a period recalculates the global top {st.lens.slice(3)} for that range.</small>
   );
-  const range = (a: number, b: number) => monthLabel(months[a]) + (a === b ? "" : " – " + monthLabel(months[b]));
+  const range = (a: number, b: number) =>
+    monthLabel(months[a]) + (a === b ? "" : " – " + monthLabel(months[b]));
   const label = (i: number) => {
     const m = series[i].p.months;
     return range(m[0], m[m.length - 1]);
@@ -222,14 +223,23 @@ export function Funding({ data, st, set, l, previous }: Props) {
       <div className="inspect">
         <div role="status">
           <strong>{label(active)}</strong>
-          <b>{fmtMeasure(current.v[f.measure], f.measure)}</b>
+          <b>
+            <button className="metricTap" title="Explain Period" onClick={() => explain("period/" + active)}>
+              {fmtMeasure(current.v[f.measure], f.measure)}
+            </button>
+          </b>
           <span>
-            {cap ? fmtN(current.v.n) + (current.v.n === 1 ? " deal" : " deals") : fmtMeasure(current.v.cap, "cap")}
+            {cap
+              ? fmtN(current.v.n) + (current.v.n === 1 ? " deal" : " deals")
+              : fmtMeasure(current.v.cap, "cap")}
           </span>
           {baseline && <Change value={values[active]} old={baseline.v[f.measure]} />}
           <small>
             {baseline &&
-              "vs " + range(baseline.from, baseline.to) + " · " + fmtMeasure(baseline.v[f.measure], f.measure)}
+              "vs " +
+                range(baseline.from, baseline.to) +
+                " · " +
+                fmtMeasure(baseline.v[f.measure], f.measure)}
             {baseline && flags(active) && " · "}
             {flags(active)}
           </small>

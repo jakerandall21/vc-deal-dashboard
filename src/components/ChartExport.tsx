@@ -49,7 +49,7 @@ async function image(el: HTMLElement, p: Props) {
         (st.view === "explore" && st.chart === "compare" ? "A · " : "") + filterText(meta, f),
         st.view === "explore" && st.chart === "breadth"
           ? "All Rounds and Independent Benchmarks"
-          : fields.Exclusions,
+          : fields.Exclusions + (st.f.omit ? " · "+st.f.omit.length+" IDs · "+meta.runId : ""),
         el.dataset.scope,
         st.view === "explore" && st.chart === "context" ? "US References · Period Only" : "",
         fields.Role,

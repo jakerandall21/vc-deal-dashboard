@@ -10,6 +10,7 @@ export type WindowPoint = Slice & {
   from: number;
   to: number;
   preliminary: boolean;
+  gross: Agg;
   lower: Agg;
   middle: Agg;
   mega: Agg;
@@ -87,7 +88,8 @@ export function rollingSeries(input: Data, f: Filters, lens: Lens, gaps: Gaps) {
     const skip = new Set(removed.map((d) => d.id));
     const rows = selected.filter((d) => d.m >= from && d.m <= to && !skip.has(d.id));
     const months = monthly.slice(from, to + 1);
-    const total = minus(sum(months.map((m) => m.gross)), totalRows(removed));
+    const gross = sum(months.map((m) => m.gross));
+    const total = minus(gross, totalRows(removed));
     const lower = sum(months.map((m) => m.lower)),
       gap = sum(months.map((m) => m.gap));
     const middle = totalRows(rows.filter((d) => d.size < 1000)),
@@ -100,6 +102,7 @@ export function rollingSeries(input: Data, f: Filters, lens: Lens, gaps: Gaps) {
     return {
       from,
       to,
+      gross,
       preliminary: meta.months[to] >= meta.preliminaryFrom,
       total,
       rows,
@@ -124,6 +127,7 @@ export function position(series: Series, index: number, m: Measure) {
   const value = point.total[m],
     stats = benchmark(value, values);
   return {
+    reportedRank: 1 + earlier.filter((x) => x.gross[m] > point.gross[m]).length,
     rank: 1 + values.filter((x) => x > value).length,
     count: earlier.length + 1,
     stats,

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { rowScope, totalRows } from "@/lib/ledger";
-import { bySize, lenses } from "@/lib/surface";
+import { bySize, lensLabels } from "@/lib/surface";
 import { segments, themes } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
@@ -53,7 +53,7 @@ function exportRows(ds: Deal[], p: Props, offset: number) {
           d.country,
           d.id,
           meta.runId,
-          lenses[st.lens],
+          lensLabels[st.lens],
         ]),
       ],
       p,
@@ -182,9 +182,14 @@ export function DealPreview(props: Props) {
 export function Deals(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
-  const [search, setSearch] = useState("");
+  const [search, type] = useState(st.find);
+  const setSearch = (find: string) => {
+    type(find);
+    set({ find, page: null }, true);
+  };
   const investors = useInvestorSelection();
-  const [quick, peek] = useState(false);
+  const quick = st.quick,
+    peek = (v: boolean) => set({ quick: v ? 1 : null }, true);
   const lastDeal = useRef<string | null>(null);
   useEffect(() => {
     if (st.deal) lastDeal.current = st.deal;
@@ -272,7 +277,15 @@ export function Deals(props: Props) {
         {ready && (
           <div className="meter">
             <div>
-              <b>{fmtCap(total.cap)}</b>
+              <b>
+                <button
+                  className="metricTap"
+                  title="Explain Recorded Capital"
+                  onClick={() => props.explain("rows")}
+                >
+                  {fmtCap(total.cap)}
+                </button>
+              </b>
               <span>
                 {!l.issues.length && l.cur.total.cap > 0 ? fraction + " of " : "Selected · "}
                 {fmtCap(l.cur.total.cap)}
@@ -326,7 +339,6 @@ export function Deals(props: Props) {
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
-                  if (st.page !== 1) set({ page: null }, true);
                 }}
               />
             </label>

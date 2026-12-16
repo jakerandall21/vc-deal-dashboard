@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { type Props, Icon, share, download } from "../Atlas";
 import { type WindowPoint, type Slice, type Series, attribution, companyChanges } from "@/lib/rolling";
-import { type CapitalIndex, quality, type CapitalRow, type Flag } from "@/lib/capital";
+import { type CapitalIndex, quality, type CapitalRow } from "@/lib/capital";
 import { fmtCap, fmtN, fmtDate } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { minus, sum, totalRows } from "@/lib/ledger";
@@ -76,6 +76,9 @@ function Detail({ p, row, window: w }: { p: Props; row: CapitalRow; window: Wind
           <Structure source={source} />
         </div>
       ))}
+      <button className="txt" onClick={() => p.model("deal/" + d.id)}>
+        Exclude This Round <Icon name="arrow" />
+      </button>
       {!row.sources.length && <p>No matching whole-round issuer statement in the local library.</p>}
       <button
         className="txt"
@@ -86,6 +89,7 @@ function Detail({ p, row, window: w }: { p: Props; row: CapitalRow; window: Wind
             theme: null,
             seg: null,
             origin: "explore",
+            returnView: location.search.slice(1),
             ...(!selected ? { from: months[w.from], to: months[w.to], compare: null } : {}),
           })
         }
@@ -183,9 +187,11 @@ function RoundList({
   verified: boolean;
 }) {
   const { slice, window: w } = active;
-  const [flag, choose] = useState<Flag | "mega" | "all">("all");
-  const [count, more] = useState(5);
-  const [selected, expand] = useState("");
+  const flag = (["mega", "estimate", "debt", "commitment"] as const).find((x) => x === p.st.quality) ?? "all";
+  const count = p.st.depth;
+  const more = (depth: number) => p.set({ depth }, true);
+  const selected = p.st.driver,
+    expand = (driver: string) => p.set({ driver }, true);
   const { groups, records, marked, unmarked } = useMemo(() => quality(slice.rows, index), [slice, index]);
   const { top, others, remainder } = attribution(slice);
   const filtered = records.filter(
@@ -193,9 +199,7 @@ function RoundList({
   );
   const amount = totalRows(filtered.map((r) => r.d));
   const chooseFlag = (x: typeof flag) => {
-    choose(flag === x ? "all" : x);
-    more(5);
-    expand("");
+    p.set({ quality: flag === x || x === "all" ? null : x, depth: null, driver: null });
   };
   const label = flag === "mega" ? "$1B+ Rounds" : groups.find((g) => g.key === flag)?.label;
   const remainderName = verified && !w.gap.n ? "Under $100M" : "Outside Mapped Records";
@@ -391,8 +395,10 @@ function Companies({
   p: Props;
   index: CapitalIndex;
 }) {
-  const [shown, show] = useState(false);
-  const [focus, select] = useState("");
+  const shown = p.st.issuers,
+    show = (on: boolean) => p.set({ issuers: on ? 1 : null, expand: null });
+  const focus = p.st.expand,
+    select = (expand: string) => p.set({ expand }, true);
   const data = useMemo(() => (shown ? companyChanges(now, before) : null), [now, before, shown]);
   const { months } = p.data.meta;
   const signed = (x: number) => (x > 0 ? "+" : "") + fmtCap(x);

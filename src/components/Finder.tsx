@@ -6,7 +6,7 @@ import { type Patch, clear, pages } from "./state";
 import { companies, companyKey, investorIndex } from "@/lib/research";
 import { source, study } from "@/lib/intelligence";
 import { totalRows, partition, balanced } from "@/lib/ledger";
-import { lenses, bySize } from "@/lib/surface";
+import { lenses, lensLabels, bySize } from "@/lib/surface";
 import { supported, monthLabel } from "@/lib/query";
 import { themes } from "@/lib/classification";
 import { fmtCap, fmtN, fmtDate } from "@/lib/format";
@@ -18,6 +18,7 @@ type Target = ResearchTarget;
 const key = (t: Target) => t.kind + ":" + t.id;
 type Entry = { id: string; title: string; group: string; target?: Target; patch?: Patch };
 const views = {
+  structure:"Market Structure · Concentration, Pace and Pricing", rolling:"Rolling Trends",
   review:"Market Review",research:"Financing Research · Public Issuers and Investors",
   coverage: "Data Coverage · Quality and SEC Issuers",
   context: "Market Context · Treasury Yields and SEC Registrations",
@@ -54,17 +55,17 @@ function entries(p: Props) {
   for (const [chart, name] of Object.entries(views))
     add(
       name,
-      "Analysis",
+      "Research",
       chart === "monitor"
         ? { v: "explore", chart, from: meta.dataEnd, to: meta.dataEnd, compare: null }
         : { v: "explore", chart },
     );
   for (const [v, name] of Object.entries(pages)) add(name, "Page", { v });
-  add("Compare Companies", "Deals", { v: "deals", desk: "compare" });
+  add("Compare Companies", "Companies", { v: "deals", desk: "compare" });
   const sw = meta.leaves.find((x) => software(meta, x.id));
   if (sw) add("Software Taxonomy", "Industries", { ...clear, v: "industries", b: sw.branch, l: sw.id });
-  add("Investor Intelligence", "Deals", { v: "deals", desk: "investors" });
-  add("Watchlist", "Deals", { v: "deals", desk: "watch" });
+  add("Investor Intelligence", "Companies", { v: "deals", desk: "investors" });
+  add("Watchlist", "Companies", { v: "deals", desk: "watch" });
   add("Clear Filters", "Action", { ...clear, ex: null });
   for (const [ex, text] of Object.entries(lenses)) add(text, "Round Selection", { ex });
   for (const year of new Set(meta.months.map((m) => m.slice(0, 4)))) {
@@ -416,7 +417,7 @@ function Profile({
     return (
       <>
         <p>
-          {rangeText(meta, f)} · {filterText(meta, { ...scope, branch: null, leaf: null })} · {lenses[lens]}
+          {rangeText(meta, f)} · {filterText(meta, { ...scope, branch: null, leaf: null })} · {lensLabels[lens]}
         </p>
         {stats(l.cur.total.n, l.cur.total.cap, share(l.cur.total.cap, l.global.cap), "Global Share")}
         {previous && (

@@ -983,6 +983,13 @@ test("a flat monthly total can hide opposite revisions and changed valuations", 
   const v = versions(candidate, prior, null);
   assert.deepEqual(v.runs[0].monthly, v.runs[1].monthly);
   assert.equal(v.revisions.changed, 2);
+  assert.deepEqual(v.timeline[0].events.map(x=>[x.id,x.deltas.size]),[[a.id,-10],[b.id,10]]);
+  assert.ok(!JSON.stringify(v.timeline).includes("New"));
+  const next={...candidate,meta:{...candidate.meta,runId:"third"}};
+  const archived=versions(next,candidate,v);
+  assert.equal(archived.timeline.length,2);
+  assert.deepEqual(archived.timeline[0],v.timeline[0]);
+  assert.deepEqual(archived.timeline[1].events,[]);
   assert.deepEqual(v.revisions.fields, { size: 2, pre: 1, investors: 1 });
   assert.deepEqual(changes.revisions, v.revisions);
   assert.deepEqual(rollback.restore, prior.deals.slice(0, 2));
@@ -1264,4 +1271,115 @@ test("company movements keep repeat financings together and isolate rows without
   );
   assert.deepEqual(outside, { cap: 5, n: 1 });
   assert.deepEqual(change, { cap: 1725, n: 2 });
+});
+
+import { verifyCuts, verifyWindows } from "../scripts/reference.mjs";
+import { exclusionKeys, missingKeys } from "../work/atlas-test/surface.js";
+import { structure, quartiles, acceleration } from "../work/atlas-test/structure.js";
+
+test("custom exclusions retain historical IDs, remove overlaps once, and reconcile comparison windows", () => {
+  const d = rollingFixture([
+    [200, 100, 10],
+    [200, 100, 10],
+    [200, 100, 10],
+    [200, 100, 10],
+  ]);
+  const omit = ["company/co-0", "deal/2-0", "deal/3-1"];
+  const cut = { ...f, from: 2, to: 3, omit };
+  const data = project(d, cut, "custom");
+  assert.equal(data.removed.length, 5);
+  assert.equal(d.deals.length, 8);
+  assert.deepEqual(ledger(data, cut).cur.total, { n: 3, cap: 120 });
+  assert.deepEqual(ledger(data, prior(cut)).cur.total, { n: 4, cap: 220 });
+  const run = rollingSeries(data, cut, "custom", []);
+  assert.deepEqual(
+    run.points.map((p) => p.total.cap),
+    [220, 220, 120],
+  );
+  assert.deepEqual(run.moves.at(-1).reranked, { n: 0, cap: 0 });
+  assert.deepEqual(missingKeys(d.deals, [...omit, "deal/missing"]), ["deal/missing"]);
+  assert.ok(exclusionKeys(omit));
+  for (const bad of [[], null, ["company/"], ["company/a", "company/a"], ["company/abc/123"], ["name/x"]])
+    assert.ok(!exclusionKeys(bad));
+  assert.throws(() => project(d, f, "custom"));
+});
+
+test("independent source calculation covers every month and rejects forbidden cuts or wrong cents", () => {
+  const d = fixture();
+  const read = (cut) => query(d.cubes, d.meta, cut, "m");
+  const counts = verifyCuts(d, read);
+  assert.deepEqual(counts, { accepted: 69, refused: 120, months: 138 });
+  assert.throws(
+    () =>
+      verifyCuts(d, (cut) => {
+        const q = read(cut);
+        if (q && cut.leaf === "software") q.total.cap += 1e-8;
+        return q;
+      }),
+    /Independent/,
+  );
+  assert.throws(() => verifyCuts(d, (cut) => read(cut) ?? read(f)), /Independent/);
+  const data = rollingFixture(Array.from({ length: 14 }, (_, i) => [110.01, 1500 + i, 25.33]));
+  const filter = { ...f, from: 2, to: 13 };
+  const observe = (k, cut) => rollingSeries(data, cut, k, []);
+  assert.deepEqual(verifyWindows(data, filter, observe), { windows: 21, scenarios: 7 });
+  assert.throws(
+    () =>
+      verifyWindows(data, filter, (k, cut) => {
+        const run = observe(k, cut);
+        if (k === "custom") run.points[0].total.cap += 0.01;
+        return run;
+      }),
+    /Independent/,
+  );
+});
+
+test("structure preserves repeated financing history, withholds same-day pricing and isolates unknown IDs", () => {
+  const d = rollingFixture([
+    [300, 200, 10],
+    [600, 350, 10],
+    [1100, 170, 10],
+  ]);
+  d.deals[0].post = 300;
+  d.deals[2].pre = 450;
+  d.deals[3].companyId = "";
+  d.deals[5].companyId = "new";
+  d.deals[4].investors = "A, B";
+  const cut = { ...f, from: 1, to: 2 };
+  const b = structure(ledger(d, cut), indexHistory(d.deals));
+  assert.equal(b.first, 1);
+  assert.equal(b.repeat, 1);
+  assert.deepEqual(b.totals.other, { cap: 350, n: 1 });
+  assert.deepEqual(b.residual, { cap: 20, n: 2 });
+  assert.equal(b.multiple.median, 1.5);
+  assert.equal(b.investors.length, 2);
+  assert.equal(b.known.cap, 1870);
+  assert.equal(b.mega.cap, 1100);
+  assert.deepEqual(quartiles([100, 200, 300, 400]), { lower: 175, median: 250, upper: 325, n: 4 });
+  assert.equal(quartiles([]), null);
+  d.deals[3].companyId = d.deals[2].companyId;
+  const uncertain = structure(ledger(d, cut), indexHistory(d.deals));
+  assert.equal(uncertain.multiple, null);
+  assert.equal(uncertain.hhi > 0, true);
+});
+
+test("acceleration applies the selected lag twice and keeps each scenario independent", () => {
+  const d = rollingFixture([
+    [100, 100, 10],
+    [120, 120, 10],
+    [200, 200, 10],
+    [230, 230, 10],
+    [500, 500, 10],
+  ]);
+  const cut = { ...f, from: 4, to: 4, compareFrom: 2, omit: ["company/co-0"] };
+  const result = acceleration(d, cut, "custom", []);
+  assert.deepEqual(
+    result.cuts.map((c) => c.from),
+    [0, 2, 4],
+  );
+  const x = result.rows[0];
+  assert.deepEqual([x.a.cap, x.b.cap, x.now.cap], [110, 210, 510]);
+  assert.equal(x.change, 510 / 210 - 1 - (210 / 110 - 1));
+  assert.equal(acceleration(d, { ...cut, geo: 0, band: 1 }, "custom", []), null);
+  assert.equal(acceleration(d, { ...cut, compareFrom: 1 }, "custom", []), null);
 });

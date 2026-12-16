@@ -1,4 +1,4 @@
-import { lenses } from "@/lib/surface";
+import { lensLabels } from "@/lib/surface";
 import { segments, themes, taxonomyVersion } from "@/lib/classification";
 import { prior } from "@/lib/ledger";
 import type { Props } from "../Atlas";
@@ -31,10 +31,12 @@ export function scopeFields(p: Props) {
   const topic = st.view === "explore" && st.chart === "themes";
   const theme = themes.find((t) => t.id === (topic ? st.topic : st.view === "deals" ? st.theme : null));
   return {
+    "Release ID":meta.runId,
+    "Custom Exclusion IDs":st.f.omit?.join(" ")??"",
     Period: rangeText(meta, st.f),
     Comparison: old ? rangeText(meta, old) : "",
     Market: filterText(meta, st.f),
-    Exclusions: st.lens === "all" ? "No Round Exclusions" : lenses[st.lens],
+    Exclusions: st.lens === "all" ? "No Round Exclusions" : lensLabels[st.lens],
     Theme: theme ? (topic && st.without ? "Without " : "With ") + theme.name + " Tag · Recorded $100M+" : "",
     Segment: segments.find((s) => s.id === st.segment)?.name ?? "",
     Role: investor ? (st.role === "leads" ? "Lead Rounds" : "All Participants") : "",

@@ -1,3 +1,4 @@
+import { Spotlight } from "./Structure";
 import { AnalysisNav } from "../AnalysisNav";
 import { Rolling } from "./Rolling";
 import type { ReactNode } from "react";
@@ -17,7 +18,7 @@ import { themes } from "@/lib/classification";
 import { Funding } from "../charts/Funding";
 import { supported } from "@/lib/query";
 import { mixKeys } from "../state";
-import { RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
+import { Icon, RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
 import { useHighlight } from "../useHighlight";
 import { DealPreview } from "./Deals";
 
@@ -270,7 +271,11 @@ export function Overview(props: Props) {
               onChange={(ms) => set({ ms })}
             />
           </h1>
-          <div className="amount">{fmtMeasure(cur[m], m)}</div>
+          <div className="amount">
+            <button className="metricTap" title="Explain This Number" onClick={() => props.explain(m)}>
+              {fmtMeasure(cur[m], m)}
+            </button>
+          </div>
           <div className="compare">
             {before ? (
               <>
@@ -288,31 +293,61 @@ export function Overview(props: Props) {
             {m === "cap" ? (
               <div>
                 <span>Deal Count</span>
-                <strong>{fmtN(cur.n)}</strong>
+                <strong>
+                  <button className="metricTap" onClick={() => props.explain("n")}>
+                    {fmtN(cur.n)}
+                  </button>
+                </strong>
                 <Change value={cur.n} old={old?.n} />
               </div>
             ) : (
               <div>
                 <span>Capital Invested</span>
-                <strong>{fmtCap(cur.cap)}</strong>
+                <strong>
+                  <button className="metricTap" onClick={() => props.explain("cap")}>
+                    {fmtCap(cur.cap)}
+                  </button>
+                </strong>
                 <Change value={cur.cap} old={old?.cap} />
               </div>
             )}
             <div>
               <span>Average Deal Size</span>
-              <strong>{avg === null ? "—" : fmtCap(avg)}</strong>
+              <strong>
+                <button className="metricTap" onClick={() => props.explain("avg")}>
+                  {avg === null ? "—" : fmtCap(avg)}
+                </button>
+              </strong>
               <Change value={avg} old={old ? ratio(old.cap, old.n) : null} />
             </div>
             <div>
               <span>{fmtCap(data.meta.dealFloor)}+ Capital Share</span>
-              <strong>{portion === null ? "—" : share(portion, 1)}</strong>
+              <strong>
+                <button className="metricTap" onClick={() => props.explain("share")}>
+                  {portion === null ? "—" : share(portion, 1)}
+                </button>
+              </strong>
               <Change value={portion} old={big(previous)} points />
             </div>
             {!l.eligible && <small>Size split unavailable with these filters.</small>}
           </div>
+          <div className="modelActions" data-no-export>
+            <button
+              className="btn primary"
+              disabled={props.blocked || !data.deals}
+              onClick={() => props.model()}
+            >
+              <Icon name="filters" />
+              {st.lens === "custom" ? "Edit Scenario" : "Model Scenario"}
+            </button>
+            <button className="txt" onClick={() => props.explain(m)}>
+              Calculation <Icon name="right" />
+            </button>
+          </div>
         </div>
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
+      <Spotlight p={props} key={JSON.stringify([st.lens, f])} />
       <AnalysisNav p={props} overview />
       <Rolling p={props} />
       <Allocation {...props} />

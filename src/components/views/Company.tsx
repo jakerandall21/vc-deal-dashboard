@@ -101,15 +101,27 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
       )}
       <div className="profilebar">
         <button
-          onClick={() =>
+          onClick={() => {
+            if (back === "explore" && st.returnView) {
+              const params = new URLSearchParams(st.returnView);
+              if (
+                params.get("v") === "explore" &&
+                params.get("chart") === "rolling" &&
+                !params.has("returnView")
+              ) {
+                window.history.pushState(null, "", "/?" + params.toString());
+                requestAnimationFrame(() => document.getElementById("round-attribution")?.scrollIntoView());
+                return;
+              }
+            }
             set({
               deal: null,
               origin: null,
               ...(back === "deals"
                 ? { page: st.desk === "rounds" && i >= st.topN ? Math.floor(i / st.topN) + 1 : null }
                 : { v: back }),
-            })
-          }
+            });
+          }}
         >
           <Icon name="left" />
           Back to {back === "deals" && st.desk === "investors" ? st.investor : pages[back]}
@@ -132,6 +144,20 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
         <div>
           <h1>{deal.company}</h1>
           <ProfileTools p={props} deal={deal} />
+          {new Set(history.map((d) => d.company)).size > 1 && (
+            <p>
+              Also recorded as{" "}
+              {Array.from(new Set(history.map((d) => d.company)))
+                .filter((n) => n !== deal.company)
+                .join(" · ")}{" "}
+              · Same Company ID
+            </p>
+          )}
+          {deal.companyId && (
+            <button className="txt" onClick={() => props.model("company/" + deal.companyId)}>
+              Exclude Company
+            </button>
+          )}
           {deal.desc && <p>{deal.desc}</p>}
         </div>
       </section>

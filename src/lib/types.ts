@@ -95,6 +95,7 @@ export interface Deal {
 }
 
 export interface Filters {
+  omit?: string[]; // Explicit compound IDs. Applied only by the custom lens.
   compareFrom?: number;
   from: number; // month index inclusive
   to: number; // month index inclusive

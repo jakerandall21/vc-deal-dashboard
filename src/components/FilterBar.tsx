@@ -4,7 +4,7 @@ import { study, source } from "@/lib/intelligence";
 import { totalRows, rowScope, prior, unknownStage } from "@/lib/ledger";
 import { rangeText } from "./views/util";
 import { themes, segments, software } from "@/lib/classification";
-import { lenses, project, type Lens } from "@/lib/surface";
+import { lenses, lensLabels, project, type Lens } from "@/lib/surface";
 import { clear, type Patch } from "./state";
 import { Icon, Dialog, type Props } from "./Atlas";
 import { Scope, describe, hasList, publicOnly } from "./Scope";
@@ -92,16 +92,20 @@ export function FilterBar({
           <label className={s.lens} data-active={st.lens !== "all" || undefined}>
             <span>
               <small>{breadth ? "Dashboard Scenario" : "Round Selection"}</small>
-              {lenses[st.lens]}
+              {st.lens === "custom" ? "Custom · " + f.omit!.length : lensLabels[st.lens]}
             </span>
             <Icon name="down" />
             <select
               aria-label="Round Selection"
               disabled={!p.data.deals || p.blocked}
               value={st.lens}
-              onChange={(e) => set({ ex: e.target.value === "all" ? null : e.target.value })}
+              onChange={(e) =>
+                e.target.value === "custom"
+                  ? p.model()
+                  : set({ ex: e.target.value === "all" ? null : e.target.value })
+              }
             >
-              {Object.entries(lenses).map(([key, label]) => (
+              {Object.entries(lensLabels).map(([key, label]) => (
                 <option key={key} value={key} disabled={blockedLenses.has(key)}>
                   {label}
                   {blockedLenses.has(key) ? " · Clear Stage" : ""}
@@ -384,6 +388,7 @@ function Form({ p, focus, close }: { p: Props; focus: FilterFocus; close: () => 
                   disabled={!p.data.deals}
                   onChange={(e) => scenario(e.target.value as Lens)}
                 >
+                  {st.lens === "custom" && <option value="custom">Custom Scenario</option>}
                   {Object.entries(lenses).map(([k, v]) => (
                     <option key={k} value={k}>
                       {v}

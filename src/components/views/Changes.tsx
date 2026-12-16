@@ -145,7 +145,20 @@ export function Attribution({ p, items }: { p: Props; items: Movement[] }) {
 }
 
 type Run = { run: string; pulled: string; monthly: (Agg & { month: string })[] };
+type RevisionEvent = {
+  id: string;
+  kind: "changed" | "absent" | "added";
+  fields: string[];
+  deltas?: Record<string, number>;
+};
 type Archive = {
+  timeline?: {
+    from: string;
+    to: string;
+    preliminaryFrom: string;
+    previousPreliminaryFrom: string;
+    events: RevisionEvent[];
+  }[];
   runs: Run[];
   added: string[];
   revisions?: {
@@ -159,6 +172,7 @@ type Archive = {
 };
 function Revisions({ p }: { p: Props }) {
   const [archive, set] = useState<Archive | null>();
+  const [term, filter] = useState("");
   const { meta, cubes } = p.data;
   useEffect(() => {
     let live = true;
@@ -206,13 +220,128 @@ function Revisions({ p }: { p: Props }) {
   ) {
     return <p role="alert">Deal revisions do not reconcile. Check both releases.</p>;
   }
-  const newRows = (p.data.history ?? p.data.deals ?? []).filter((d) => added.has(d.id)).sort(bySize);
+  const history = p.data.history ?? p.data.deals ?? [];
+  const names = new Map(history.map((d) => [d.id, d.company]));
+  const log = archive!.timeline ?? [];
+  const tail = log.at(-1);
+  if (
+    tail &&
+    (!rev ||
+      tail.to !== last.run ||
+      tail.from !== before.run ||
+      new Set(tail.events.map((e) => e.id)).size !== tail.events.length ||
+      tail.events.filter((e) => e.kind === "added" && added.has(e.id)).length !== added.size ||
+      tail.events.filter((e) => e.kind === "changed").length !== rev.changed ||
+      tail.events.filter((e) => e.kind === "absent").length !== rev.missing)
+  )
+    return <p role="alert">Revision events do not match the release counts.</p>;
+  const diffs = last.monthly.flatMap((cell) => {
+    const first = archive!.runs.find((run) => run.monthly.some((a) => a.month === cell.month));
+    const original = first?.monthly.find((a) => a.month === cell.month);
+    if (!first || !original || first === last) return [];
+    const flag =
+      log.find((x) => x.to === first.run)?.preliminaryFrom ??
+      log.find((x) => x.from === first.run)?.previousPreliminaryFrom;
+    return [{ cell, original, first, flag, delta: minus(cell, original) }];
+  });
+  const events = log
+    .slice()
+    .reverse()
+    .flatMap((entry) => entry.events.map((e) => ({ ...e, run: entry.to, name: names.get(e.id) ?? e.id })))
+    .filter((e) =>
+      [e.name, e.id, e.kind, ...e.fields].join(" ").toLowerCase().includes(term.trim().toLowerCase()),
+    );
+  const newRows = history.filter((d) => added.has(d.id)).sort(bySize);
   return (
     <>
       <p>
         {fmtDate(before.pulled)} → {fmtDate(last.pulled)} · Worldwide before filters and exclusions ·{" "}
         {archive!.runs.length} snapshots
       </p>
+      {diffs.length > 0 && (
+        <details className={s.fold}>
+          <summary>First Report vs. Latest · {diffs.length} Shared Months</summary>
+          <p>Original means first observed in Atlas. A preliminary month may change as the source updates.</p>
+          <div className="wrap" role="region" tabIndex={0} aria-label="Revision History">
+            <table>
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>First Pull</th>
+                  <th>Original ($M)</th>
+                  <th>Latest ($M)</th>
+                  <th>Change ($M)</th>
+                  <th>Net Deals</th>
+                </tr>
+              </thead>
+              <tbody>
+                {diffs
+                  .slice()
+                  .reverse()
+                  .map(({ cell, first, original, delta, flag }) => (
+                    <tr key={cell.month}>
+                      <th scope="row">
+                        {cell.month}
+                        {flag && cell.month >= flag ? " · Preliminary" : ""}
+                      </th>
+                      <td>{first.pulled}</td>
+                      <td>{fmtMillions(original.cap)}</td>
+                      <td>{fmtMillions(cell.cap)}</td>
+                      <td>{fmtMillions(delta.cap)}</td>
+                      <td>{delta.n}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+      {!!log.length && (
+        <details className={s.fold}>
+          <summary>Deal History · {fmtN(log.length)} Release Comparisons</summary>
+          <p>
+            Look up a current company, deal ID or changed field. Absence alone cannot establish a deletion.
+          </p>
+          <input
+            type="search"
+            placeholder="Company, ID or Field"
+            aria-label="Search Release History"
+            value={term}
+            onChange={(e) => filter(e.target.value)}
+          />
+          <p>{fmtN(events.length)} matches · Showing up to 100</p>
+          <div className="wrap" role="region" tabIndex={0} aria-label="Deal History">
+            <table>
+              <thead>
+                <tr>
+                  <th>Company or ID</th>
+                  <th>Run</th>
+                  <th>Status</th>
+                  <th>Fields</th>
+                  <th>Differences ($M)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.slice(0, 100).map((e) => (
+                  <tr key={e.run + "/" + e.id}>
+                    <th scope="row" title={e.id}>
+                      {e.name}
+                    </th>
+                    <td>{e.run}</td>
+                    <td>{e.kind}</td>
+                    <td>{e.fields.join(", ") || "—"}</td>
+                    <td>
+                      {Object.entries(e.deltas ?? {})
+                        .map(([k, v]) => k + " " + fmtMillions(v))
+                        .join(" · ") || "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
       {revised.length ? (
         <div role="region" tabIndex={0} aria-label="Revised Months" className="wrap">
           <table>

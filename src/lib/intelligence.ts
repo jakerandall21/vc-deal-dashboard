@@ -84,7 +84,10 @@ export function vary(meta: Meta, f: Filters, lens: Lens, axis: Axis, key: string
     if (from < 0 || to >= meta.months.length) return null;
     return { f: { ...result, from, to, compareFrom: undefined }, lens };
   }
-  if (axis === "lens") return Object.hasOwn(lenses, key) ? { f: result, lens: key as Lens } : null;
+  if (axis === "lens")
+    return Object.hasOwn(lenses, key) || (key === "custom" && f.omit?.length)
+      ? { f: result, lens: key as Lens }
+      : null;
   if (axis === "industry") {
     const leaf = meta.leaves.find((d) => "l/" + d.id === key);
     const branch = meta.branches.find((d) => "b/" + d.id === key);

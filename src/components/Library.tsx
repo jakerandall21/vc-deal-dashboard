@@ -3,11 +3,18 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Dialog, Icon, type Props } from "./Atlas";
 import { companyKey, saveView, viewPath, type SavedView } from "@/lib/research";
+import { CopyView } from "./CopyView";
 import { rangeText } from "./views/util";
 import type { Deal } from "@/lib/types";
 import s from "./views/Research.module.css";
 
-type Library = { pins?: string[]; recent?: string[]; views: SavedView[]; watched: string[] };
+type Library = {
+  scenarios?: { name: string; keys: string[] }[];
+  pins?: string[];
+  recent?: string[];
+  views: SavedView[];
+  watched: string[];
+};
 function subscribe(update: () => void) {
   window.addEventListener("storage", update);
   window.addEventListener("atlas:change", update);
@@ -72,7 +79,7 @@ export function Saved({ p }: { p: Props }) {
   const [open, show] = useState(false);
   const [name, rename] = useState("");
   const [rolling, roll] = useState(!p.st.deal);
-  const { views, update, error, watched } = useLibrary(p);
+  const { views, update, error, watched, scenarios = [] } = useLibrary(p);
   const sp = useSearchParams(),
     meta = p.data.meta;
   const taken = views.some((v) => v.name.toLowerCase() === name.trim().toLowerCase());
@@ -84,6 +91,19 @@ export function Saved({ p }: { p: Props }) {
       </button>
       {open && (
         <Dialog title="Saved Views" close={() => show(false)}>
+          <div className="row">
+            <CopyView p={p} />
+            <button
+              className="txt"
+              disabled={!p.data.deals || p.blocked}
+              onClick={() => {
+                show(false);
+                p.model();
+              }}
+            >
+              Scenarios · {scenarios.length} <Icon name="arrow" />
+            </button>
+          </div>
           <form
             className={s.save}
             onSubmit={(e) => {
@@ -152,7 +172,8 @@ export function Saved({ p }: { p: Props }) {
           </button>
           <p className="small">
             Saved on this browser and site. Views remember URL filters and dates. Rolling views open the
-            latest matching period. Searches and manual classifications stay in this session.
+            latest matching period. Copy Link includes the current market, period and release ID. Local review
+            decisions stay in this browser.
           </p>
         </Dialog>
       )}

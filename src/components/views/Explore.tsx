@@ -1,3 +1,4 @@
+import { Structure } from "./Structure";
 import { Rolling } from "./Rolling";
 import { AnalysisNav } from "../AnalysisNav";
 import { DataCoverage, MarketContext } from "./DataQuality";
@@ -10,7 +11,7 @@ import { Attribution, Monitor } from "./Changes";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { type Props, Picker, share, Icon, Change, RowStatus, download } from "../Atlas";
 import { prior, sum, equal, minus } from "@/lib/ledger";
-import { concentration, movement, type Point, type Movement, lenses } from "@/lib/surface";
+import { concentration, movement, type Point, type Movement, lensLabels } from "@/lib/surface";
 import { fmtMillions, fmtCap, fmtN, fmtMeasure } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { software } from "@/lib/classification";
@@ -282,7 +283,7 @@ function Curve({ points, old, p }: { points: Point[]; old: Point[]; p: Props }) 
                     rangeText(data.meta, i ? prior(st.f)! : st.f),
                     filterText(data.meta, st.f),
                     data.meta.runId,
-                    lenses[st.lens],
+                    lensLabels[st.lens],
                     unit,
                     row.rank,
                     row.name,
@@ -771,6 +772,7 @@ export function Explore(p: Props) {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (st.chart === "context") return <MarketContext {...p} />;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart==="structure") return <Structure p={p}/>;
     if (st.chart === "rolling") return <Rolling p={p} report />;
     if (st.chart === "coverage") return <DataCoverage {...p} />;
     if (st.chart === "review") return <MarketReview {...p} />;
@@ -795,7 +797,7 @@ export function Explore(p: Props) {
   return (
     <div className={styles.page} data-themes={st.chart === "themes" || undefined}>
       <AnalysisNav p={p} />
-      {!["compare", "research", "context", "rolling"].includes(st.chart) && <Windows {...p} />}
+      {!["compare", "research", "context", "rolling","structure"].includes(st.chart) && <Windows {...p} />}
       {render()}
     </div>
   );

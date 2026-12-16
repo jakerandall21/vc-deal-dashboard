@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { exact, sum, type Data, type auditCoverage } from "@/lib/ledger";
 import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
-import { lenses, scenarioChecks } from "@/lib/surface";
+import { lensLabels, scenarioChecks } from "@/lib/surface";
 import type { Filters } from "@/lib/types";
 import { rangeText } from "./util";
 import { monthLabel } from "@/lib/query";
@@ -175,6 +175,17 @@ export function Methods({
         </dl>
 
         <h3>Market Analysis</h3>
+        <p>
+          Model Scenario removes the union of selected company IDs and individual Deal IDs. Each round is
+          counted once. Identifiable rounds begin at $100M. A company can have smaller financings that remain
+          in the aggregates. Custom selections replace presets. Missing IDs stop the calculation.
+        </p>
+        <p>
+          In Market Structure the concentration index uses identified $100M+ company capital. The
+          concentration bar uses all selected capital. Its preview removes the same companies from both
+          windows. The earlier financing for pricing and timing comes from the full recorded history.
+          Quartiles interpolate adjacent ordered observations at (sample size − 1) × percentile.
+        </p>
         <p>
           Exclusions apply worldwide before filters. Each period ranks its own $100M+ rounds by size, then
           latest date, then deal ID. Top 10 and 50 stop at the last available record. Thresholds include the
@@ -378,7 +389,7 @@ function Scenarios({ data, f }: { data: Data; f: Filters }) {
                 {rows.map(({ lens, window, removed, net, issues, stageMissing }) => (
                   <tr key={lens + window.from}>
                     <th scope="row">
-                      {lenses[lens]}
+                      {lensLabels[lens]}
                       <br />
                       {rangeText(data.meta, window)}
                     </th>

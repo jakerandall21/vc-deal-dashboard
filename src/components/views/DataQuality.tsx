@@ -20,7 +20,7 @@ import { sum, equal } from "@/lib/ledger";
 import { type Props, download, Icon, RowStatus, Picker } from "../Atlas";
 import { load } from "../load";
 import { scoped, filterText } from "./util";
-import { lenses } from "@/lib/surface";
+import { lensLabels } from "@/lib/surface";
 import s from "./DataQuality.module.css";
 
 type Index = ReturnType<typeof registryIndex>;
@@ -490,7 +490,7 @@ export function MarketContext(p: Props) {
         ...rows.map((r) => [
           r.month,
           filterText(meta, f),
-          lenses[lens],
+          lensLabels[lens],
           r.vc.cap,
           r.vc.n,
           r.funds,

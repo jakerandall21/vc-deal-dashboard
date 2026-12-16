@@ -48,6 +48,7 @@ def run():
     with sync_playwright() as driver:
         browser = driver.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         page = browser.new_page(viewport={"width":1280, "height":900})
+        page.set_default_timeout(6500)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -72,6 +73,59 @@ def run():
                 button(label).click()
             with download.value.path().open(encoding="utf-8-sig") as f:
                 return list(csv.DictReader(f))
+
+        scope=page.get_by_role("region", name="Data Scope", exact=True)
+        # Company AND round exclusions are a union. The current-period removal
+        # includes 12 Arbor rounds and one Birch ID, while comparison has Arbor only.
+        go("v=overview")
+        button("Model Scenario").click()
+        model=page.get_by_role("dialog",name="Model Scenario")
+        model.get_by_role("button",name=re.compile("Arbor")).first.click()
+        expect(model).to_contain_text("$3.90B")
+        button("Individual Rounds").click()
+        page.get_by_label("Search Exclusions").fill("d83-1")
+        model.get_by_role("button",name=re.compile("Birch")).first.click()
+        expect(model).to_contain_text("$3.75B")
+        page.get_by_label("Scenario Name").fill("Test Scenario")
+        model.get_by_role("button", name="Save", exact=True).click()
+        button("Apply Scenario").click()
+        expect(scope).to_contain_text("$3.75B · 35 deals")
+        button("Impact").click()
+        receipt=page.get_by_role("dialog", name="Calculation")
+        expect(receipt).to_contain_text("$3,750M")
+        expect(receipt).to_contain_text("$3,900M")
+        page.keyboard.press("Escape")
+        page.reload()
+        expect(scope).to_contain_text("$3.75B · 35 deals")
+        button("Market Structure").click()
+        expect(page.get_by_role("heading",name="Market Structure")).to_be_visible()
+        expect(page.get_by_role("region",name="Capital by Company History")).to_contain_text("$3.75B")
+        assert len(csv_rows("Export Metrics"))==5
+        button("All Reports").click()
+        page.get_by_role("dialog",name="Research").get_by_role("button",name=re.compile("^Rolling Trends")).click()
+        expect(page.get_by_role("region",name="Rolling Trends")).to_contain_text("$3.75B")
+        slider=page.get_by_role("slider",name="Inspect Rolling Windows")
+        slider.press("ArrowLeft")
+        expect(page.get_by_label("Window Ending",exact=True)).to_have_value("71")
+        page.reload()
+        expect(page.get_by_label("Window Ending",exact=True)).to_have_value("71")
+        expect(scope).to_contain_text("$3.75B · 35 deals")
+        button("Restore All").click()
+        expect(scope).to_contain_text("$6.30B · 48 deals")
+        button("Market").click()
+        button("Model Scenario").click()
+        model.get_by_role("button",name=re.compile("^Test Scenario")).click()
+        expect(model).to_contain_text("$3.75B")
+        page.keyboard.press("Escape")
+        page.goto("http://127.0.0.1:"+str(int(os.getenv("PORT", "3000")))+"/?ex=custom&omit=%5B%22deal%2Fd83-0%22%5D&st=seed")
+        expect(page.get_by_text(re.compile("An excluded round has no mapped stage")).first).to_be_visible()
+        button("Clear Stage").click()
+        expect(scope).to_contain_text("$6.10B · 47 deals")
+        page.goto("http://127.0.0.1:"+str(int(os.getenv("PORT", "3000")))+"/?ex=custom&omit=%5B%22deal%2Fmissing%22%5D")
+        expect(page.locator("main").get_by_role("alert")).to_contain_text("No partial scenario")
+        button("Restore All Rounds").click()
+        expect(scope).to_contain_text("$6.30B · 48 deals")
+
 
         # Filters are staged, and each scope remains independently auditable.
         go("v=overview")
@@ -103,7 +157,7 @@ def run():
         expect(detail).to_contain_text("$600M")
         expect(detail).to_contain_text("Matching Records")
         page.keyboard.press("Escape")
-        button("Deals").click()
+        button("Companies").click()
         expect(page.locator(".dintro")).to_contain_text("12 rounds")
         market.get_by_role("button",name=re.compile("^Filters")).click()
         form.get_by_role("combobox",name="Geography",exact=True).select_option("")
@@ -112,17 +166,17 @@ def run():
         expect(preview).to_contain_text("Aggregate Only")
         button("Cancel").click()
         expect(scope).to_contain_text("$1.80B · 12 rounds")
-        button("Analysis").click()
+        button("Research").click()
         expect(page.get_by_text("Paused on This Page",exact=True)).to_be_visible()
         expect(scope).to_contain_text("$5.70B · 36 rounds")
         button("All Reports").click()
-        directory=page.get_by_role("dialog",name="Analysis")
+        directory=page.get_by_role("dialog",name="Research")
         directory.get_by_role("button",name=re.compile("^Financing Research")).click()
         expect(scope).to_contain_text("Public Sources")
         expect(market).to_have_count(0)
         button("Return to Market Review").click()
         expect(scope).to_contain_text("$6.30B · 48 deals")
-        button("Deals").click()
+        button("Companies").click()
         expect(page.locator(".dintro")).to_contain_text("12 rounds")
         button("Clear All Filters").click()
         expect(scope).to_contain_text("$5.70B · 36 rounds")
@@ -197,6 +251,12 @@ def run():
         assert len(incoming)==3 and all(x["Date"].startswith("2025-12") for x in incoming)
         page.reload()
         expect(drivers).to_contain_text("$525M · 4 deals")
+        drivers.get_by_role("button",name=re.compile("^Birch")).first.click()
+        expect(button("Open Company")).to_be_visible()
+        button("Open Company").click()
+        button("Back to Research").click()
+        expect(button("Open Company")).to_be_visible()
+        expect(drivers.get_by_role("button",name="Rolling In",exact=True)).to_have_attribute("aria-pressed","true")
         button("Rolling Out Dec 2024").click()
         expect(drivers.get_by_role("button",name="Rolling Out",exact=True)).to_have_attribute("aria-pressed","true")
         outgoing=csv_rows("Export Attribution")
@@ -252,6 +312,8 @@ def run():
         assert len(csv_rows("Export All Decisions")) == 84
         button("Undo").click()
         expect(field).to_have_value("")
+        page.get_by_text("Local Classification History · 2").click()
+        assert len(csv_rows("Export History")) == 2
         page.keyboard.press("Escape")
 
         go("v=deals&desk=investors")
@@ -324,7 +386,7 @@ def run():
         page.locator("summary").filter(has_text="SEC Issuer and Prior Yield Curve").click()
         expect(page.get_by_text("Treasury on ",exact=False).first).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
-        button("Back to Analysis").click()
+        button("Back to Research").click()
         expect(page.get_by_label("Review Queue", exact=True)).to_have_value("repeat")
         go("v=explore&chart=evidence&band=low")
         expect(page.get_by_text("Aggregate only.",exact=False).first).to_be_visible()
@@ -382,7 +444,7 @@ def run():
         expect(page.get_by_label("Selected Financing")).to_contain_text("Both Components")
         button("Open Queue").click()
         expect(page.get_by_label("Review Queue",exact=True)).to_have_value("mismatch")
-        page.get_by_label("Analysis View").select_option("research")
+        page.get_by_label("Research View").select_option("research")
         button("Breakdowns Only").click()
         expect(page).to_have_url(re.compile("breakdowns=1"))
         page.reload()
@@ -410,7 +472,7 @@ def run():
         assert len(exported)==36 and exported[0]["SEC Candidate Status"]=="Unavailable"
         page.get_by_label("Selected Field").get_by_role("button",name="Arbor").first.click()
         expect(page.get_by_label("Round Evidence")).to_be_visible()
-        button("Back to Analysis").click()
+        button("Back to Research").click()
         expect(page).to_have_url(re.compile("field=lead"))
         button("Outside · 0").click()
         expect(page).to_have_url(re.compile("missing=1"))
@@ -425,6 +487,18 @@ def run():
         assert len(signals)==12 and signals[0]["Prior Treasury Date"]<signals[0]["Month"]
         assert sum(int(x["Deals"]) for x in signals)==48
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        # Future snapshots can revise prices without changing any monthly total.
+        monthly=[{"month":ym,"cap":525,"n":4} for ym in data["meta.json"]["months"]]
+        data["versions.json"]={
+            "runs":[{"run":"original","pulled":"2026-01-01","monthly":monthly},
+                    {"run":"SYNTHETIC","pulled":"2026-01-15","monthly":monthly}],
+            "added":[],"revisions":{"previous":252,"current":252,"missing":0,"unchanged":251,"changed":1,"fields":{"post":1}},
+            "timeline":[{"from":"original","to":"SYNTHETIC","previousPreliminaryFrom":"2025-09","preliminaryFrom":"2025-11",
+                         "events":[{"id":"d83-0","kind":"changed","fields":["post"],"deltas":{"post":10}}]}]}
+        go("v=explore&chart=monitor&from=2025-12&to=2025-12")
+        page.get_by_text(re.compile("^Deal History · 1")).click()
+        page.get_by_label("Search Release History").fill("Arbor")
+        expect(page.get_by_role("region",name="Deal History",exact=True)).to_contain_text("post 10")
         assert not errors, errors
         browser.close()
         print("Atlas browser regressions passed")

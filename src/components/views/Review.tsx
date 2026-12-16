@@ -17,6 +17,26 @@ export function Review(props: Props) {
     () => (data.history ?? data.deals ?? []).filter((d) => software(data.meta, data.meta.leaves[d.leaf].id)),
     [data],
   );
+  const reviewHistory = useMemo(() => {
+    try {
+      const log = JSON.parse(
+        localStorage.getItem("atlas.reviews." + taxonomyVersion + "." + data.meta.runId + ".history") ?? "[]",
+      );
+      if (!Array.isArray(log)) return [];
+      const keys = new Map(snapshot.map((d) => [reviewKey(d), d.company]));
+      return log
+        .filter((x) => x && typeof x.at === "string" && keys.has(x.key))
+        .map((x) => ({
+          at: x.at,
+          key: x.key,
+          name: keys.get(x.key),
+          from: segments.find((a) => a.id === x.from)?.name ?? "Automatic",
+          to: segments.find((a) => a.id === x.to)?.name ?? "Automatic",
+        }));
+    } catch {
+      return [];
+    }
+  }, [snapshot, data.meta.runId]);
   const priorIDs = new Set(previous?.rows.map((d) => d.id));
   const activeIDs = new Set(l.rows.map((d) => d.id));
   const affected = draft ? snapshot.filter((d) => reviewKey(d) === draft.key) : [];
@@ -200,6 +220,39 @@ export function Review(props: Props) {
             <button className="txt" onClick={exportAll}>
               Export All Decisions <Icon name="export" />
             </button>
+          )}
+          {reviewHistory.length > 0 && (
+            <details>
+              <summary>Local Classification History · {reviewHistory.length}</summary>
+              <p>This release and browser · UTC · Includes reversals</p>
+              <button
+                className="txt"
+                onClick={() =>
+                  download(
+                    [
+                      ["Timestamp", "Run", "Taxonomy", "Key", "Company", "From", "To"],
+                      ...reviewHistory.map((e) => [
+                        e.at,
+                        data.meta.runId,
+                        taxonomyVersion,
+                        e.key,
+                        e.name ?? "",
+                        e.from,
+                        e.to,
+                      ]),
+                    ],
+                    "classification-history",
+                  )
+                }
+              >
+                Export History <Icon name="export" />
+              </button>
+              {reviewHistory.slice(0, 10).map((e, i) => (
+                <p key={i}>
+                  {e.at.slice(0, 10)} · {e.name} · {e.from} → {e.to}
+                </p>
+              ))}
+            </details>
           )}
           {last && (
             <div role="status" className={s.confirm}>

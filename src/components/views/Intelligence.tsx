@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { type Props, Change, Icon, Picker, share, download, Audit } from "../Atlas";
-import { type Lens, lenses, growth } from "@/lib/surface";
+import { type Lens, lenses, lensLabels, growth } from "@/lib/surface";
 import { type Axis, axes, vary, study, breadth, subIndustries } from "@/lib/intelligence";
 import { type Ledger, prior, minus, exact } from "@/lib/ledger";
 import { type Filters, type Meta } from "@/lib/types";
@@ -190,7 +190,7 @@ function Trend({ a, b, title, metric }: { a: Line; b: Line; title: string; metri
     </>
   );
 }
-const names = { ...lenses, all: "All Rounds", m100: "Under $100M" };
+const names = { ...lensLabels, all: "All Rounds", m100: "Under $100M" };
 const avg = (l: Ledger) => value(l.cur.total, "average");
 function MetricCard({ title, now, old, m }: { title: string; now: Ledger; old: Ledger | null; m: Metric }) {
   const current = value(now.cur.total, m);
@@ -374,7 +374,7 @@ function options(meta: Meta, f: Filters, lens: Lens, axis: Axis) {
     const earlier = prior(f);
     fallback = earlier ? meta.months[earlier.from] : "";
   } else if (axis === "lens") {
-    Object.assign(list, lenses);
+    Object.assign(list, lens === "custom" ? lensLabels : lenses);
     a = lens;
   } else {
     list["*"] = axis === "geo" ? "All Regions" : axis === "stage" ? "All Stages" : "All Sizes";
@@ -526,7 +526,8 @@ export function SideBySide(p: Props) {
             current && (
               <details key={i} className="source">
                 <summary>
-                  Reconcile {i ? "B" : "A"} · {filterText(meta, cut)} · {rangeText(meta, cut)} · {lenses[ex]}
+                  Reconcile {i ? "B" : "A"} · {filterText(meta, cut)} · {rangeText(meta, cut)} ·{" "}
+                  {lensLabels[ex]}
                 </summary>
                 {current.stageGap.n > 0 && <p>Unmapped Stage · {exact(current.stageGap)}</p>}
                 <Audit l={current} data={data} />

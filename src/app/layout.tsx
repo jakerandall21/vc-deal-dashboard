@@ -10,7 +10,7 @@ const inter = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Venture deal activity",
+  title: "Atlas · Global Venture Capital",
   description: "Private dashboard of global VC deal activity, sourced from PitchBook.",
   robots: { index: false, follow: false },
 };

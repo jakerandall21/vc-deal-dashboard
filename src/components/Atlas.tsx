@@ -6,6 +6,8 @@ import type { Setter, UrlState } from "./state";
 export type ResearchTarget = { kind: "company" | "investor" | "branch" | "leaf"; id: string };
 export type Props = {
   editFilters: () => void;
+  model:(key?:string)=>void;
+  explain:(metric?:string)=>void;
   data: Data;
   st: UrlState;
   set: Setter;

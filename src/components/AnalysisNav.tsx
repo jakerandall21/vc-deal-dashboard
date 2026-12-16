@@ -9,6 +9,7 @@ const groups = [
     name: "Market",
     reports: [
       ["review", "Market Review", "Market totals, exclusions and the largest $100M+ financings"],
+      ["structure", "Market Structure", "Concentration, repeat financing, pricing and investor breadth"],
       ["compare", "Compare Markets", "Market A uses your filters. Market B changes one dimension."],
       ["breadth", "Market Breadth", "All rounds compared with separate global exclusions"],
       ["concentration", "Concentration", "Largest recorded rounds as a share of selected capital"],
@@ -68,7 +69,7 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
     });
   }
   const shortcuts = overview
-    ? [groups[0].reports[0], groups[1].reports[0], groups[2].reports[0], groups[0].reports[1]]
+    ? [groups[0].reports[1], groups[1].reports[0], groups[2].reports[0], groups[0].reports[2]]
     : group.name === "Data"
       ? []
       : group.reports.filter(([id]) => id !== st.chart);
@@ -85,7 +86,7 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
         </div>
       )}
       <div className={s.actions}>
-        {overview && <strong>Analysis</strong>}
+        {overview && <strong>Research</strong>}
         {shortcuts.map(([id, name]) => (
           <button key={id} className="txt" onClick={() => visit(id)}>
             {name}
@@ -99,7 +100,7 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
       {!overview && (
         <label className={s.choice}>
           Switch Report <Icon name="down" />
-          <select aria-label="Analysis View" value={st.chart} onChange={(e) => visit(e.target.value)}>
+          <select aria-label="Research View" value={st.chart} onChange={(e) => visit(e.target.value)}>
             {groups.map((g) => (
               <optgroup key={g.name} label={g.name}>
                 {g.reports.map(([id, title]) => (
@@ -113,7 +114,7 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
         </label>
       )}
       {open && (
-        <Dialog title="Analysis" close={() => show(false)}>
+        <Dialog title="Research" close={() => show(false)}>
           <div className={s.directory}>
             {groups.map((g) => (
               <section key={g.name}>

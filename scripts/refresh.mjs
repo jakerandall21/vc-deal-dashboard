@@ -21,9 +21,9 @@ function unique(rows) {
   return entries;
 }
 
-// The release stores only changed-field counts and the existing list of new IDs.
+// The optional observer builds a minimal encrypted revision index at release time.
 // A missing ID could be a re-key, a move below the floor, or an incomplete refresh.
-export function differences(previous, current) {
+export function differences(previous, current, note) {
   const prior = unique(previous.deals),
     next = unique(current.deals);
   const added = [],
@@ -33,17 +33,22 @@ export function differences(previous, current) {
     const old = prior.get(id);
     if (!old) {
       added.push(id);
+      note?.(id, "added", []);
       continue;
     }
-    let revised = false;
+    const revised = [];
     for (const field of new Set([...Object.keys(old), ...Object.keys(row)])) {
       if (!isDeepStrictEqual(stable(old, previous.meta, field), stable(row, current.meta, field))) {
-        revised = true;
+        revised.push(field);
         fields.set(field, (fields.get(field) ?? 0) + 1);
       }
     }
-    if (revised) changed++;
+    if (revised.length) {
+      changed++;
+      note?.(id, "changed", revised.sort(), old, row);
+    }
   }
+  if (note) for (const id of prior.keys()) if (!next.has(id)) note(id, "absent", []);
   const shared = next.size - added.length;
   return {
     added,

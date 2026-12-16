@@ -2481,3 +2481,11 @@ header .tools dialog {
 /* Keep focused controls visible beneath the compact market summary. */
 html { scroll-padding-top: 64px; }
 .tabs button:disabled { color: var(--muted); text-decoration: line-through; cursor: not-allowed; }
+
+.metricTap {display:inline; text-align:inherit; letter-spacing:inherit; line-height:inherit; min-height:24px; font-variant-numeric:inherit;}
+.metricTap:hover {text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.15em}
+.modelActions {display:flex; align-items:center; flex-wrap:wrap; gap:8px 18px; margin-top:20px;}
+.modelActions .primary{font-size:14px;padding:9px 16px;}
+.view-overview .facts {margin-top:20px}
+@media(max-width:760px){.modelActions{grid-column:1/-1;margin-top:10px}}
+@media(max-width:380px){.bar nav{gap:0;justify-content:space-between;width:100%}.bar nav button{font-size:12px;letter-spacing:-.045em;min-height:38px}}

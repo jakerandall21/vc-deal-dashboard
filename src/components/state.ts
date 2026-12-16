@@ -4,15 +4,15 @@ import { queues, type Queue } from "@/lib/evidence";
 import { axes, type Axis } from "@/lib/intelligence";
 import { useMemo, useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { lenses, type Lens } from "@/lib/surface";
+import { lensLabels, exclusionKeys, type Lens } from "@/lib/surface";
 import { supported } from "@/lib/query";
 import { segments, software, themes } from "@/lib/classification";
 import type { Meta, Filters } from "@/lib/types";
 export const pages = {
-  overview: "Overview",
+  overview: "Market",
   industries: "Industries",
-  deals: "Deals",
-  explore: "Analysis",
+  deals: "Companies",
+  explore: "Research",
   methods: "Methods",
 };
 export type View = keyof typeof pages;
@@ -38,6 +38,18 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "compare",
     "chart",
     "flow",
+    "omit",
+    "quality",
+    "driver",
+    "issuers",
+    "expand",
+    "asof",
+    "end",
+    "depth",
+    "stat",
+    "returnView",
+    "find",
+    "quick",
     "field",
     "missing",
     "queue",
@@ -115,7 +127,20 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     else f.compareFrom = compare;
   }
   const ex = sp.get("ex") ?? "all";
-  if (!Object.hasOwn(lenses, ex)) errors.push("Unknown round exclusion.");
+  if (!Object.hasOwn(lensLabels, ex)) errors.push("Unknown round exclusion.");
+  if (ex === "custom") {
+    try {
+      const keys = JSON.parse(sp.get("omit") ?? "null");
+      if (!exclusionKeys(keys)) throw Error();
+      f.omit = keys.sort();
+    } catch {
+      errors.push("Invalid company or round selection.");
+    }
+  } else if (sp.get("omit") !== null) errors.push("Exclusion list requires a custom scenario.");
+  const end = sp.get("end");
+  const inspected = end ? meta.months.indexOf(end) : f.to;
+  if (end && (inspected < f.to - f.from || inspected > f.to))
+    errors.push("Window is outside the selected history.");
   if (f.from > f.to) errors.push("Start month must precede the end month.");
   if (!supported(f)) errors.push("Industry can be paired with only one of stage, geography or size.");
   const theme = sp.get("theme"),
@@ -173,10 +198,23 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     f,
     view,
     lens: ex as Lens,
+    quick: sp.get("quick") === "1",
+    find: sp.get("find") ?? "",
+    returnView: sp.get("returnView"),
+    inspected,
+    asof: sp.get("asof"),
+    stat: sp.get("stat"),
+    driver: sp.get("driver"),
+    quality: sp.get("quality"),
+    issuers: sp.get("issuers") === "1",
+    expand: sp.get("expand"),
+    depth: Math.max(5, Math.min(10000, Math.floor(Number(sp.get("depth")) || 5))),
     peers,
     axis: (Object.hasOwn(axes, sp.get("axis") ?? "") ? sp.get("axis") : "geo") as Axis,
     against: sp.get("vs"),
-    benchmark: (["top10", "top50", "m100", "m500", "b1"] as const).find((x) => sp.get("benchmark") === x),
+    benchmark: (["top10", "top50", "m100", "m500", "b1", "custom"] as const).find(
+      (x) => sp.get("benchmark") === x,
+    ),
     trend:
       (["cap", "n", "average", "growth", "concentration"] as const).find((x) => sp.get("trend") === x) ??
       "cap",
@@ -207,6 +245,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     missing: sp.get("missing") === "1",
     chart:
       [
+        "structure",
         "coverage",
         "context",
         "review",
@@ -241,10 +280,43 @@ export function useUrlState(meta: Meta | undefined) {
   const sp = useSearchParams(),
     router = useRouter(),
     path = usePathname();
-  const state = useMemo(() => (meta ? parseState(meta, sp) : null), [meta, sp]);
+  const raw = useMemo(() => (meta ? parseState(meta, sp) : null), [meta, sp]);
+  // The market is unchanged during scrubbing, table expansion and search.
+  const signature = JSON.stringify(raw?.f ?? null);
+  const filters = useMemo(() => JSON.parse(signature) as Filters | null, [signature]);
+  const state = useMemo(() => (raw && filters ? { ...raw, f: filters } : null), [raw, filters]);
   const set = useCallback<Setter>(
     (patch, replace = false) => {
-      const p = new URLSearchParams(sp.toString());
+      const p = new URLSearchParams(window.location.search);
+      if (
+        "v" in patch ||
+        "ex" in patch ||
+        "from" in patch ||
+        "to" in patch ||
+        "st" in patch ||
+        "geo" in patch ||
+        "l" in patch ||
+        "b" in patch ||
+        "band" in patch ||
+        patch.deal === null
+      )
+        p.delete("returnView");
+      if (
+        "v" in patch ||
+        "desk" in patch ||
+        "st" in patch ||
+        "geo" in patch ||
+        "b" in patch ||
+        "from" in patch ||
+        "to" in patch ||
+        "l" in patch ||
+        "band" in patch ||
+        "theme" in patch ||
+        "seg" in patch
+      ) {
+        p.delete("find");
+        p.delete("quick");
+      }
       // Upgrade older theme links before applying the user's new selection.
       if (p.get("v") === "explore" && p.get("chart") === "themes" && p.has("theme")) {
         if (!p.has("topic")) p.set("topic", p.get("theme")!);
@@ -282,6 +354,21 @@ export function useUrlState(meta: Meta | undefined) {
         ("ex" in patch && ["removed", "restored"].includes(p.get("flow") ?? ""))
       )
         p.delete("flow");
+      if ("ex" in patch && patch.ex !== "custom") p.delete("omit");
+      if (
+        ["from", "to"].some((k) => k in patch) ||
+        ("chart" in patch && patch.chart !== "rolling") ||
+        ("v" in patch && patch.v !== "explore" && patch.origin !== "explore")
+      )
+        p.delete("end");
+      if (
+        ["flow", "end", "ex", "b", "l", "geo", "band", "st", "from", "to", "compare", "chart"].some(
+          (k) => k in patch,
+        ) ||
+        ("v" in patch && patch.origin !== "explore" && patch.v !== "explore")
+      )
+        for (const k of ["quality", "driver", "depth", "issuers", "expand"]) p.delete(k);
+      if ("chart" in patch && patch.chart !== "structure") p.delete("stat");
       if ("chart" in patch && patch.chart !== "coverage") {
         p.delete("field");
         p.delete("missing");
@@ -324,12 +411,20 @@ export function useUrlState(meta: Meta | undefined) {
         p.delete("theme");
       }
       const url = path + (p.size ? "?" + p : "");
-      if (replace) router.replace(url, { scroll: false });
+      if (replace && ("end" in patch || "find" in patch || "quick" in patch || "driver" in patch))
+        window.history.replaceState(null, "", url);
+      else if (replace) router.replace(url, { scroll: false });
       else router.push(url, { scroll: false });
-      if ("v" in patch || "deal" in patch || "b" in patch || "l" in patch || "page" in patch)
+      if (
+        "v" in patch ||
+        "deal" in patch ||
+        "b" in patch ||
+        "l" in patch ||
+        ("page" in patch && !("find" in patch))
+      )
         window.scrollTo(0, 0);
     },
-    [path, sp, router],
+    [path, router],
   );
   return [state, set] as const;
 }
