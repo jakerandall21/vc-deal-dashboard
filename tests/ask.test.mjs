@@ -4,6 +4,10 @@ import { resolve } from "node:path";
 import { answer } from "../work/atlas-test/ask.js";
 import { startingPlan } from "../work/atlas-test/askPlan.js";
 import { verifyAsk } from "../scripts/verify-release.mjs";
+import { askAssisted, compileIntent, planQuestion } from "../work/atlas-test/assisted.js";
+import { adjustQuestion } from "../work/atlas-test/adjustQuestion.js";
+import { executePlan } from "../work/atlas-test/answerWithSearch.js";
+import { auditAnswer } from "../work/atlas-test/askEvidence.js";
 
 const f = {
   from: 23,
@@ -205,4 +209,192 @@ test("Screen direction, deal rank and investor role cannot silently change the q
   assert.equal(ask("Show deals over $100M").now.n, 24);
   assert.equal(ask("Show $100M+ deals").now.n, 36);
   assert.equal(ask("Who are Arbor’s investors?").lines[0].value, 12);
+});
+
+test("A Seed ranking never borrows the Pre-Seed & Angel bucket, regardless of stage order", () => {
+  const question = "What were the top 10 seed deals in 2026?";
+  for (const idx of [0, 1]) {
+    const book = fixture();
+    book.meta.stages[idx] = { id: "seed", name: "Seed" };
+    book.meta.stages[1 - idx] = { id: "angel", name: "Pre-Seed & Angel" };
+    const results = (q, prior) => answer(book, [], base, q, prior?.plan);
+    const a = results(question);
+    const eligible = book.deals
+      .filter((d) => d.stage === idx && d.date.startsWith("2026-"))
+      .sort((x, y) => y.size - x.size || y.date.localeCompare(x.date) || x.id.localeCompare(y.id));
+    assert.equal(a.plan.f.stage, idx);
+    assert.equal(a.title, "Jan 2026 – Nov 2026");
+    assert.equal(a.selection.matchedIds.length, eligible.length);
+    assert.deepEqual(
+      a.selection.ids,
+      eligible.slice(0, 10).map((d) => d.id),
+    );
+    assert.deepEqual(results("Who led these rounds?", a).selection.ids, a.selection.ids);
+    assert.equal(results("Top 10 Pre-Seed & Angel deals in 2026").plan.f.stage, 1 - idx);
+    assert.throws(() => results("Top 10 pre-seed rounds in 2026"), /stage/i);
+    assert.throws(() => results("Top 10 angel deals in 2026"), /stage/i);
+    const few = results("Top 10 seed deals in November 2026");
+    assert.match(few.insight, /Requested 10/);
+    assert.doesNotMatch(few.insight, /100.0%/);
+    book.meta.stages[idx].name = "Venture Growth";
+    assert.throws(() => results(question), /stage/i);
+    book.meta.stages[idx].name = "Seed";
+    book.meta.stages.push({ id: "seed2", name: "Seed Round" });
+    assert.throws(() => results(question), /stage/i);
+  }
+});
+
+function seedFixture() {
+  const book = fixture();
+  book.meta.runId = "fixture-v2";
+  book.meta.stages = [
+    { id: "angel", name: "Pre-Seed & Angel" },
+    { id: "seed", name: "Seed Round" },
+  ];
+  for (const d of book.deals) d.type = d.stage === 1 ? "Seed Round" : "Angel (individual)";
+  return book;
+}
+const original = "What were the top 10 seed deals in 2026?";
+const flexible = "Which ten seed raises took home the most cash in 2026?";
+const good = { operation: "rank_rounds", stage: "seed", region: null, limit: 10, period: "2026" };
+
+test("Responses API proposals must preserve stage, market, period, rank and operation", () => {
+  const { meta } = seedFixture();
+  for (const [stage, stageName] of [
+    ["seed", "Seed"],
+    ["pre_seed_angel", "Pre-Seed & Angel"],
+  ])
+    for (const [region, geo] of [
+      ["us", "U.S."],
+      ["europe", "European"],
+      [null, ""],
+    ])
+      for (const limit of [1, 3, 5, 10, 25])
+        for (const period of ["2024", "2025", "2026", "Q3 2026"]) {
+          const prompt =
+            "What were the top " + limit + " " + geo + " " + stageName + " rounds in " + period + "?";
+          const intent = { ...good, limit, period, stage, region };
+          const plan = compileIntent(meta, prompt, base, intent);
+          assert.equal(plan.f.stage, stage === "seed" ? 1 : 0);
+          assert.equal(plan.f.geo, region === "us" ? 0 : region === "europe" ? 1 : null);
+          assert.equal(plan.requestTop, limit);
+          for (const change of [
+            { limit: limit === 1 ? 2 : 1 },
+            { region: region ? null : "europe" },
+            { stage: null },
+            { period: "2019" },
+            { operation: "rank_companies" },
+          ])
+            assert.throws(() => compileIntent(meta, prompt, base, { ...intent, ...change }));
+        }
+});
+test("The literal and conversational paths select identical source IDs, hold them on follow-up, and never send history", async (t) => {
+  const b = seedFixture(),
+    release = b.meta.runId;
+  const sent = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url, "/api/plan");
+    sent.push(JSON.parse(options.body));
+    return Response.json({ release, intent: good });
+  });
+  const exact = await askAssisted(b, [], base, original, undefined, true);
+  const flex = await askAssisted(b, [], base, flexible, undefined, true);
+  assert.equal(exact.planner, "assisted");
+  assert.equal(flex.planner, "assisted");
+  const top = flex.result;
+  assert.deepEqual(top.selection, exact.result.selection);
+  assert.equal(top.selection.matchedIds.length, 11);
+  assert.equal(top.now.cap, 1500);
+  const follow = await askAssisted(b, [], base, "Who led these rounds?", top.plan, true);
+  assert.deepEqual(follow.result.selection.ids, top.selection.ids);
+  assert.equal(follow.planner, "rules");
+  const next = adjustQuestion(b.meta, top.plan, { stage: 0, geo: 0, period: "2025", limit: 3 });
+  assert.equal(next.selected, undefined);
+  const result = await executePlan(b, [], next);
+  assert.equal(result.selection.ids.length, 3);
+  assert.equal(result.selection.matchedIds.length, 24);
+  assert.equal(result.title, "Jan 2025 – Dec 2025");
+  assert.equal(result.now.cap, 600.03);
+  assert.equal(top.plan.selected.ids.length, 10);
+  assert.throws(
+    () =>
+      adjustQuestion(
+        b.meta,
+        { ...top.plan, f: { ...top.plan.f, branch: "tech" } },
+        { stage: 0, geo: 0, period: "", limit: 3 },
+      ),
+    /industry/i,
+  );
+  await planQuestion(b, base, "Who backed Arbor?", undefined, true);
+  await planQuestion(b, base, "Find companies building insurance software", undefined, true);
+  await planQuestion(b, base, original, undefined, false);
+  await planQuestion(data, base, original, undefined, true);
+  assert.deepEqual(sent, [
+    { question: original, release },
+    { question: flexible, release },
+  ]);
+  b.deals.find((d) => d.id === top.selection.ids[0]).type = "Angel (individual)";
+  assert.equal(auditAnswer(b, top).valid, false);
+});
+test("Mismatched, unavailable, malformed and stale model plans never broaden a result", async (t) => {
+  const b = seedFixture(),
+    release = b.meta.runId;
+  let payload;
+  t.mock.method(globalThis, "fetch", async () => {
+    if (!payload) throw Error();
+    return Response.json(payload);
+  });
+  for (const reply of [
+    null,
+    { release: "other", intent: good },
+    ...[
+      { limit: null },
+      { period: null },
+      { region: "us" },
+      { stage: "pre_seed_angel" },
+      { operation: "investors" },
+      { operation: "unsupported" },
+      { stage: null },
+      { filters: {} },
+      { amount: 50 },
+    ].map((change) => ({ release, intent: { ...good, ...change } })),
+  ]) {
+    payload = reply;
+    const local = await askAssisted(b, [], base, original, undefined, true);
+    assert.equal(local.planner, "fallback");
+    assert.equal(local.result.plan.f.stage, 1);
+    assert.equal(local.result.now.cap, 1500);
+    await assert.rejects(askAssisted(b, [], base, flexible, undefined, true), /verify/);
+  }
+  for (const prompt of [
+    "Top 10 pre-seed deals in 2026",
+    "Top 10 seed and early stage deals in 2026",
+    "Top 10 seed deals in London in 2026",
+    "Top 10 seed deals in Series B in 2026",
+    "Top 10 seed deals under $50M in 2026",
+    "Top 10 seed deals in 2027",
+    "Top 10 seed deals excluding the US in 2026",
+  ])
+    await assert.rejects(askAssisted(b, [], base, prompt, undefined, true));
+});
+test("Conversational counts use all sizes and rankings stay within the recorded tier", async (t) => {
+  const b = seedFixture();
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({
+      release: b.meta.runId,
+      intent: { ...good, operation: "deal_count", limit: null, stage: "pre_seed_angel" },
+    }),
+  );
+  const count = await askAssisted(
+    b,
+    [],
+    base,
+    "How many pre-seed and angel financings closed in 2026?",
+    undefined,
+    true,
+  );
+  assert.equal(count.planner, "assisted");
+  assert.equal(count.result.plan.f.measure, "n");
+  assert.equal(count.result.now.n, 43);
+  assert.equal(count.result.coverage, "All Sizes");
 });

@@ -7,7 +7,9 @@ from playwright.sync_api import expect, sync_playwright
 from atlas_browser import fixture
 
 src=fixture()
+src["meta.json"]["stages"]=[dict(id="angel", name="Pre-Seed & Angel"),dict(id="seed",name="Seed")]
 for deal in src["deals.json"]:
+    deal["type"]="Seed Round" if deal["stage"]==1 else "Angel (individual)"
     if deal["companyId"]=="c0":
         deal["desc"]="Vertical software for insurance companies automating risk assessment."
     if deal["id"]=="d82-0":
@@ -72,6 +74,30 @@ with sync_playwright() as pw:
     expect(box).to_contain_text("Description")
     ask("Who led these rounds?")
     expect(box).to_contain_text("Most Active Lead Investors")
+    button("New Chat").click()
+    ask("What were the top 10 seed deals in 2025?")
+    expect(box).to_contain_text("10 selected rounds of 12 matching")
+    expect(box).to_contain_text("$1.25B")
+    expect(box).to_contain_text("Cedar")
+    expect(box).not_to_contain_text("Arbor")
+    layouts("seed")
+    button("Adjust Filters").click()
+    filters=box.get_by_role("form",name="Answer Filters")
+    expect(filters.get_by_label("Stage")).to_have_value("1")
+    filters.get_by_label("Period").select_option("2024")
+    filters.get_by_label("Stage").select_option("0")
+    filters.get_by_label("Region").select_option("0")
+    filters.get_by_label("Ranking").select_option("3")
+    layouts("filters")
+    button("Update Ranking").click()
+    latest=box.locator("[data-latest]")
+    expect(latest).to_contain_text("3 selected rounds of 24 matching")
+    expect(latest).to_contain_text("United States · Pre-Seed & Angel · Top 3 Rounds")
+    expect(latest).to_contain_text("Jan 2024 – Dec 2024")
+    expect(latest).to_contain_text("$600M")
+    ask("Who led these rounds?")
+    expect(latest).to_contain_text("Oak")
+    expect(latest).not_to_contain_text("Elm")
     button("New Chat").click()
     ask("Show me individual $30M rounds")
     expect(box.get_by_role("alert")).to_contain_text("Individual financings start at $100M")

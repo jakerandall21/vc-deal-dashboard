@@ -806,6 +806,20 @@ export function verifyQuestionAudit(input, f, gaps, lib) {
         insist(side.n === rows.length && cents(side.cap) === rows.reduce((n, d) => n + cents(d.size), 0));
     }
   };
+  // A ledger can balance for the wrong stage. Derive membership independently
+  // from the primary deal type and deal date, never the interpreted stage index.
+  if (deals.some((d) => d.type === "Seed Round")) {
+    const year = meta.dataEnd.slice(0, 4);
+    const seed = run("What were the top 10 seed deals in " + year + "?");
+    const eligible = deals.filter(
+      (d) => d.type === "Seed Round" && d.date.startsWith(year + "-") && d.date.slice(0, 7) <= meta.dataEnd,
+    ).sort(byRank);
+    const ranked = eligible.slice(0, 10);
+    expected(seed.selection.matchedIds, eligible);
+    expected(seed.selection.ids, ranked);
+    insist(seed.lines.length === ranked.length && seed.lines.every((l, i) => l.ids?.[0] === ranked[i].id));
+    insist(cents(seed.now.cap) === ranked.reduce((n, d) => n + cents(d.size), 0));
+  }
   const top = run("Show the top 5 rounds");
   const leaders = run("Who led these rounds?", top);
   const selected = current.slice(0, 5),

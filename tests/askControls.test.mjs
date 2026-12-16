@@ -414,6 +414,12 @@ for (const [name, list, n] of [
 test("Release checks reconstruct ranking, pricing, role follow-up and both export scopes", () => {
   const report = verifyQuestionAudit(data, filters, [], "work/atlas-test");
   assert.deepEqual(report, { answers: 8, membership: 24, exports: 2, refusals: 3 });
+  const typed = structuredClone(data);
+  for (const d of typed.deals) d.type = d.stage === 0 ? "Seed Round" : "Early Stage VC";
+  assert.equal(verifyQuestionAudit(typed, filters, [], "work/atlas-test").answers, 9);
+  // Leave every ID, stage and amount intact. The independent source label disagrees.
+  typed.deals.find((d) => d.stage === 0 && d.date.startsWith("2026-")).type = "Angel (individual)";
+  assert.throws(() => verifyQuestionAudit(typed, filters, [], "work/atlas-test"), /independent source check/);
   const tampered = structuredClone(data);
   tampered.deals[0].id = tampered.deals.at(-1).id;
   assert.throws(() => verifyQuestionAudit(tampered, filters, [], "work/atlas-test"));

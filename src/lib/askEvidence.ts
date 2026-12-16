@@ -1,5 +1,6 @@
 import { scopeName, type Answer, type Line } from "./ask";
-import { excerpt } from "./askSearch";
+import { excerpt, normalize } from "./askSearch";
+import { seedLabel } from "./askPlan";
 import type { Announcement } from "./announcements";
 import type { Deal, Filters } from "./types";
 import {
@@ -100,6 +101,7 @@ function buildBook(data: Data, a: Answer) {
     history = data.history ?? data.deals;
   const s = a.selection;
   if (!history || s.release !== meta.runId) throw Error("Release mismatch");
+  const hasSeedTypes = history.some((d) => d.type === "Seed Round");
   const source = indexDeals(history);
   check(source.size === history.length);
   const exclusions = pick(source, s.excludedIds);
@@ -132,6 +134,14 @@ function buildBook(data: Data, a: Answer) {
     check(equal(market, old ? s.priorMarket! : s.market));
     check(control.cube === s.cube);
     const eligible = filterRows({ ...data, deals: history }, cut).filter((d) => !removed.has(d.id));
+    // Check both directions against the primary field, independently of
+    // stage indexes and cube totals. A balanced wrong bucket is still wrong.
+    if (cut.stage !== null && seedLabel.test(normalize(meta.stages[cut.stage].name)) && hasSeedTypes) {
+      const raw = filterRows({ ...data, deals: history }, { ...cut, stage: null }).filter(
+        (d) => d.type === "Seed Round" && !removed.has(d.id),
+      );
+      check(raw.length === eligible.length && raw.every((d, i) => eligible[i].id === d.id));
+    }
     const eligibleTotal = totalRows(eligible);
     check(equal(eligibleTotal, old ? s.priorEligible! : s.eligible));
     const matched = pick(indexDeals(eligible), old ? s.priorMatchedIds : s.matchedIds);

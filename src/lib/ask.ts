@@ -713,14 +713,50 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     }
     const ranked = now.rows.slice().sort(bySize);
     const head = ranked.slice(0, plan.take);
+    function rankingSummary() {
+      const selected = plan.selected?.by === "rounds" ? plan.selected : undefined;
+      if (selected && selected.ids.length > head.length) {
+        return (
+          count(head.length, "round") +
+          " from the original selection " +
+          (head.length === 1 ? "remains" : "remain") +
+          ". Adjust filters to rank all matches."
+        );
+      }
+      if (selected && matching.length < selected.limit) {
+        return (
+          "Requested " +
+          selected.limit +
+          ". " +
+          count(matching.length, "recorded round") +
+          " of $100M or more " +
+          (matching.length === 1 ? "matches" : "match") +
+          " these filters."
+        );
+      }
+      if (!head.length) return "No recorded rounds match these filters.";
+      const total = totalRows(matching).cap;
+      const share = fmtPct(totalRows(head).cap / total, 1);
+      if (!selected)
+        return (
+          count(head.length, "round") +
+          (head.length === 1 ? " accounts for " : " account for ") +
+          share +
+          " of the matching recorded capital."
+        );
+      const estimates = head.filter((d) => d.est).length;
+      return (
+        share +
+        " of " +
+        fmtCap(total) +
+        " in matching rounds" +
+        (estimates ? " · " + count(estimates, "estimate") : "") +
+        "."
+      );
+    }
     return {
       headline: "Largest Financings",
-      insight: head.length
-        ? count(head.length, "round") +
-          (head.length === 1 ? " accounts for " : " account for ") +
-          fmtPct(totalRows(head).cap / totalRows(matching).cap, 1) +
-          " of the matching recorded capital."
-        : "No recorded rounds match these filters.",
+      insight: rankingSummary(),
       label: "Reported Round Size",
       lines: ranked.map((d) => ({
         name: d.company,

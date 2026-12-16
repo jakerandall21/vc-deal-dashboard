@@ -39,11 +39,13 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/marketMap.ts",
       "src/lib/periods.ts",
       "src/lib/ask.ts",
+      "src/lib/assisted.ts",
       "src/lib/askEvidence.ts",
       "src/lib/replay.ts",
       "src/lib/publicBrief.ts",
       "src/app/api/data/[name]/route.ts",
       "src/app/api/workspace/route.ts",
+      "src/app/api/plan/route.ts",
       ...(neural ? ["src/app/api/semantic/route.ts", "src/app/api/brief/route.ts"] : []),
     ],
     { stdio: "inherit" },
@@ -73,6 +75,32 @@ if (process.env.VERCEL_ENV === "preview") {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
   console.log("Atlas encrypted release verified", JSON.stringify(report));
+  if (process.env.ATLAS_PLANNER) {
+    const { verifyPlanner } = await import("./verify-planner.mjs");
+    console.log("Atlas question planner verified", JSON.stringify(await verifyPlanner(input, dir)));
+  }
+  if (process.env.ATLAS_SEED_SHA256) {
+    const year = input.meta.dataEnd.slice(0, 4);
+    const eligible = input.deals
+      .filter(
+        (d) =>
+          d.type === "Seed Round" &&
+          d.date.startsWith(year + "-") &&
+          d.date.slice(0, 7) <= input.meta.dataEnd,
+      )
+      .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+    const selection = eligible.slice(0, 10);
+    const receipt = [
+      input.meta.dataEnd,
+      eligible.length,
+      selection.length,
+      Math.round(selection.reduce((n, d) => n + d.size, 0) * 100),
+      selection.filter((d) => d.est).length,
+    ].join("|");
+    if (createHash("sha256").update(receipt).digest("hex") !== process.env.ATLAS_SEED_SHA256)
+      throw Error("Atlas preview withheld. Seed control mismatch.");
+    console.log("Atlas Seed receipt verified · match count, top ten, rounded capital, estimates");
+  }
   // Compare the independently supplied release receipt without printing dollar figures.
   if (process.env.ATLAS_CONTROL_SHA256) {
     const expected = process.env.ATLAS_CONTROL_SHA256;

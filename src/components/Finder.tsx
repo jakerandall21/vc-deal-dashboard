@@ -135,6 +135,9 @@ type FinderProps = { p: Props; target: Target | null; change: (target: Target | 
 export function Finder({ p, target, change }: FinderProps) {
   const [visible, show] = useState(false);
   const [question, ask] = useState<string | null>(null);
+  const [assisted, assist] = useState(
+    process.env.NEXT_PUBLIC_ATLAS_PLANNER === "1" && p.data.meta.runId !== "SYNTHETIC",
+  );
   const trigger = useRef<HTMLButtonElement>(null);
   const restore = useRef<{ url: string; scroll: number } | null>(null);
   const sp = useSearchParams(),
@@ -266,9 +269,20 @@ export function Finder({ p, target, change }: FinderProps) {
         <Icon name="search" />
         Search <span>or Ask</span> <kbd aria-hidden="true" />
       </button>
-      {question !== null && <AskAtlas p={p} chat={chat} update={update} initial={question} close={dismiss} />}
+      {question !== null && (
+        <AskAtlas
+          assisted={assisted}
+          assist={assist}
+          p={p}
+          chat={chat}
+          update={update}
+          initial={question}
+          close={dismiss}
+        />
+      )}
       {(visible || target) && (
         <Overlay
+          assisted={assisted && !chat.some((t) => t.result)}
           ask={(q) => {
             show(false);
             change(null);
@@ -295,7 +309,8 @@ function Overlay({
   close,
   ask,
   resumed,
-}: FinderProps & { resumed: boolean; close: () => void; ask: (q: string) => void }) {
+  assisted,
+}: FinderProps & { assisted: boolean; resumed: boolean; close: () => void; ask: (q: string) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [stack, push] = useState<(Target | null)[]>([]);
   const { recent = [], pins = [], update, error } = useLibrary(p);
@@ -319,7 +334,9 @@ function Overlay({
       query,
     ) ||
     q.includes("?") ||
-    /\b(deals|funding|rounds|valuations?|companies|investors|ltm|ttm|ytd|raised|leads?)\b/.test(query);
+    /\b(deals|financings|raises|funding|rounds|valuations?|companies|investors|ltm|ttm|ytd|raised|leads?)\b/.test(
+      query,
+    );
   const suggested = !analyze && query && !results.length ? "Find companies building " + q.trim() : q.trim();
   const selected = Math.min(idx, Math.max(0, results.length - 1));
   function run(patch: Patch) {
@@ -463,7 +480,9 @@ function Overlay({
                 {!q.trim()
                   ? "Ask a question or describe a product"
                   : analyze
-                    ? "Check the answer against the source records"
+                    ? assisted
+                      ? "OpenAI may interpret this question · Atlas verifies the numbers"
+                      : "Check the answer against the source records"
                     : "Search products and descriptions · $100M+ rounds"}
               </small>
             </span>

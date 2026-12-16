@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Icon, share, type Props } from "./Atlas";
 import { AnswerBrief } from "./AnswerBrief";
-import { answerWithSearch } from "@/lib/answerWithSearch";
+import { executePlan } from "@/lib/answerWithSearch";
+import { askAssisted, type Planner } from "@/lib/assisted";
+import { AskScope } from "./AskScope";
 import { scopeName, type Answer } from "@/lib/ask";
-import { startingPlan } from "@/lib/askPlan";
+import { startingPlan, type Plan } from "@/lib/askPlan";
 import { AskError, periodLabel } from "@/lib/askPeriod";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
@@ -12,15 +14,24 @@ import { AnswerEvidence, ClaimEvidence } from "./AnswerEvidence";
 import { SaveAnswer } from "./SaveAnswer";
 import s from "./AskAtlas.module.css";
 
-export type Turn = { question: string; result?: Answer; error?: string };
+export type Turn = { question: string; result?: Answer; error?: string; planner?: Planner };
 type PropsAsk = {
+  assisted: boolean;
+  assist: (on: boolean) => void;
   p: Props;
   initial: string;
   chat: Turn[];
   update: (items: Turn[]) => void;
   close: (restore?: boolean) => void;
 };
-type ResultProps = { a: Answer; p: Props; close: (restore?: boolean) => void };
+type ResultProps = {
+  planner?: Planner;
+  apply?: (next: Plan) => void;
+  disabled: boolean;
+  a: Answer;
+  p: Props;
+  close: (restore?: boolean) => void;
+};
 
 export function AskMark() {
   return (
@@ -36,7 +47,7 @@ export function AskMark() {
   );
 }
 
-export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
+export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: PropsAsk) {
   const { meta } = p.data;
   const base = startingPlan(
     p.st.f,
@@ -44,6 +55,7 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
     p.st.view === "explore" && p.st.chart === "themes" && !p.st.without ? p.st.topic : p.st.theme,
     p.st.segment,
   );
+  const available = process.env.NEXT_PUBLIC_ATLAS_PLANNER === "1" && meta.runId !== "SYNTHETIC";
   const [draft, type] = useState("");
   const [editing, revise] = useState(false);
   const [busy, wait] = useState(false);
@@ -70,7 +82,7 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
     ["Who led the most AI rounds?", "Investors"],
     ["Find companies building insurance software", "Companies"],
   ];
-  function ask(value: string) {
+  function ask(value: string, adjustment?: Plan) {
     const question = value.trim();
     if (!question || busy) return;
     wait(true);
@@ -81,7 +93,14 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
         if (!dialog.current?.open) return;
         const turn: Turn = { question };
         try {
-          turn.result = await answerWithSearch(p.data, p.gaps, base, question, prior?.plan);
+          if (adjustment) {
+            turn.planner = "controls";
+            turn.result = await executePlan(p.data, p.gaps, adjustment);
+          } else {
+            const reply = await askAssisted(p.data, p.gaps, base, question, prior?.plan, assisted);
+            turn.result = reply.result;
+            turn.planner = reply.planner;
+          }
         } catch (error) {
           turn.error =
             error instanceof AskError
@@ -227,25 +246,27 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
             <p>Market totals follow the selected filters. Company and investor records start at $100M.</p>
           </section>
         )}
-        {chat.map(({ question, result, error }, i) => {
+        {chat.map(({ question, result, error, planner }, i) => {
           const latestTurn = i === chat.length - 1;
           return (
             <section className={s.turn} key={i + question} data-latest={latestTurn || undefined}>
               {latestTurn ? (
                 <div className={s.question}>
                   <h3>{question}</h3>
-                  <button
-                    className="txt"
-                    disabled={busy}
-                    type="button"
-                    onClick={() => {
-                      type(question);
-                      revise(true);
-                      field.current?.focus();
-                    }}
-                  >
-                    {error || result?.now.n === 0 ? "Revise" : "Edit"}
-                  </button>
+                  {planner !== "controls" && (
+                    <button
+                      className="txt"
+                      disabled={busy}
+                      type="button"
+                      onClick={() => {
+                        type(question);
+                        revise(true);
+                        field.current?.focus();
+                      }}
+                    >
+                      {error || result?.now.n === 0 ? "Revise" : "Edit"}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <button
@@ -264,7 +285,31 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
                       {error}
                     </div>
                   )}
-                  {result && <Result p={p} a={result} close={close} />}
+                  {result && (
+                    <Result
+                      p={p}
+                      a={result}
+                      close={close}
+                      planner={planner}
+                      disabled={busy || editing}
+                      apply={
+                        latestTurn
+                          ? (next) =>
+                              ask(
+                                (next.requestTop
+                                  ? "Top " +
+                                    next.requestTop +
+                                    " " +
+                                    (next.kind === "companies" ? "Companies" : "Rounds")
+                                  : result.headline) +
+                                  " · " +
+                                  periodLabel(meta, next.f),
+                                next,
+                              )
+                          : undefined
+                      }
+                    />
+                  )}
                 </>
               )}
             </section>
@@ -320,13 +365,26 @@ export function AskAtlas({ p, chat, update, initial, close }: PropsAsk) {
             <Icon name="arrow" />
           </button>
         </div>
-        <small title={prior ? context : undefined}>
+        <small title={prior ? context : undefined} data-opt-in={(available && !prior) || undefined}>
           <span>
             {prior
               ? context
               : (meta.runId === "SYNTHETIC" ? "Synthetic Demo" : "PitchBook") + " · Through " + latest}
           </span>
-          <span>Private Search</span>
+          {available && !prior ? (
+            <button
+              className={s.ai}
+              disabled={busy}
+              type="button"
+              aria-pressed={assisted}
+              title="OpenAI can interpret the first question via Vercel. Atlas calculates all figures. Disable to keep interpretation local."
+              onClick={() => assist(!assisted)}
+            >
+              {assisted ? "OpenAI On" : "OpenAI Off"}
+            </button>
+          ) : (
+            <span>{available ? "Atlas Follow-Up" : "Private Search"}</span>
+          )}
         </small>
       </form>
     </dialog>
@@ -399,7 +457,7 @@ function Readout({ a }: { a: Answer }) {
   const counts = plan.f.measure === "n" && plan.kind !== "rounds";
   const value = (v: typeof now, label: string) => (
     <div>
-      <small>{label}</small>
+      {pair && <small>{label}</small>}
       <strong>{counts ? fmtN(v.n) : fmtCap(v.cap)}</strong>
       <span>
         {counts ? fmtCap(v.cap) + " invested" : num(v.n, plan.kind === "rounds" ? "round" : "deal")}
@@ -419,7 +477,7 @@ function Readout({ a }: { a: Answer }) {
   );
 }
 
-function Result({ a, p, close }: ResultProps) {
+function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const [limit, more] = useState(a.limit ?? a.plan.take);
   const [saving, save] = useState(false);
   const max = a.lines.reduce((n, l) => Math.max(n, Math.abs(l.value)), 0) || 1;
@@ -434,15 +492,31 @@ function Result({ a, p, close }: ResultProps) {
       <Icon name="arrow" />
     </Link>
   );
+  const actions = (
+    <>
+      <AnswerBrief a={a} p={p} close={outbound} />
+      <div className={s.actions}>
+        {go}
+        {!p.reviews && (
+          <button className="txt" aria-expanded={saving} onClick={() => save(!saving)}>
+            <Icon name="bookmark" />
+            {saving ? "Cancel" : "Save Team View"}
+          </button>
+        )}
+      </div>
+      {saving && <SaveAnswer a={a} p={p} />}
+    </>
+  );
   const related = a.related ?? [];
-  const dated = ["investors", "companies", "industries", "flags", "pricing"].includes(a.plan.kind);
   const hasSelection = !!a.plan.selected;
+  const ranking = a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
   const isList = a.plan.kind !== "market";
   function entry(row: Answer["lines"][number], i: number, near = false) {
     const width = (100 * Math.abs(row.value)) / max / (signed ? 2 : 1);
     const content = (
       <>
         <span className={s.item}>
+          {ranking && !near && <small className={s.rank}>{String(i + 1).padStart(2, "0")}</small>}
           <b>{row.name}</b>
           {!near && <strong>{row.amount}</strong>}
           {row.link && <Icon name="right" />}
@@ -456,7 +530,7 @@ function Result({ a, p, close }: ResultProps) {
           </span>
         )}
         <small>{row.detail}</small>
-        {row.evidence && <span className={s.quote}>{row.evidence}</span>}
+        {row.evidence && (!ranking || row.source) && <span className={s.quote}>{row.evidence}</span>}
       </>
     );
     return (
@@ -473,34 +547,35 @@ function Result({ a, p, close }: ResultProps) {
     );
   }
   return (
-    <article className={s.answer} data-split={isList || undefined}>
+    <article className={s.answer} data-split={isList || undefined} data-ranking={ranking || undefined}>
       <div className={s.summary}>
-        <div className={s.scope}>
-          <span>
-            {dated ? a.title + " · " : ""}
-            {a.scope} · {a.coverage}
-          </span>
-          {a.preliminary && <b>Preliminary</b>}
-        </div>
-        {hasSelection && (
-          <div className={s.selection}>
-            {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)} matching
-          </div>
+        <AskScope a={a} meta={p.data.meta} planner={planner} apply={apply} disabled={disabled} />
+        {ranking ? (
+          <>
+            <h4 className={s.sr}>{a.headline}</h4>
+            <div className={s.ranked}>
+              <strong>{fmtCap(a.now.cap)}</strong>
+              <span>
+                {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)}{" "}
+                matching
+              </span>
+            </div>
+            <p className={s.insight}>{a.insight}</p>
+          </>
+        ) : (
+          <>
+            {hasSelection && (
+              <div className={s.selection}>
+                {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)}{" "}
+                matching
+              </div>
+            )}
+            <h4>{a.headline}</h4>
+            <Readout a={a} />
+          </>
         )}
-        <h4>{a.headline}</h4>
-        <Readout a={a} />
-        <AnswerBrief a={a} p={p} close={outbound} />
         <AnswerEvidence a={a} p={p} close={outbound} />
-        <div className={s.actions}>
-          {go}
-          {!p.reviews && (
-            <button className="txt" aria-expanded={saving} onClick={() => save(!saving)}>
-              <Icon name="bookmark" />
-              {saving ? "Cancel" : "Save Team View"}
-            </button>
-          )}
-        </div>
-        {saving && <SaveAnswer a={a} p={p} />}
+        {!ranking && actions}
       </div>
       {isList && (
         <div className={s.list}>
@@ -529,6 +604,7 @@ function Result({ a, p, close }: ResultProps) {
           )}
         </div>
       )}
+      {ranking && <div className={s.after}>{actions}</div>}
     </article>
   );
 }

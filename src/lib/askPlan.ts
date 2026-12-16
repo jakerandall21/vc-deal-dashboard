@@ -257,42 +257,30 @@ export function interpret(
     plan.lens = "all";
     delete f.omit;
   }
-  const regionRules = [
-    [/\b(?:us|usa|united states|american)\b/, "united states"],
-    [/\beurope(?:an)?\b/, "europe"],
-    [/\basia(?:n)?\b/, "asia"],
-    [/\brest of world\b/, "rest of world"],
-  ] as const;
-  const stageRules = [
-    [/\bseed\b/, "seed"],
-    [/\bearly stage\b/, "early"],
-    [/\blate(?:r)? stage\b/, "late"],
-    [/\bventure growth\b/, "growth"],
-  ] as const;
   let remainder = q
     .replace(/\b(?:clear|remove|reset) (?:the )?(?:rank|top \d+|selection|limit)\b/, "")
     .replace(
       /\b(?:start over|strip out|last full quarter|most recent quarter|year to date|year on year|month on month)\b/g,
       "",
     );
-  for (const [dim, rules] of [
-    ["geo", regionRules],
-    ["stage", stageRules],
-  ] as const) {
-    const options = dim === "geo" ? meta.geos : meta.stages;
-    const hits = rules.filter(([re]) => re.test(q));
-    if (hits.length > 1)
-      throw new AskError("Choose one " + (dim === "geo" ? "region" : "stage") + " or open Compare Markets.");
-    if (hits.length) {
-      const [re, word] = hits[0];
-      const idx = options.findIndex(
-        (l) => normalize(l.name).includes(word) || (word === "united states" && l.id === "us"),
-      );
-      if (idx < 0) throw new AskError("That filter is unavailable in this release.");
-      f[dim] = idx;
-      remainder = remainder.replace(re, "");
-    }
+  const market = marketTerms(remainder);
+  if (market.region) {
+    const matches = meta.geos.flatMap((label, i) =>
+      market.region!.label.test(normalize(label.name)) || (market.region!.id === "us" && label.id === "us")
+        ? [i]
+        : [],
+    );
+    if (matches.length !== 1)
+      throw new AskError("That region has no unique match. Choose a published region in Filters.");
+    f.geo = matches[0];
   }
+  if (market.stage) {
+    const matches = meta.stages.flatMap((s, i) => (market.stage!.label.test(normalize(s.name)) ? [i] : []));
+    if (matches.length !== 1)
+      throw new AskError("That stage has no unique standalone match. Choose a published stage in Filters.");
+    f.stage = matches[0];
+  }
+  remainder = market.remainder;
   // Product intent takes precedence over overlapping theme vocabulary. A
   // description can support “builds network security” without a theme tag.
   const product =
@@ -561,4 +549,50 @@ export function interpret(
   )
     throw new AskError("Industry share uses complete market totals. Clear theme and record searches first.");
   return plan;
+}
+
+// Compound phrases must be consumed first. An exact source label, never
+// its position or a substring, determines which bucket is selected.
+export const seedLabel = /^seed(?: round| stage| vc)?$/;
+const stages = [
+  {
+    id: "pre_seed_angel",
+    phrase: /\b(?:pre ?seed (?:and )?angel|angel (?:and )?pre ?seed)\b/,
+    label: /^(?:pre ?seed (?:and )?angel|angel (?:and )?pre ?seed)$/,
+  },
+  { id: "pre_seed", phrase: /\bpre ?seed(?: stage)?\b/, label: /^pre ?seed(?: round| stage| vc)?$/ },
+  { id: "angel", phrase: /\bangel\b/, label: /^angel(?: individual)?$/ },
+  { id: "seed", phrase: /\bseed(?: stage)?\b/, label: seedLabel },
+  { id: "early", phrase: /\bearly stage\b/, label: /^early(?: stage)?(?: vc)?$/ },
+  { id: "late", phrase: /\blate(?:r)? stage\b/, label: /^late(?:r)?(?: stage)?(?: vc)?$/ },
+  { id: "growth", phrase: /\bventure growth\b/, label: /^(?:venture |vc )?growth(?: stage| vc)?$/ },
+] as const;
+const regions = [
+  {
+    id: "us",
+    phrase: /\b(?:us|usa|united states|american)\b/,
+    label: /^(?:us|u s|usa|united states(?: of america)?)$/,
+  },
+  { id: "europe", phrase: /\beurope(?:an)?\b/, label: /^europe$/ },
+  { id: "asia", phrase: /\basia(?:n)?\b/, label: /^asia$/ },
+  { id: "rest", phrase: /\brest of (?:the )?world\b/, label: /^rest of (?:the )?world$/ },
+] as const;
+export function marketTerms(remainder: string) {
+  let stage: (typeof stages)[number] | undefined;
+  for (const candidate of stages) {
+    if (!candidate.phrase.test(remainder)) continue;
+    if (stage) throw new AskError("Choose one stage or open Compare Markets.");
+    stage = candidate;
+    remainder = remainder.replace(candidate.phrase, " ");
+  }
+  const hits = regions.filter((r) => r.phrase.test(remainder));
+  if (hits.length > 1) throw new AskError("Choose one region or open Compare Markets.");
+  const region = hits.at(0);
+  if (region) remainder = remainder.replace(region.phrase, " ");
+  if (
+    (stage && /\ball stages\b/.test(remainder)) ||
+    (region && /\b(?:worldwide|global|globally|all geographies|all regions)\b/.test(remainder))
+  )
+    throw new AskError("Choose the full market or a single filter for each dimension.");
+  return { stage, region, remainder };
 }
