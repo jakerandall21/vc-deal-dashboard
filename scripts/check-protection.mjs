@@ -5,7 +5,8 @@ if (
   url.port ||
   url.username ||
   url.password ||
-  !/^vc-deal-dashboard-[a-z0-9-]+\.vercel\.app$/.test(url.hostname)
+  (!/^vc-deal-dashboard-[a-z0-9-]+\.vercel\.app$/.test(url.hostname) &&
+    url.hostname !== "atlas-vc-pilot.vercel.app")
 )
   throw Error("Expected an Atlas preview hostname");
 for (const path of [
@@ -13,6 +14,8 @@ for (const path of [
   "/?v=explore&chart=structure",
   "/?v=explore&chart=rolling",
   "/?v=deals&desk=investors",
+  "/?v=deals&desk=watch&space=team",
+  "/api/workspace",
   ...["deals", "cubes", "meta", "form-d", "issuers", "versions"].map((k) => "/api/data/" + k + ".json"),
 ]) {
   const res = await fetch(url.origin + path, { redirect: "manual", signal: AbortSignal.timeout(15000) });

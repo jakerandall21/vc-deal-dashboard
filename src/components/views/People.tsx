@@ -8,6 +8,8 @@ import type { Deal } from "@/lib/types";
 import { rangeText, scoped } from "./util";
 import { Icon, Picker, download, share, type Props } from "../Atlas";
 import { Watch, useLibrary } from "../Library";
+import { useTeam } from "../useTeam";
+import w from "../Workspaces.module.css";
 import s from "./Research.module.css";
 import interior from "./Interior.module.css";
 
@@ -266,7 +268,10 @@ export function CompanyDesk({ p, all }: Inputs) {
   const [q, search] = useState("");
   const choices = useMemo(() => companies(all), [all]),
     byID = new Map(choices.map((x) => [x.id, x]));
-  const ids = watch ? [...new Set(watched)] : st.peers;
+  const team = useTeam(watch);
+  const shared = watch && !!st.space;
+  const space = team.data?.spaces.find((x) => x.id === st.space && !x.archived);
+  const ids = shared ? (space?.watched ?? []) : watch ? [...new Set(watched)] : st.peers;
   const selected = ids.flatMap((id) => byID.get(id) ?? []);
   const selectedTotal = totalRows(selected.flatMap((c) => c.rounds));
   const unavailable = ids.filter((id) => !byID.has(id));
@@ -274,8 +279,21 @@ export function CompanyDesk({ p, all }: Inputs) {
     (c) =>
       !ids.includes(c.id) && c.rounds.some((d) => d.company.toLowerCase().includes(q.toLowerCase().trim())),
   );
-  const change = (keys: string[]) =>
-    watch ? update({ watched: keys }) : set({ peers: keys.length ? JSON.stringify(keys) : null }, true);
+  async function change(keys: string[]) {
+    if (shared) {
+      if (!space) return false;
+      const add = keys.find((k) => !ids.includes(k));
+      const remove = ids.find((k) => !keys.includes(k));
+      if (!add && !remove) return false;
+      return !!(await team.edit(
+        { space: space.id, type: add ? "watch" : "unwatch", key: (add ?? remove)! },
+        add ? "Added to the team watchlist." : "Removed from the team watchlist.",
+      ));
+    }
+    if (watch) return update({ watched: keys });
+    set({ peers: keys.length ? JSON.stringify(keys) : null }, true);
+    return true;
+  }
   const history = useMemo(() => companies(data.history ?? data.deals ?? []), [data]);
   const full = new Map(history.map((c) => [c.id, c]));
   const group = watch ? [] : selected.map((c) => full.get(c.id)!);
@@ -285,15 +303,65 @@ export function CompanyDesk({ p, all }: Inputs) {
     .filter((x) => x.owners.length >= 2)
     .sort((a, b) => b.owners.length - a.owners.length);
   const [limit, more] = useState(8);
+  const choose = watch && (
+    <div className={w.watchbar}>
+      <label>
+        Watchlist
+        <select
+          aria-label="Choose Watchlist"
+          value={st.space || ""}
+          disabled={team.busy}
+          onChange={(e) => {
+            search("");
+            set({ space: e.target.value || null, reviews: e.target.value ? "team" : null });
+          }}
+        >
+          <option value="">Personal · This Browser</option>
+          {shared && !space && <option value={st.space!}>Team Watchlist</option>}
+          {team.data?.spaces
+            .filter((x) => !x.archived)
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                Team · {x.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      {(team.data || team.error) && (
+        <button className="txt" disabled={team.busy} onClick={() => void team.refresh()}>
+          Refresh
+        </button>
+      )}
+    </div>
+  );
+  if (shared && (!space || team.error))
+    return (
+      <section className={s.section}>
+        {choose}
+        {team.error ? (
+          <div role="alert">{team.error}</div>
+        ) : (
+          <div role="status">
+            {team.data ? "This workspace is archived or unavailable." : "Loading Team Watchlist…"}
+          </div>
+        )}
+      </section>
+    );
   return (
     <section
       className={`${s.section} ${interior.desk}`}
       aria-label={watch ? "Watchlist" : "Company Comparison"}
     >
+      {choose}
+      {shared && team.notice && <div role="status">{team.notice}</div>}
       <div className={s.flex}>
         <p>
-          {watch ? "Watchlist saved in this browser." : "Choose two to five companies to compare."} Search
-          results include only rounds in this selection.
+          {shared
+            ? "Changes are shared with everyone in the pilot."
+            : watch
+              ? "Watchlist saved in this browser."
+              : "Choose two to five companies to compare."}{" "}
+          Search results include only rounds in this selection.
         </p>
         {watch && selected.length >= 2 && (
           <button
@@ -315,9 +383,13 @@ export function CompanyDesk({ p, all }: Inputs) {
       {unavailable.length > 0 && (
         <p>
           {unavailable.length} outside this selection.{" "}
-          <button className="txt" onClick={() => change(selected.map((x) => x.id))}>
-            Remove Unavailable
-          </button>
+          {shared ? (
+            <span>They stay on the team watchlist.</span>
+          ) : (
+            <button className="txt" onClick={() => change(selected.map((x) => x.id))}>
+              Remove Unavailable
+            </button>
+          )}
         </p>
       )}
       {selected.length > 0 && (
@@ -326,6 +398,7 @@ export function CompanyDesk({ p, all }: Inputs) {
             <button
               className={s.watch}
               key={c.id}
+              disabled={shared && team.disabled}
               aria-label={"Remove " + c.latest.company}
               onClick={() => change(ids.filter((k) => k !== c.id))}
             >
@@ -352,9 +425,9 @@ export function CompanyDesk({ p, all }: Inputs) {
             <button
               key={c.id}
               className={s.line}
-              onClick={() => {
-                change([...ids, c.id]);
-                search("");
+              disabled={shared && team.disabled}
+              onClick={async () => {
+                if (await change([...ids, c.id])) search("");
               }}
             >
               <span>
@@ -377,8 +450,13 @@ export function CompanyDesk({ p, all }: Inputs) {
       )}
       {selected.length > 0 && (
         <div data-chart={watch ? "Watchlist" : "Company Comparison"}>
-          <h2 className={interior.subhead}>Selected Rounds</h2>
+          <h2 className={interior.subhead}>{shared ? space?.name + " · Watchlist" : "Selected Rounds"}</h2>
           <p>
+            {shared && (
+              <>
+                {fmtN(selectedTotal.n)} {selectedTotal.n === 1 ? "round" : "rounds"} ·{" "}
+              </>
+            )}
             {fmtCap(selectedTotal.cap)} · {share(selectedTotal.cap, p.l.cur.total.cap)} of{" "}
             {fmtCap(p.l.cur.total.cap)} selected capital
           </p>

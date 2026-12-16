@@ -1,0 +1,285 @@
+.launch,
+.text,
+.toolbar,
+.row,
+.heading,
+.watch,
+.nav,
+.nav > div,
+.foot,
+.buttons,
+.choice,
+.watchbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.launch {
+  gap: 6px;
+}
+.launch svg {
+  width: 16px;
+}
+dialog:has(.panel) {
+  width: min(94%, 588px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.panel {
+  font-size: 14px;
+}
+.nav,
+.toolbar,
+.row,
+.heading,
+.watch,
+.foot,
+.watchbar {
+  justify-content: space-between;
+}
+.nav,
+.toolbar,
+.heading,
+.foot,
+.watchbar {
+  flex-wrap: wrap;
+}
+.nav {
+  margin: 16px 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.nav > div {
+  background: var(--soft);
+  padding: 3px;
+  border-radius: 28px;
+  gap: 0;
+}
+.nav button[aria-pressed] {
+  padding: 4px 16px;
+  border-radius: 24px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.nav button[aria-pressed="true"] {
+  background: var(--evergreen);
+  color: white;
+}
+.nav input {
+  width: 100%;
+}
+.shared h3,
+.row a span {
+  min-width: 0;
+}
+.row a svg {
+  color: var(--muted);
+}
+.manage h3 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+.choice {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  flex: 1 1 195px;
+}
+.choice select {
+  appearance: none;
+  padding: 4px 25px 4px 0;
+  font-weight: 580;
+  font-size: 19px;
+  letter-spacing: -0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  width: 100%;
+  min-width: 0;
+}
+.choice svg {
+  position: absolute;
+  right: 1px;
+  pointer-events: none;
+}
+.text {
+  color: var(--evergreen);
+  font-weight: 510;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.watch {
+  width: 100%;
+  margin: 16px 0 24px;
+  background: var(--soft);
+  color: var(--ink);
+  padding: 15px 16px;
+  text-align: left;
+  border-radius: 12px;
+  gap: 16px;
+}
+.watch:hover:enabled {
+  background: #e5efe4;
+  text-decoration: none;
+}
+.watch:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--coral);
+  flex: none;
+}
+.watch span {
+  flex: 1;
+}
+.watch b,
+.row b {
+  font-weight: 580;
+}
+.shared small,
+.shared p,
+.foot span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  display: block;
+}
+.shared small {
+  margin-top: 3px;
+  font-weight: 400;
+}
+.heading {
+  margin: 10px 0;
+}
+.heading button {
+  font-size: 13px;
+}
+.row {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.row a {
+  display: flex;
+  justify-content: space-between;
+  flex: 1;
+  color: var(--evergreen);
+  text-align: left;
+  min-width: 0;
+}
+.row a:hover {
+  text-decoration: none;
+}
+.row a:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.row button {
+  color: var(--muted);
+  font-weight: 430;
+}
+.form {
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  padding: 4px 14px 14px;
+}
+.form label {
+  font-weight: 520;
+}
+.form input,
+.form select {
+  width: 100%;
+  min-width: 0;
+}
+.buttons {
+  justify-content: flex-end;
+  gap: 20px;
+}
+.foot {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.alert,
+.notice {
+  margin-top: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.alert {
+  color: var(--bad);
+}
+.notice {
+  color: var(--evergreen);
+}
+.row a span {
+  min-width: 0;
+}
+.row a svg {
+  color: var(--muted);
+}
+.manage h3 {
+  margin: 22px 0 10px;
+}
+.watchbar {
+  margin: 0 0 14px;
+}
+.watchbar select {
+  padding: 8px 26px 8px 10px;
+  max-width: 100%;
+  background: white;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+}
+.watchbar label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.watchbar select {
+  color: var(--ink);
+  font-size: 15px;
+}
+@media (max-width: 520px) {
+  .nav {
+    gap: 4px;
+  }
+  .nav button[aria-pressed] {
+    padding: 4px 9px;
+    font-size: 13px;
+  }
+  .nav > button {
+    font-size: 13px;
+  }
+  .form input {
+    font-size: 16px;
+  }
+  .foot {
+    gap: 6px;
+  }
+  .foot span {
+    order: 3;
+    width: 100%;
+    text-align: center;
+  }
+  .choice {
+    flex-basis: 100%;
+  }
+  .toolbar {
+    gap: 2px;
+  }
+  .watch {
+    margin-top: 10px;
+  }
+  .row {
+    gap: 6px;
+  }
+}

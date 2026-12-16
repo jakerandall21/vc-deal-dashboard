@@ -1,9 +1,8 @@
 import { useState, useSyncExternalStore, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Dialog, Icon, type Props } from "./Atlas";
+import { Icon, type Props } from "./Atlas";
 import { companyKey, saveView, viewPath, type SavedView } from "@/lib/research";
-import { CopyView } from "./CopyView";
 import { rangeText } from "./views/util";
 import type { Deal } from "@/lib/types";
 import s from "./views/Research.module.css";
@@ -65,6 +64,7 @@ export function Watch({ p, deal }: { p: Props; deal: Deal }) {
     <>
       <button
         className={s.watch}
+        title="Personal Watchlist · This Browser"
         aria-pressed={on}
         onClick={() => update({ watched: on ? watched.filter((k) => k !== id) : [...watched, id] })}
       >
@@ -75,8 +75,7 @@ export function Watch({ p, deal }: { p: Props; deal: Deal }) {
     </>
   );
 }
-export function Saved({ p }: { p: Props }) {
-  const [open, show] = useState(false);
+export function Personal({ p, close }: { p: Props; close: () => void }) {
   const [name, rename] = useState("");
   const [rolling, roll] = useState(!p.st.deal);
   const { views, update, error, watched, scenarios = [] } = useLibrary(p);
@@ -85,98 +84,87 @@ export function Saved({ p }: { p: Props }) {
   const taken = views.some((v) => v.name.toLowerCase() === name.trim().toLowerCase());
   return (
     <>
-      <button className={s.action} onClick={() => show(true)}>
-        <Icon name="bookmark" />
-        Saved Views{views.length ? " · " + views.length : ""}
-      </button>
-      {open && (
-        <Dialog title="Saved Views" close={() => show(false)}>
-          <div className="row">
-            <CopyView p={p} />
+      <div className="row">
+        <b>Saved Views</b>
+        <button
+          className="txt"
+          disabled={!p.data.deals || p.blocked}
+          onClick={() => {
+            close();
+            p.model();
+          }}
+        >
+          Scenarios · {scenarios.length} <Icon name="arrow" />
+        </button>
+      </div>
+      <form
+        className={s.save}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim() || taken) return;
+          if (update({ views: [...views, saveView(name.trim(), sp.toString(), meta, p.st.f, rolling)] }))
+            rename("");
+        }}
+      >
+        <label>
+          View Name
+          <input
+            maxLength={55}
+            placeholder="Name This View"
+            value={name}
+            onChange={(e) => rename(e.target.value)}
+          />
+        </label>
+        <label>
+          Period
+          <select value={rolling ? "rolling" : "fixed"} onChange={(e) => roll(e.target.value === "rolling")}>
+            <option value="fixed">{rangeText(meta, p.st.f)} · Fixed</option>
+            <option value="rolling">Rolling · Last {p.st.f.to - p.st.f.from + 1} Months</option>
+          </select>
+        </label>
+        {taken && <small>Choose a unique name.</small>}
+        <button disabled={taken || !name.trim()} className="btn primary">
+          Save Current View
+        </button>
+      </form>
+      {error && <p role="alert">{error}</p>}
+      {views.map((v) => {
+        const path = viewPath(v, meta);
+        return (
+          <div key={v.name} className={s.line}>
+            {path ? (
+              <Link href={path} onClick={() => close()}>
+                {v.name}
+                <small>{v.months ? "Rolling · " + v.months + " mo" : "Fixed Dates"}</small>
+              </Link>
+            ) : (
+              <span>{v.name} · Unavailable</span>
+            )}
             <button
               className="txt"
-              disabled={!p.data.deals || p.blocked}
-              onClick={() => {
-                show(false);
-                p.model();
-              }}
+              aria-label={"Remove " + v.name}
+              onClick={() => update({ views: views.filter((x) => x !== v) })}
             >
-              Scenarios · {scenarios.length} <Icon name="arrow" />
+              Remove
             </button>
           </div>
-          <form
-            className={s.save}
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!name.trim() || taken) return;
-              if (update({ views: [...views, saveView(name.trim(), sp.toString(), meta, p.st.f, rolling)] }))
-                rename("");
-            }}
-          >
-            <label>
-              View Name
-              <input
-                maxLength={55}
-                placeholder="Name This View"
-                value={name}
-                onChange={(e) => rename(e.target.value)}
-              />
-            </label>
-            <label>
-              Period
-              <select
-                value={rolling ? "rolling" : "fixed"}
-                onChange={(e) => roll(e.target.value === "rolling")}
-              >
-                <option value="fixed">{rangeText(meta, p.st.f)} · Fixed</option>
-                <option value="rolling">Rolling · Last {p.st.f.to - p.st.f.from + 1} Months</option>
-              </select>
-            </label>
-            {taken && <small>Choose a unique name.</small>}
-            <button disabled={taken || !name.trim()} className="btn primary">
-              Save Current View
-            </button>
-          </form>
-          {error && <p role="alert">{error}</p>}
-          {views.map((v) => {
-            const path = viewPath(v, meta);
-            return (
-              <div key={v.name} className={s.line}>
-                {path ? (
-                  <Link href={path} onClick={() => show(false)}>
-                    {v.name}
-                    <small>{v.months ? "Rolling · " + v.months + " mo" : "Fixed Dates"}</small>
-                  </Link>
-                ) : (
-                  <span>{v.name} · Unavailable</span>
-                )}
-                <button
-                  className="txt"
-                  aria-label={"Remove " + v.name}
-                  onClick={() => update({ views: views.filter((x) => x !== v) })}
-                >
-                  Remove
-                </button>
-              </div>
-            );
-          })}
-          <button
-            className="txt"
-            onClick={() => {
-              show(false);
-              p.set({ v: "deals", desk: "watch" });
-            }}
-          >
-            Watchlist · {watched.length}
-            <Icon name="arrow" />
-          </button>
-          <p className="small">
-            Saved on this browser and site. Views remember URL filters and dates. Rolling views open the
-            latest matching period. Copy Link includes the current market, period and release ID. Local review
-            decisions stay in this browser.
-          </p>
-        </Dialog>
-      )}
+        );
+      })}
+      <button
+        className="txt"
+        onClick={() => {
+          close();
+          p.set({ v: "deals", desk: "watch" });
+        }}
+      >
+        Watchlist · {watched.length}
+        <Icon name="arrow" />
+      </button>
+      <p className="small">
+        Saved on this browser and site. Views remember URL filters and dates. Rolling views open the latest
+        matching period. Copy Link includes the current market, period and release ID. Local review decisions
+        stay in this browser.
+      </p>
     </>
   );
 }

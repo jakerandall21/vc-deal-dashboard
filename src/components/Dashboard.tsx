@@ -31,7 +31,7 @@ import { categoryTitle, fmtN } from "@/lib/format";
 
 import { load } from "./load";
 import { Finder } from "./Finder";
-import { Saved } from "./Library";
+import { Workspaces } from "./Workspaces";
 import { Scenario, Receipt, ScenarioLine } from "./Scenario";
 import { AnalysisNav } from "./AnalysisNav";
 import { ChartExport } from "./ChartExport";
@@ -124,6 +124,7 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
     } catch {}
     return new Map();
   });
+  const team = st.reviewSet === "team";
   const stamp = reviewStamp(meta.runId, reviews);
   useEffect(() => {
     if (stamp && !st.reviewSet) set({ reviews: stamp }, true);
@@ -132,7 +133,7 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
   const coverage = useMemo(() => auditCoverage(data), [data]);
   const adjusted = useMemo(() => {
     const reviewed =
-      reviews.size && data.deals
+      !team && reviews.size && data.deals
         ? {
             ...data,
             deals: data.deals.map((d) => {
@@ -142,7 +143,7 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
           }
         : data;
     return project(reviewed, st.f, st.lens);
-  }, [data, st.f, st.lens, reviews, meta]);
+  }, [data, st.f, st.lens, reviews, meta, team]);
   function review(key: string, id: string) {
     const next = new Map(reviews);
     if (id) next.set(key, id);
@@ -195,7 +196,15 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
     );
   return (
     <>
-      {st.reviewSet && st.reviewSet !== stamp && (
+      {team && reviews.size > 0 && (
+        <p className="warning">
+          Team View · Standard Taxonomy.{" "}
+          <button className="txt" onClick={() => set({ reviews: stamp }, true)}>
+            Apply Personal Decisions
+          </button>
+        </p>
+      )}
+      {!team && st.reviewSet && st.reviewSet !== stamp && (
         <p role="alert">
           This link used a different set of local software classifications. Segment totals may differ.{" "}
           <button className="txt" onClick={() => set({ reviews: stamp }, true)}>
@@ -209,7 +218,7 @@ function Market({ data, st, set }: { data: Data; st: UrlState; set: Setter }) {
         original={data}
         coverage={coverage}
         review={review}
-        reviews={reviews.size}
+        reviews={team ? 0 : reviews.size}
         st={st}
         set={set}
         run={run}
@@ -357,7 +366,7 @@ function Shell({
           <div className={s.utilities}>
             {!props.blocked && <Finder p={props} target={target} change={inspect} />}
             <AnalysisNav p={props} launcher />
-            {!props.blocked && <Saved p={props} />}
+            {!props.blocked && <Workspaces p={props} />}
             <ChartExport p={props} />
           </div>
         </div>
@@ -436,9 +445,7 @@ function Shell({
                 <Audit l={l} data={data} />
                 {previous && (
                   <details className="source">
-                    <summary>
-                      Comparison · {rangeText(meta, before!)}
-                    </summary>
+                    <summary>Comparison · {rangeText(meta, before!)}</summary>
                     <Audit l={previous} data={data} />
                   </details>
                 )}

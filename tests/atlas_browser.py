@@ -189,8 +189,9 @@ def run():
         # Company AND round exclusions are a union. The current-period removal
         # includes 12 Arbor rounds and one Birch ID, while comparison has Arbor only.
         go("v=overview")
-        button("Saved Views").click()
-        page.get_by_role("dialog",name="Saved Views").get_by_role("button",name=re.compile("^Scenarios")).click()
+        button("Workspaces").click()
+        button("Personal").click()
+        page.get_by_role("dialog",name="Workspaces").get_by_role("button",name=re.compile("^Scenarios")).click()
         model=page.get_by_role("dialog",name="Model Scenario")
         model.get_by_role("button",name=re.compile("Arbor")).first.click()
         expect(model).to_contain_text("$3.90B")
@@ -226,8 +227,9 @@ def run():
         button("Restore All").click()
         expect(scope).to_contain_text("$6.30B · 48 deals")
         button("Market").click()
-        button("Saved Views").click()
-        page.get_by_role("dialog",name="Saved Views").get_by_role("button",name=re.compile("^Scenarios")).click()
+        button("Workspaces").click()
+        button("Personal").click()
+        page.get_by_role("dialog",name="Workspaces").get_by_role("button",name=re.compile("^Scenarios")).click()
         model.get_by_role("button",name=re.compile("^Test Scenario")).click()
         expect(model).to_contain_text("$3.75B")
         page.keyboard.press("Escape")

@@ -198,7 +198,7 @@ export function Methods({
           rounds without company IDs appear separately in First Round Details. Themes narrow the list only.
         </p>
         <p>
-          Saved Views → Scenarios removes the union of selected company IDs and individual Deal IDs. Each round is
+          Workspaces → Personal → Scenarios removes the union of selected company IDs and individual Deal IDs. Each round is
           counted once. Identifiable rounds begin at $100M. A company can have smaller financings that remain
           in the aggregates. Custom selections replace presets. Missing IDs stop the calculation.
         </p>

@@ -60,8 +60,9 @@ with sync_playwright() as pw:
             page.get_by_role("button", name=label, exact=True).click()
             expect(page.get_by_role("dialog")).to_be_visible()
         if view=="model":
-            page.get_by_role("button",name="Saved Views",exact=True).click()
-            page.get_by_role("dialog",name="Saved Views").get_by_role("button").filter(has_text="Scenarios").click()
+            page.get_by_role("button",name="Workspaces",exact=True).click()
+            page.get_by_role("button",name="Personal",exact=True).click()
+            page.get_by_role("dialog",name="Workspaces").get_by_role("button").filter(has_text="Scenarios").click()
             expect(page.get_by_role("dialog",name="Model Scenario")).to_be_visible()
         if view=="receipt":
             start = time.monotonic()

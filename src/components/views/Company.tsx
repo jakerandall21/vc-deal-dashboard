@@ -2,6 +2,7 @@ import { CompanyContext } from "./DataQuality";
 import { RoundEvidence } from "./Evidence";
 import { companies, companyKey, parties, participants } from "@/lib/research";
 import { useLibrary } from "../Library";
+import { useTeam } from "../useTeam";
 import { ProfileTools } from "./People";
 import { Fragment, type ReactNode } from "react";
 import { fmtCap, fmtDate } from "@/lib/format";
@@ -71,7 +72,11 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
   const outside = !inScope.some((x) => x.id === r.id);
   const max = Math.max(...history.map((d) => d.size));
   const { watched } = useLibrary(props);
-  const ids = st.desk === "compare" ? st.peers : st.desk === "watch" ? watched : null;
+  const shared = st.desk === "watch" && !!st.space;
+  const team = useTeam(shared);
+  const space = team.data?.spaces.find((x) => x.id === st.space && !x.archived);
+  const ids =
+    st.desk === "compare" ? st.peers : shared ? (space?.watched ?? []) : st.desk === "watch" ? watched : null;
   // Comparison and watchlist buttons open the latest eligible row for each
   // selected ID. Navigation must follow those buttons in the same order.
   let navigation = list;
@@ -126,6 +131,10 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             : pages.deals;
   return (
     <>
+      {shared && team.error && <p role="alert">{team.error}</p>}
+      {shared && team.data && !ids?.includes(companyKey(deal)) && (
+        <p role="status">This company is no longer on the team watchlist.</p>
+      )}
       {st.round && st.round !== r.id && (
         <p role="alert">That round is unavailable for this company. Showing the selected deal.</p>
       )}

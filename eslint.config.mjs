@@ -10,6 +10,7 @@ const eslintConfig = defineConfig([
     // Default ignores of eslint-config-next:
     ".next/**",
     "work/atlas-test/**",
+    "work/pilot-test/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

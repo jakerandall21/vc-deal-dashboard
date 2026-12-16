@@ -69,6 +69,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "first100",
     "take",
     "desk",
+    "space",
     "peers",
     "axis",
     "vs",
@@ -240,6 +241,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     role: sp.get("role") === "leads" ? "leads" : "rounds",
     topic: sp.get("topic") ?? theme ?? "ai",
     without: sp.get("without") === "1",
+    space: sp.get("space"),
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     reviewList:
       (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
@@ -386,6 +388,7 @@ export function useUrlState(meta: Meta | undefined) {
         "ex",
         "compare",
       ].some((k) => k in patch);
+      if (("desk" in patch || "v" in patch) && !("space" in patch)) p.delete("space");
       if (("desk" in patch || "v" in patch) && !("investor" in patch)) p.delete("investor");
       if (("v" in patch || "desk" in patch) && !("role" in patch)) p.delete("role");
       if ("v" in patch || "desk" in patch) for (const key of ["invMix", "panel", "fresh"]) p.delete(key);

@@ -35,6 +35,7 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/marketMap.ts",
       "src/lib/periods.ts",
       "src/app/api/data/[name]/route.ts",
+      "src/app/api/workspace/route.ts",
     ],
     { stdio: "inherit" },
   );
@@ -65,4 +66,8 @@ if (process.env.VERCEL_ENV === "preview") {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
   console.log("Atlas encrypted release verified", JSON.stringify(report));
+  if (process.env.ATLAS_PILOT_HOST) {
+    const {verifyWorkspace} = await import("./verify-workspace.mjs");
+    await verifyWorkspace(dir, process.env.ATLAS_PILOT_HOST);
+  }
 }
