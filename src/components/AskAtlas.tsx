@@ -549,7 +549,14 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   return (
     <article className={s.answer} data-split={isList || undefined} data-ranking={ranking || undefined}>
       <div className={s.summary}>
-        <AskScope a={a} meta={p.data.meta} planner={planner} apply={apply} disabled={disabled} />
+        <AskScope
+          a={a}
+          records={p.data.history ?? p.data.deals ?? []}
+          meta={p.data.meta}
+          planner={planner}
+          apply={apply}
+          disabled={disabled}
+        />
         {ranking ? (
           <>
             <h4 className={s.sr}>{a.headline}</h4>

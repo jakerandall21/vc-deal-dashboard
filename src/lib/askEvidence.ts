@@ -147,6 +147,17 @@ function buildBook(data: Data, a: Answer) {
     const matched = pick(indexDeals(eligible), old ? s.priorMatchedIds : s.matchedIds);
     const selected = pick(indexDeals(matched), old ? s.priorIds : s.ids);
     check(rowScope(matched, a.plan.theme, a.plan.segment).length === matched.length);
+    if (a.plan.series) {
+      check(s.recordOnly && matched.every((d) => d.series === a.plan.series));
+      // Reconstruct the complete cohort on both sides without using the query engine.
+      if (!a.plan.topic && !a.plan.age && !a.plan.repeat) {
+        const expected = rowScope(eligible, a.plan.theme, a.plan.segment).filter(
+          (d) =>
+            d.series === a.plan.series && (a.plan.strictMin ? d.size > a.plan.min : d.size >= a.plan.min),
+        );
+        check(expected.length === matched.length);
+      }
+    }
     check(matched.every((d) => (a.plan.strictMin ? d.size > a.plan.min : d.size >= a.plan.min)));
     const mask = a.plan.selected;
     if (mask) {
@@ -520,6 +531,7 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
       "Post-Money USD Millions",
       "Leads",
       "Investors",
+      "Reported Series",
       ...meta,
     ],
     ...sides.flatMap((side) => {
@@ -537,6 +549,7 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
         d.post ?? null,
         d.leads ?? null,
         d.investors ?? null,
+        d.series ?? null,
         ...values,
       ]);
     }),

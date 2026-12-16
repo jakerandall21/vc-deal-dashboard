@@ -26,6 +26,12 @@ Atlas checks the proposed operation, stage, region, date phrase and ranking limi
 
 For example, ask “What were the top 10 seed deals in 2026?” Seed resolves to a distinct published category. A combined Pre-Seed & Angel bucket cannot satisfy Seed or either of its two parts alone. The ranking includes reported deals of at least $100M through the release month. A short list explains its coverage. **Who led these rounds?** retains the selected IDs. **Adjust Filters** and **Update Ranking** deliberately rank the new scope from scratch without changing dashboard filters or the original turn.
 
+**Financing Series**
+
+“What are the ten largest Series A rounds from last year?” ranks completed $100M+ financings for the calendar year before the last release month’s year. Atlas uses the exact reported Series field. Series A1, A2 and AA are distinct. A round can carry a Series A label at any VC stage. A blank label or a mention in a synopsis cannot establish the series.
+
+Use **Adjust Filters → Reported Series** to change the ranking. **Sources & Calculation** shows the matching amount and how many source records lack a series before applying deal-level filters. **Selected IDs** and **All Matches** include the source series. Market cubes have no Series field, so a series-specific count, amount or comparison always covers recorded $100M+ rounds. **Open Source Market** opens the broader market.
+
 **Search and Privacy**
 
 The browser runs the financial ledger. Search uses field-weighted BM25, a versioned concept dictionary and MiniLM similarity. The private semantic endpoint receives the product topic and release. It returns scores aligned to the encrypted release. Atlas ranks eligible records in the selected periods, fuses rankings and checks the source text. An embeddings outage leaves a labeled keyword and concept search available. Related candidates never enter the calculation. Descriptions reflect the available profile and cannot establish what was sold at an earlier date.

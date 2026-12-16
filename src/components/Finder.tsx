@@ -334,7 +334,7 @@ function Overlay({
       query,
     ) ||
     q.includes("?") ||
-    /\b(deals|financings|raises|funding|rounds|valuations?|companies|investors|ltm|ttm|ytd|raised|leads?)\b/.test(
+    /\b(deals|financings|raises|series|funding|rounds|valuations?|companies|investors|ltm|ttm|ytd|raised|leads?)\b/.test(
       query,
     );
   const suggested = !analyze && query && !results.length ? "Find companies building " + q.trim() : q.trim();

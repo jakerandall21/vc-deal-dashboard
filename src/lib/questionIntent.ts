@@ -1,3 +1,5 @@
+import { validSeries } from "./roundSeries";
+
 // Untrusted model output. There are no executable expressions, row IDs,
 // tool results, prices or dollar fields in the interface.
 const operations = [
@@ -29,6 +31,7 @@ export type QuestionIntent = {
   operation: (typeof operations)[number];
   stage: (typeof stages)[number];
   region: (typeof regions)[number];
+  series: string | null;
   period: string | null;
   limit: number | null;
 };
@@ -36,6 +39,11 @@ export type QuestionIntent = {
 export const properties = {
   operation: { type: "string", enum: operations },
   stage: { type: ["string", "null"], enum: stages },
+  series: {
+    type: ["string", "null"],
+    description:
+      "Exact named financing series, e.g. Series A, Series B or Series A1, else null. Never infer VC stage.",
+  },
   region: { type: ["string", "null"], enum: regions },
   period: {
     type: ["string", "null"],
@@ -54,11 +62,12 @@ export function isIntent(value: unknown): value is QuestionIntent {
     !Object.keys(properties).every((k) => Object.hasOwn(value, k))
   )
     return false;
-  const { operation, stage, region, period, limit } = value as QuestionIntent;
+  const { operation, stage, series, region, period, limit } = value as QuestionIntent;
   return (
     operations.includes(operation) &&
     stages.includes(stage) &&
     regions.includes(region) &&
+    (series === null || validSeries(series)) &&
     (period === null || (typeof period === "string" && !!period.trim() && period.length <= 80)) &&
     (limit === null || (Number.isInteger(limit) && limit >= 1 && limit <= 25))
   );

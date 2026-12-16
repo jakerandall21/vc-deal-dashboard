@@ -1,3 +1,4 @@
+import { validSeries } from "./roundSeries";
 import type { Deal, Filters, Meta } from "./types";
 import { equal, exact, minus, prior, rowScope, sum, totalRows, type Data } from "./ledger";
 import { supported, type Agg } from "./query";
@@ -49,6 +50,7 @@ export function scopeName(meta: Meta, plan: Plan) {
       : meta.branches.find((x) => x.id === f.branch)?.name,
     f.geo !== null ? meta.geos[f.geo].name : null,
     f.stage !== null ? meta.stages[f.stage].name : null,
+    plan.series,
     f.band !== null ? meta.bands[f.band].name : null,
     themes.find((t) => t.id === plan.theme)?.name,
     segments.find((t) => t.id === plan.segment)?.name,
@@ -144,6 +146,7 @@ function validate(meta: Meta, corpus: Deal[], plan: Plan) {
     typeof plan.topic !== "string" ||
     plan.topic.length > 360 ||
     (plan.entity !== undefined && plan.entity !== plan.topic) ||
+    (plan.series !== undefined && !validSeries(plan.series)) ||
     !whole(plan.take, 1, 25) ||
     !whole(plan.drop, 0, 25) ||
     (plan.drop && plan.lens !== "all") ||
@@ -154,7 +157,14 @@ function validate(meta: Meta, corpus: Deal[], plan: Plan) {
     (plan.requestTop !== undefined &&
       (!whole(plan.requestTop, 1, 25) || !["rounds", "companies", "investors"].includes(plan.kind))) ||
     (plan.kind === "industries" &&
-      (plan.theme || plan.segment || plan.topic || plan.min || plan.age || plan.repeat || selected))
+      (plan.theme ||
+        plan.segment ||
+        plan.series ||
+        plan.topic ||
+        plan.min ||
+        plan.age ||
+        plan.repeat ||
+        selected))
   )
     invalid();
   const removed = plan.removed;
@@ -213,6 +223,12 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   if (!corpus) throw new AskError(data.rowError ?? "Records are still loading. Try again in a moment.");
   validate(meta, corpus, input);
   const plan = { ...input };
+  if (plan.series && !corpus.some((d) => d.series === plan.series))
+    throw new AskError(
+      "No recorded $100M+ round carries the exact " +
+        plan.series +
+        " label in this release. Check the series or choose another label.",
+    );
   const { kind, theme, segment, topic, similar, drop, min, age, repeat, leads } = plan;
   const f = { ...plan.f };
   let lens = plan.lens;
@@ -239,6 +255,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     previous = scoped.previous,
     adjusted = scoped.data;
   const recordOnly = !!(
+    plan.series ||
     theme ||
     segment ||
     topic ||
@@ -278,6 +295,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     throw new AskError("This name is unavailable in this release. Search for its current identity.");
   const byQuery = (items: Deal[], earlier = false) => {
     let rows = rowScope(items, theme, segment).filter((d) => (plan.strictMin ? d.size > min : d.size >= min));
+    if (plan.series) rows = rows.filter((d) => d.series === plan.series);
     if (age)
       rows = rows.filter((d) => {
         const months = meta.months.length - 1 - allDates.get(companyKey(d))!;
@@ -762,6 +780,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
         name: d.company,
         detail:
           fmtDate(d.date) +
+          (plan.series ? " · " + d.series : "") +
           (d.est ? " · Estimated" : "") +
           (parties(d.leads).length ? " · Led by " + parties(d.leads).join(", ") : " · Lead Unreported"),
         amount: fmtCap(d.size),
@@ -846,6 +865,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   if (!fits(now.total, current.cur.total) || (then && previous && !fits(then.total, previous.cur.total)))
     throw new AskError("The result failed its control total. Check Methods.");
   const limited = !!(
+    plan.series ||
     plan.selected ||
     min ||
     repeat ||
@@ -889,6 +909,9 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     limited,
     basis:
       result.basis +
+      (plan.series
+        ? " Exact PitchBook Series field only. Other series and unlabeled rounds are excluded. The underlying market includes all series."
+        : "") +
       (plan.selected
         ? (plan.selected.by === "companies"
             ? " Companies are ranked by recorded capital or product relevance."

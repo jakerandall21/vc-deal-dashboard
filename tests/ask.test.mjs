@@ -7,7 +7,8 @@ import { verifyAsk } from "../scripts/verify-release.mjs";
 import { askAssisted, compileIntent, planQuestion } from "../work/atlas-test/assisted.js";
 import { adjustQuestion } from "../work/atlas-test/adjustQuestion.js";
 import { executePlan } from "../work/atlas-test/answerWithSearch.js";
-import { auditAnswer } from "../work/atlas-test/askEvidence.js";
+import { fixedAnswer, replay } from "../work/atlas-test/replay.js";
+import { auditAnswer, exportEvidence } from "../work/atlas-test/askEvidence.js";
 
 const f = {
   from: 23,
@@ -256,7 +257,14 @@ function seedFixture() {
 }
 const original = "What were the top 10 seed deals in 2026?";
 const flexible = "Which ten seed raises took home the most cash in 2026?";
-const good = { operation: "rank_rounds", stage: "seed", region: null, limit: 10, period: "2026" };
+const good = {
+  series: null,
+  operation: "rank_rounds",
+  stage: "seed",
+  region: null,
+  limit: 10,
+  period: "2026",
+};
 
 test("Responses API proposals must preserve stage, market, period, rank and operation", () => {
   const { meta } = seedFixture();
@@ -397,4 +405,107 @@ test("Conversational counts use all sizes and rankings stay within the recorded 
   assert.equal(count.result.plan.f.measure, "n");
   assert.equal(count.result.now.n, 43);
   assert.equal(count.result.coverage, "All Sizes");
+});
+const seriesPrompt = "What are the ten largest Series A rounds from last year?";
+function seriesFixture() {
+  const b = seedFixture();
+  for (const row of b.deals) {
+    const [m, i] = row.id.split("-").map(Number);
+    row.series =
+      i === 0
+        ? ["Series A1", "Series AA", null, "Series A2"][m % 4]
+        : i === 1 || m % 2
+          ? "Series A"
+          : "Series B";
+    row.synopsis = "Series A"; // A text mention must never affect membership.
+  }
+  return b;
+}
+
+test("Series A uses the last complete calendar year across stages and retains exact source identity", async (t) => {
+  const b = seriesFixture();
+  const raw = b.deals
+    .filter((d) => d.series === "Series A" && d.date.startsWith("2025-"))
+    .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  const expected = raw.slice(0, 10).map((d) => d.id);
+  const intent = { ...good, stage: null, series: "Series A", period: "last year" };
+  const network = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ release: b.meta.runId, intent }),
+  );
+  const a = await askAssisted(b, [], base, seriesPrompt, undefined, true);
+  assert.equal(a.planner, "assisted");
+  const { result } = a;
+  assert.equal(result.title, "Jan 2025 – Dec 2025");
+  assert.equal(result.coverage, "$100M+ Records");
+  assert.equal(result.plan.f.stage, null);
+  assert.equal(result.plan.series, "Series A");
+  assert.equal(result.selection.matchedIds.length, 18);
+  assert.deepEqual(result.selection.ids, expected);
+  assert.deepEqual(
+    result.lines.map((l) => l.ids[0]),
+    expected,
+  );
+  assert.equal(result.now.cap, 1500);
+  assert.ok(auditAnswer(b, result).valid);
+  assert.ok(result.limited);
+  const [header, ...rows] = exportEvidence(b, result, "matches");
+  assert.ok(rows.length && rows.every((r) => r[header.indexOf("Reported Series")] === "Series A"));
+  const follow = await askAssisted(b, [], base, "Who led these rounds?", result.plan, true);
+  assert.deepEqual(follow.result.selection.ids, expected);
+  const view = await fixedAnswer(b, result, "Ranked Series A");
+  assert.deepEqual((await replay(b, [], view.snapshot)).selection.ids, expected);
+  assert.equal(network.mock.calls.length, 1);
+  for (const change of [
+    { series: null },
+    { series: "Series A1" },
+    { stage: "early" },
+    { period: "2026" },
+    { period: "ltm" },
+  ])
+    assert.throws(() => compileIntent(b.meta, seriesPrompt, base, { ...intent, ...change }));
+  b.deals.find((d) => d.id === expected[0]).series = "Series A1";
+  assert.equal(auditAnswer(b, result).valid, false);
+  await assert.rejects(replay(b, [], view.snapshot));
+});
+
+test("Switching series reranks. Unlabeled, numbered, missing and multiple series cannot masquerade as A", async () => {
+  const b = seriesFixture();
+  const run = (q, a) => answer(b, [], base, q, a?.plan);
+  const seed = run(original);
+  const a = run(seriesPrompt, seed);
+  assert.equal(a.plan.f.stage, null);
+  assert.equal(a.plan.series, "Series A");
+  const other = run("What about Series B?", a);
+  assert.equal(other.plan.series, "Series B");
+  assert.equal(other.selection.ids.length, 6);
+  assert.match(other.insight, /Requested 10/);
+  assert.ok(other.selection.ids.every((id) => !a.selection.ids.includes(id)));
+  const changed = adjustQuestion(b.meta, a.plan, {
+    series: "Series A1",
+    period: "",
+    stage: null,
+    geo: null,
+    limit: 10,
+  });
+  const next = await executePlan(b, [], changed);
+  assert.equal(next.selection.ids.length, 3);
+  assert.deepEqual(next.selection.ids, run("Top 10 Series A1 deals in 2025").selection.ids);
+  assert.equal(run("How many Series A rounds in 2025?").now.n, 18);
+  assert.equal(run("How much capital went to Series A deals last year?").now.cap, 2400);
+  assert.equal(run("Which companies raised Series B in 2025?").now.n, 6);
+  assert.equal(run("Top 10 Series AA deals in 2025").now.n, 3);
+  assert.equal(run("Top 10 Series A deals in Europe in 2025").selection.matchedIds.length, 12);
+  assert.equal(run("Top 10 Series A deals in November 2025").now.n, 1);
+  for (const q of [
+    "Series A or B",
+    "Series A / B",
+    "Series A and Series B",
+    "Series A+",
+    "Pre-Series A",
+    "Series Z",
+    "Series A-1",
+  ])
+    assert.throws(() => run("Top 10 " + q + " deals in 2025"));
+  assert.throws(() => run("Which industries gained share in Series A rounds?"));
+  assert.throws(() => run("Show Series A rounds below $50M in 2025"));
 });

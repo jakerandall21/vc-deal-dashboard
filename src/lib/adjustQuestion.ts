@@ -1,9 +1,16 @@
 import type { Plan } from "./askPlan";
 import type { Meta } from "./types";
 import { askPeriod, AskError } from "./askPeriod";
+import { validSeries } from "./roundSeries";
 import { supported } from "./query";
 
-export type Adjustment = { period: string; stage: number | null; geo: number | null; limit?: number };
+export type Adjustment = {
+  period: string;
+  stage: number | null;
+  geo: number | null;
+  series?: string | null;
+  limit?: number;
+};
 export function adjustable(plan: Plan) {
   return (
     !plan.removed &&
@@ -25,6 +32,12 @@ export function adjustQuestion(meta: Meta, plan: Plan, edit: Adjustment): Plan {
   if (!supported(f) || ((f.branch || f.leaf) && plan.min && (f.geo !== null || f.stage !== null)))
     throw new AskError("An industry allows one of stage, region or size. Clear a filter first.");
   const next = { ...plan, f };
+  if (edit.series === null) delete next.series;
+  else if (edit.series !== undefined) {
+    if (!validSeries(edit.series) || plan.kind === "industries")
+      throw new AskError("Choose a published series for a record-level question.");
+    next.series = edit.series;
+  }
   if (edit.limit !== undefined) {
     if (
       !["rounds", "companies"].includes(plan.kind) ||

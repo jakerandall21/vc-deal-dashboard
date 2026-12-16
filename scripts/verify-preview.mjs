@@ -75,6 +75,27 @@ if (process.env.VERCEL_ENV === "preview") {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
   console.log("Atlas encrypted release verified", JSON.stringify(report));
+  if (process.env.ATLAS_SERIES_SHA256) {
+    // The offline workbook receipt covers every prior-year Series A record.
+    // No identifiers, dates, prices or question text enter the build logs.
+    const year = Number(input.meta.dataEnd.slice(0, 4)) - 1;
+    const annual = input.deals.filter((d) => d.date.startsWith(year + "-"));
+    const exact = annual
+      .filter((d) => d.series === "Series A")
+      .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+    const receipt = JSON.stringify([
+      year,
+      annual.length,
+      annual.filter((d) => !d.series).length,
+      exact.map((d) => [d.id, d.date, Math.round(d.size * 1e8), !!d.est]),
+    ]);
+    if (
+      !exact.length ||
+      createHash("sha256").update(receipt).digest("hex") !== process.env.ATLAS_SERIES_SHA256
+    )
+      throw Error("Atlas preview withheld. Series A workbook mismatch.");
+    console.log("Atlas Series A workbook verified · counts, IDs, order, dates, estimates and amounts");
+  }
   if (process.env.ATLAS_PLANNER) {
     const { verifyPlanner } = await import("./verify-planner.mjs");
     console.log("Atlas question planner verified", JSON.stringify(await verifyPlanner(input, dir)));

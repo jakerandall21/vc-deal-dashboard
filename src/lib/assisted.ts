@@ -5,6 +5,7 @@ import { interpret, marketTerms, type Plan } from "./askPlan";
 import { entityName, normalize } from "./askSearch";
 import { executePlan } from "./answerWithSearch";
 import { source, type Gaps } from "./intelligence";
+import { seriesTerm } from "./roundSeries";
 import { isIntent, type QuestionIntent } from "./questionIntent";
 
 export type Planner = "rules" | "assisted" | "fallback" | "controls";
@@ -31,15 +32,17 @@ const dateWords =
 // leave Atlas. Unknown tokens, names, subgroups and history stay on the rules path.
 function frame(question: string) {
   if (!question.trim() || question.length > 360 || /[^\w\s?.!',’&-]/.test(question)) return;
+  const series = seriesTerm(question);
+  if (!series || series.label === null) return;
   const q = normalize(
-    question
+    series.rest
       .toLowerCase()
       .replace(/\bu\.s\.(?:a\.)?|\bu\.s\b/g, "us")
       .replace(/['’]s\b/g, ""),
   );
   if (
     /\b(?:this quarter|last quarter|year to date|from|since|last|this)\b/.test(
-      q.replace(/\b(?:this year|last year|this month|last month|last quarter)\b/g, ""),
+      q.replace(/\b(?:from )?(?:this year|last year|this month|last month|last quarter)\b/g, ""),
     )
   )
     return;
@@ -63,6 +66,7 @@ function frame(question: string) {
   return {
     q,
     dates: dates.join(" "),
+    series: series.label ?? null,
     limit: quantities[0] ?? null,
     stage: stage?.id ?? (/\ball stages\b/.test(q) ? "all" : null),
     region:
@@ -109,6 +113,7 @@ export function compileIntent(meta: Meta, question: string, base: Plan, intent: 
     !isIntent(intent) ||
     intent.operation === "unsupported" ||
     intent.stage !== facts.stage ||
+    intent.series !== facts.series ||
     intent.region !== facts.region ||
     intent.limit !== facts.limit ||
     normalize(intent.period ?? "") !== facts.dates ||
@@ -124,9 +129,11 @@ export function compileIntent(meta: Meta, question: string, base: Plan, intent: 
     intent.stage === "all" ? "all stages" : "",
     intent.region === "all" ? "worldwide" : "",
     facts.filters,
+    facts.series,
   ].join(" ");
   const plan = interpret(meta, [rank, wording[intent.operation], explicit, facts.dates].join(" "), base);
   if (
+    (plan.series ?? null) !== (facts.series ?? base.series ?? null) ||
     plan.f.from !== f.from ||
     plan.f.to !== f.to ||
     plan.f.compareFrom !== f.compareFrom ||
@@ -189,6 +196,7 @@ export async function planQuestion(
           proposal.requestTop !== exact.requestTop ||
           proposal.leads !== exact.leads ||
           proposal.f.stage !== exact.f.stage ||
+          proposal.series !== exact.series ||
           proposal.f.geo !== exact.f.geo ||
           proposal.f.measure !== exact.f.measure)
       )

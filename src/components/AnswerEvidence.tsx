@@ -129,7 +129,7 @@ function RecordList({
             </div>
             <div>
               {before ? "Prior · " : ""}
-              {fmtDate(d.date)} · Deal ID {d.id}
+              {fmtDate(d.date)} · {d.series ? d.series + " · " : ""}Deal ID {d.id}
             </div>
             {a.plan.kind === "companies" && (
               <div>Company ID {d.companyId || "Unavailable · Unlinked Round"}</div>
@@ -211,6 +211,14 @@ function Control({ side, ...props }: Verified & { side: EvidenceSide }) {
   return (
     <div className={s.control}>
       <strong>{side.period}</strong>
+      {props.a.plan.series && (
+        <div className={s.note}>
+          <Fact label={props.a.plan.series + " Matches"}>{exact(totalRows(side.matched))}</Fact>
+          <Fact label="Series Unreported in Source Market">
+            {count(side.eligible.filter((d) => !d.series).length)}
+          </Fact>
+        </div>
+      )}
       <Fact label="Selected Records">{exact(side.selectedTotal)}</Fact>
       {side.other.n > 0 && <Fact label="Other Recorded Rounds">{exact(side.other)}</Fact>}
       {side.stageGap.n > 0 && <Fact label="Unmapped Stage">{exact(side.stageGap)}</Fact>}

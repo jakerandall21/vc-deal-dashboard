@@ -4,7 +4,14 @@ import { POST } from "../work/pilot-test/app/api/plan/route.js";
 
 const question = "What were the top 10 seed deals in 2026?";
 const body = { release: "private-fixture", question };
-const expected = { operation: "rank_rounds", period: "2026", limit: 10, stage: "seed", region: null };
+const expected = {
+  series: null,
+  operation: "rank_rounds",
+  period: "2026",
+  limit: 10,
+  stage: "seed",
+  region: null,
+};
 const call = { type: "function_call", name: "plan_atlas", arguments: JSON.stringify(expected) };
 function post(data = body, headers = {}) {
   return POST(

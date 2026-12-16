@@ -1,3 +1,4 @@
+import { validSeries } from "./roundSeries";
 import type { Plan } from "./askPlan";
 
 // Server and browser share a narrow schema. Do not accept pasted conversations,
@@ -41,7 +42,7 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
   if (
     !only(
       p,
-      "f lens theme segment kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity removed",
+      "f lens theme segment series kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity removed",
     )
   )
     return false;
@@ -78,6 +79,7 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
   )
     return false;
   if (
+    (p.series !== undefined && !validSeries(p.series)) ||
     !text(p.topic, 240) ||
     (p.entity !== undefined && p.entity !== p.topic) ||
     ![p.leads, p.repeat, p.similar].every((v) => typeof v === "boolean") ||
@@ -102,7 +104,7 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
   if (product !== (retrieval !== "exact")) return false;
   if (
     p.kind === "industries" &&
-    (p.theme || p.segment || p.topic || p.min || p.age || p.repeat || p.selected)
+    (p.theme || p.segment || p.series || p.topic || p.min || p.age || p.repeat || p.selected)
   )
     return false;
   if ((f.leaf || f.branch) && p.min && (f.stage !== null || f.geo !== null)) return false;

@@ -1,5 +1,6 @@
 import { type Filters, type Meta } from "./types";
 import { AskError, askPeriod } from "./askPeriod";
+import { seriesTerm } from "./roundSeries";
 import { normalize } from "./askSearch";
 import { software, themes } from "./classification";
 import type { Lens } from "./surface";
@@ -20,6 +21,7 @@ export type Plan = {
   removed?: Pick<SelectedRounds, "release" | "ids" | "priorIds">;
   selectionKind?: "rounds" | "companies";
   entity?: string;
+  series?: string;
   f: Filters;
   lens: Lens;
   theme: string | null;
@@ -182,9 +184,16 @@ export function interpret(
     "$1 ",
   );
   const identified = entity && !ref ? entity(nameQuery) : undefined;
-  const q = identified
+  const withSeries = identified
     ? (" " + cleaned + " ").replace(" " + normalize(identified) + " ", " ").trim()
     : cleaned;
+  const requested = seriesTerm(raw);
+  if (!requested)
+    throw new AskError(
+      "Choose one exact Series label, such as Series A or Series A1. The labels are separate.",
+    );
+  const q = requested.label !== undefined ? seriesTerm(withSeries)?.rest : withSeries;
+  if (q === undefined) throw new AskError("Choose a single reported series.");
   const drop = q.match(
     /\b(?:exclude|excluding|without|remove|strip out|take out) (?:the )?(?:(?:largest|biggest|top) )?(one|two|three|four|five|ten|\d+)\b/,
   );
@@ -194,13 +203,11 @@ export function interpret(
       "A negative filter would change the market. Choose one included region, stage or industry instead.",
     );
   if (
-    /\b(?:series [a-z]\d?|headquartered|headquarters|hq|located in|based in|by country|by city|by state|by province)\b/.test(
+    /\b(?:headquartered|headquarters|hq|located in|based in|by country|by city|by state|by province)\b/.test(
       q,
     )
   )
-    throw new AskError(
-      "Choose a published region and stage. The market cubes do not support countries, cities or series letters.",
-    );
+    throw new AskError("Choose a published region. Country and city filters are unavailable.");
   if (
     unsupportedCountry(q) ||
     /\b(?:canadian|uk|britain|german|england|korea|chinese|french|new york|california|london|san francisco|san diego|bay area|silicon valley|boston|berlin|paris|tokyo|chicago|north america|latin america|africa|middle east|asia pacific|emea|apac)\b/.test(
@@ -210,8 +217,18 @@ export function interpret(
     throw new AskError(
       "Choose a supported geography from Filters. Location words cannot be treated as product evidence.",
     );
-  const prev = /\b(?:new question|reset|start over)\b/.test(q) ? undefined : previous;
+  // A fully specified new ranking must not silently inherit a previous
+  // series or a previous Seed query. Explicit refinements keep their parent.
+  const freshRanking =
+    take &&
+    (requested.label || previous?.series) &&
+    /\b(?:rounds|financings|deals|companies)\b/.test(q) &&
+    /\b(?:last year|this year|20\d\d|ytd|ltm|ttm)\b/.test(q) &&
+    !/\b(?:same|these|those|them|within|of these|matching)\b/.test(q);
+  const prev = freshRanking || /\b(?:new question|reset|start over)\b/.test(q) ? undefined : previous;
   const plan = { ...(prev ?? base) };
+  if (requested.label === null) delete plan.series;
+  else if (requested.label) plan.series = requested.label;
   if (!prev && /\b(?:these|those|them)\b/.test(q) && !plan.selected && !plan.topic)
     throw new AskError("Select a set of rounds or companies first so the follow-up has a clear scope.");
   delete plan.requestTop;
@@ -220,6 +237,21 @@ export function interpret(
       q,
     );
   if (allMatches || take) delete plan.selected;
+  if (
+    prev &&
+    requested.label !== undefined &&
+    requested.label !== prev.series &&
+    plan.selected &&
+    prev.series
+  ) {
+    if (/\b(?:these|those|them|within|only)\b/.test(q))
+      throw new AskError(
+        "These rounds already have a different series. Use Adjust Filters to rank a new series.",
+      );
+    plan.requestTop = plan.take = plan.selected.limit;
+    plan.selectionKind = plan.selected.by;
+    delete plan.selected;
+  }
   if (drop || /\ball (?:rounds|sizes)\b/.test(q)) delete plan.removed;
   if (plan.selected && plan.selected.release !== meta.runId)
     throw new AskError("This selection belongs to another release. Start a new search.");
@@ -410,6 +442,7 @@ export function interpret(
                     ? "market"
                     : undefined;
   if (explicit) plan.kind = explicit;
+  else if (requested.label && !prev) plan.kind = "rounds";
   const rankRounds =
     /\b(?:top|biggest|largest) \d+(?: \w+){0,4} (?:deals|rounds|financings)\b/.test(q) &&
     !/\b(?:top|biggest|largest) \d+(?: \w+){0,2} (?:investors|leads|companies)\b/.test(q);
@@ -535,6 +568,7 @@ export function interpret(
     !keywords &&
     !drop &&
     !identified &&
+    requested.label === undefined &&
     !prev &&
     !tags.length &&
     !industry &&
@@ -545,9 +579,11 @@ export function interpret(
     throw new AskError("Industry can be combined with only one of geography, stage or size.");
   if (
     plan.kind === "industries" &&
-    (plan.theme || plan.segment || plan.topic || plan.min || plan.repeat || plan.age)
+    (plan.theme || plan.segment || plan.series || plan.topic || plan.min || plan.repeat || plan.age)
   )
-    throw new AskError("Industry share uses complete market totals. Clear theme and record searches first.");
+    throw new AskError(
+      "Industry share uses complete market totals. Clear series, theme and record searches first.",
+    );
   return plan;
 }
 

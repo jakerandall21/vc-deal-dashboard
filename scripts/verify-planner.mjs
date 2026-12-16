@@ -30,14 +30,17 @@ export async function verifyPlanner(input, dir) {
   const prompts = [
     "What were the top 10 seed deals in " + year + "?",
     "Which ten seed raises took home the most cash in " + year + "?",
+    "What are the ten largest Series A rounds from last year?",
   ];
-  const raw = deals
+  const seed = deals
     .filter(
       (d) => d.type === "Seed Round" && d.date.startsWith(year + "-") && d.date.slice(0, 7) <= meta.dataEnd,
     )
     .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
-  const top = raw.slice(0, 10);
-  const expected = top.map((d) => d.id);
+  const lastYear = Number(year) - 1;
+  const seriesA = deals
+    .filter((d) => d.series === "Series A" && d.date.startsWith(lastYear + "-"))
+    .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   const original = globalThis.fetch;
   let calls = 0;
   try {
@@ -60,21 +63,32 @@ export async function verifyPlanner(input, dir) {
         throw Error();
       return original(url, init);
     };
-    const verifyIds = (answer) => {
+    const verifyIds = (answer, raw) => {
+      const top = raw.slice(0, 10);
+      const expected = top.map((d) => d.id);
       if (
         JSON.stringify(answer.selection.ids) !== JSON.stringify(expected) ||
         Math.round(answer.now.cap * 1e8) !== top.reduce((s, d) => s + Math.round(d.size * 1e8), 0)
       )
         throw Error();
     };
-    if (!raw.length) throw Error();
+    if (!seed.length || !seriesA.length) throw Error();
     for (const question of prompts) {
+      const raw = question.includes("Series A") ? seriesA : seed;
       const { result, planner } = await askAssisted(input, gaps, base, question, undefined, true);
       if (planner !== "assisted" || result.selection.matchedIds.length !== raw.length) throw Error();
-      verifyIds(result);
+      if (
+        raw === seriesA &&
+        (result.plan.series !== "Series A" ||
+          result.plan.f.stage !== null ||
+          meta.months[result.plan.f.from] !== lastYear + "-01" ||
+          meta.months[result.plan.f.to] !== lastYear + "-12")
+      )
+        throw Error();
+      verifyIds(result, raw);
       const followup = await askAssisted(input, gaps, base, "Who led these rounds?", result.plan, true);
       if (followup.planner !== "rules") throw Error();
-      verifyIds(followup.result);
+      verifyIds(followup.result, raw);
     }
     if (calls !== prompts.length) throw Error();
     return { questions: prompts.length, followups: prompts.length, calls };

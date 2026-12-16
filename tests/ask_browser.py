@@ -9,6 +9,7 @@ from atlas_browser import fixture
 src=fixture()
 src["meta.json"]["stages"]=[dict(id="angel", name="Pre-Seed & Angel"),dict(id="seed",name="Seed")]
 for deal in src["deals.json"]:
+    deal["series"]=["Series A1","Series A",None][int(deal["companyId"][1:])]
     deal["type"]="Seed Round" if deal["stage"]==1 else "Angel (individual)"
     if deal["companyId"]=="c0":
         deal["desc"]="Vertical software for insurance companies automating risk assessment."
@@ -98,6 +99,27 @@ with sync_playwright() as pw:
     ask("Who led these rounds?")
     expect(latest).to_contain_text("Oak")
     expect(latest).not_to_contain_text("Elm")
+    button("New Chat").click()
+    ask("What are the ten largest Series A rounds from last year?")
+    expect(latest).to_contain_text("Series A · Top 10 Rounds")
+    expect(latest).to_contain_text("Jan 2024 – Dec 2024")
+    expect(latest).to_contain_text("10 selected rounds of 12 matching")
+    expect(latest).to_contain_text("$1.50B")
+    expect(latest).to_contain_text("Birch")
+    expect(latest).not_to_contain_text("Arbor")
+    layouts("series-a")
+    box.get_by_text("Sources & Calculation").click()
+    expect(latest).to_contain_text("Series Unreported in Source Market")
+    box.get_by_text("Sources & Calculation").click()
+    button("Adjust Filters").click()
+    expect(filters.get_by_label("Reported Series")).to_have_value("Series A")
+    filters.get_by_label("Reported Series").select_option(label="Series A1")
+    button("Update Ranking").click()
+    expect(latest).to_contain_text("Series A1 · Top 10 Rounds")
+    expect(latest).to_contain_text("$2.00B")
+    ask("Who led these rounds?")
+    expect(latest).to_contain_text("Oak")
+    expect(latest).not_to_contain_text("Maple")
     button("New Chat").click()
     ask("Show me individual $30M rounds")
     expect(box.get_by_role("alert")).to_contain_text("Individual financings start at $100M")
