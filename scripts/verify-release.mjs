@@ -573,6 +573,7 @@ export function verify(input, lib) {
     }
   }
   return {
+    ask: verifyAsk(input, f, gaps, lib),
     reference,
     periods,
     history,
@@ -665,5 +666,68 @@ export function verifyPeriods(input, f, { presets, windowEnding, prior, ledger, 
     }
     stats.presets++;
   }
+  return stats;
+}
+
+// Exercise the actual question path. Independent controls read the raw monthly columns
+// and individual round sizes, including the ranks in each side of a comparison.
+export function verifyAsk(input, f, gaps, lib) {
+  const { answer } = require(resolve(lib, "ask.js"));
+  const { startingPlan } = require(resolve(lib, "askPlan.js"));
+  const { monthLabel } = require(resolve(lib, "query.js"));
+  const { deals, cubes, meta } = input;
+  const base = startingPlan(f, "all");
+  const ask = (question, prior) => answer(input, gaps, base, question, prior?.plan);
+  const check = (ok) => {
+    if (!ok) throw Error("Question differs from release controls");
+  };
+  const cents = (n) => Math.round(n * 1e8);
+  const total = (rows) => rows.reduce((acc, d) => acc + cents(d.size), 0);
+  const monthly = meta.months.map(() => ({ n: 0, cap: 0 }));
+  const cube = cubes.is;
+  for (let i = 0; i < cube.m.length; i++) {
+    monthly[cube.m[i]].cap += cents(cube.cap[i]);
+    monthly[cube.m[i]].n += cube.n[i];
+  }
+  const compare = (result, from, to, drop) => {
+    if (from < 0) return check(!result);
+    const removed = drop ? deals.filter((d) => d.m >= from && d.m <= to)
+      .sort((a, b) => b.size - a.size).slice(0, drop) : [];
+    const cells = monthly.slice(from, to + 1);
+    check(result.n === cells.reduce((sum, x) => sum + x.n, 0) - removed.length);
+    check(cents(result.cap) === cells.reduce((sum, x) => sum + x.cap, 0) - total(removed));
+  };
+  const stats = { months: 0, trailing: 0, exclusions: 0, records: 0, flags: 0 };
+  for (const [end, label] of meta.months.entries()) {
+    for (const width of end < 11 ? [1] : [1, 12]) {
+      const start = end + 1 - width;
+      const result = ask("What drove funding in " + (width === 1 ? "" : "LTM ") + monthLabel(label) + "?");
+      const verify = (a, drop) => {
+        check(a.plan.f.from === start && a.plan.f.to === end);
+        compare(a.now, start, end, drop);
+        compare(a.then, start - 12, end - 12, drop);
+        if (a.then) check(a.lines.reduce((sum, x) => sum + cents(x.value), 0) === cents(a.now.cap) - cents(a.then.cap));
+      };
+      verify(result, 0);
+      stats[width === 1 ? "months" : "trailing"]++;
+      if (end === f.to && start >= 12 && [start, start - 12].every((m) =>
+        deals.filter((d) => d.m >= m && d.m < m + width).length >= 3)) {
+        verify(ask("Exclude the three largest rounds", result), 3);
+        stats.exclusions++;
+      }
+    }
+  }
+  const all = ask("Show the largest rounds across all history");
+  const ids = new Set(all.lines.map((x) => x.ids[0]));
+  check(all.now.n === deals.length && cents(all.now.cap) === total(deals));
+  check(ids.size === deals.length && deals.every((d) => ids.has(d.id)));
+  stats.records = ids.size;
+  const flags = ask("Show valuation discrepancies across all history");
+  const flagged = new Set(flags.lines.map((x) => x.ids[0]));
+  for (const d of deals) {
+    const expected = d.post > 0 && d.pre > 0 && Math.abs(d.post - d.pre - d.size) > Math.max(1, d.size * 0.05) + 1e-9;
+    check(expected === flagged.has(d.id));
+  }
+  stats.flags = flagged.size;
   return stats;
 }

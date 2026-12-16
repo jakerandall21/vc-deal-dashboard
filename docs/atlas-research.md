@@ -2,6 +2,26 @@
 
 See [Team Pilot](pilot.md) for shared workspaces, access controls and protected releases.
 
+## Ask Atlas
+
+Open **Ask Atlas** in the header or type a question in **Search** and select **Ask Atlas About This**. Start with the displayed market and dates. Each follow-up keeps the last successful selection until you change it. **New Chat** returns to the dashboard selection. Check the dates and coverage on each answer, especially when moving from the full market to individual financings.
+
+| Try This | What to Check |
+| --- | --- |
+| What drove the change in funding in November 2026? | Compare company contributions with the same month a year earlier. The aggregate remainder stays visible. |
+| Exclude the three largest rounds | Each period drops its own largest matching financings. Expand **Sources & Calculation** to see the IDs, amounts and both original totals. |
+| Which industries gained share with fewer deals? | Each change is in percentage points of the selected market's capital. |
+| Find companies building insurance software | Matches include the field and an excerpt. Select a company to open a supporting financing. Follow up with “Who led these rounds?” |
+| Show valuation discrepancies across all history | Inspect the difference between post-money, pre-money and reported round size. Flags are review leads. |
+
+**Coverage.** Market totals use the same validated monthly cubes as the dashboard. Company, investor, theme, valuation and keyword questions cover recorded $100M+ rounds only. A named investor's round size represents the full financing. Similarity uses shared terms from the named company's latest recorded round. The time since a raise uses the latest recorded $100M+ round through the end of the release. Smaller financings may have occurred since.
+
+**Search and privacy.** A local question parser selects a supported calculation. Text retrieval ranks field-weighted terms by frequency and rarity across the recorded corpus, with a limited synonym list. Product searches require all retained terms. Answers use calculations and source excerpts. No model provider, embeddings service, PitchBook call or stored chat transcript is involved. The tab retains up to 12 turns in memory. Use specific names and dates. If the scope looks wrong, start a new chat or use dashboard filters.
+
+**Sharing.** Use **Save Team View** to share a reproducible dashboard selection and fixed dates. When Atlas cannot reproduce the full search in a URL, **Open Source Market** opens the underlying selection. **Export Results** includes matching IDs where available. Handle downloads as private data.
+
+**Release checks.** The protected build asks one question for every month and every full trailing year. It compares both sides against independently summed source cells in cents, checks the latest exclusions, verifies full-history deal IDs and recomputes every valuation flag. The build logs include counts only.
+
 ## How Periods Compare
 
 - **1M**, **3M**, **YTD** and **12M** presets pair the same calendar months one year apart when available. **3Y** uses 36 months and the preceding 36 months. **All** has no prior period. **Period** also offers a previous period and custom disjoint ranges of equal length. Existing links with explicit dates and no comparison keep their preceding-period basis.

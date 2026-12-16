@@ -1,0 +1,603 @@
+import type { Deal, Filters, Meta } from "./types";
+import { equal, exact, minus, prior, rowScope, sum, totalRows, type Data } from "./ledger";
+import { supported, type Agg } from "./query";
+import { source, study, type Gaps } from "./intelligence";
+import { bySize, lensLabels, movement, type Lens } from "./surface";
+import { companyChanges } from "./rolling";
+import { companies, companyKey, investorIndex, parties, participants } from "./research";
+import { pricing } from "./financing";
+import { themes, terms, segments } from "./classification";
+import { fmtCap, fmtDate, fmtN, fmtPct, fmtMeasure, fmtMillions } from "./format";
+import { comparisonLabel } from "./periods";
+import { periodLabel, AskError } from "./askPeriod";
+import { type Plan, interpret } from "./askPlan";
+import { entityName, excerpt, normalize, retrieve, type Match } from "./askSearch";
+
+export type Line = {
+  name: string;
+  detail: string;
+  amount: string;
+  value: number;
+  link?: string;
+  evidence?: string;
+  ids?: string[];
+};
+type Display = {
+  headline: string;
+  insight: string;
+  label: string;
+  lines: Line[];
+  route: Record<string, string>;
+  basis: string;
+  limit?: number;
+};
+type Scope = { total: Agg; rows: Deal[] };
+const signed = (n: number, measure: "cap" | "n" = "cap") =>
+  n === 0 && measure === "cap" ? "$0" : (n > 0 ? "+" : n < 0 ? "−" : "") + fmtMeasure(Math.abs(n), measure);
+function change(now: number, then: number) {
+  return then
+    ? (now > then ? "+" : now < then ? "−" : "") + fmtPct(Math.abs(now - then) / then, 1)
+    : "No Base";
+}
+const count = (n: number, s: string) => fmtN(n) + " " + s + (n === 1 ? "" : "s");
+export function scopeName(meta: Meta, plan: Plan) {
+  const { f } = plan;
+  const labels = [
+    f.leaf
+      ? meta.leaves.find((x) => x.id === f.leaf)?.name
+      : meta.branches.find((x) => x.id === f.branch)?.name,
+    f.geo !== null ? meta.geos[f.geo].name : null,
+    f.stage !== null ? meta.stages[f.stage].name : null,
+    f.band !== null ? meta.bands[f.band].name : null,
+    themes.find((t) => t.id === plan.theme)?.name,
+    segments.find((t) => t.id === plan.segment)?.name,
+    plan.topic ? (plan.similar ? "Similar to " : "") + plan.topic : null,
+    plan.min ? fmtCap(plan.min) + "+" : null,
+    plan.repeat ? "Repeat Raises" : null,
+    plan.age ? "Last Round " + plan.age.join("–") + " Months Ago" : null,
+    plan.lens !== "all" ? lensLabels[plan.lens] : null,
+    plan.drop ? "Excluding Largest " + plan.drop : null,
+  ].filter(Boolean);
+  return labels.length ? labels.join(" · ") : "Global VC";
+}
+function path(meta: Meta, plan: Plan, f: Filters, lens: Lens, route: Record<string, string>) {
+  const query = new URLSearchParams({
+    from: meta.months[f.from],
+    to: meta.months[f.to],
+    asof: meta.runId,
+    ms: f.measure,
+  });
+  if (f.compareFrom != null && f.compareFrom >= 0) query.set("compare", meta.months[f.compareFrom]);
+  if (f.branch) query.set("b", f.branch);
+  if (f.leaf) query.set("l", f.leaf);
+  if (f.geo !== null) query.set("geo", meta.geos[f.geo].id);
+  if (f.stage !== null) query.set("st", meta.stages[f.stage].id);
+  if (f.band !== null) query.set("band", meta.bands[f.band].id);
+  if (lens !== "all") query.set("ex", lens);
+  if (f.omit) query.set("omit", JSON.stringify(f.omit));
+  if (route.v === "deals") {
+    if (plan.theme) query.set("theme", plan.theme);
+    if (plan.segment) query.set("seg", plan.segment);
+  }
+  for (const [k, v] of Object.entries(route)) query.set(k, v);
+  return "/?" + query;
+}
+
+export function answer(data: Data, gaps: Gaps, base: Plan, question: string, history?: Plan) {
+  const { meta } = data;
+  const original = source(data);
+  if (!original.deals)
+    throw new AskError(data.rowError ?? "Records are still loading. Try again in a moment.");
+  const corpus = original.deals;
+  const plan = interpret(meta, question, base, history, (q) => entityName(corpus, q));
+  const { kind, theme, segment, topic, similar, drop, min, age, repeat, leads } = plan;
+  const f = { ...plan.f };
+  let lens = plan.lens;
+  if (!supported(f))
+    throw new AskError(
+      "Industry can be combined with only one of geography, stage or size. Clear a filter to continue.",
+    );
+  if (f.compareFrom !== undefined && f.compareFrom < 0) f.compareFrom = -1;
+  const before = prior(f);
+  const scoped = study(original, f, lens, gaps);
+  if (scoped.error || !scoped.current) throw new AskError(scoped.error ?? "This market is unavailable.");
+  let current = scoped.current,
+    previous = scoped.previous,
+    adjusted = scoped.data;
+  const recordOnly = !!(
+    theme ||
+    segment ||
+    topic ||
+    min ||
+    age ||
+    repeat ||
+    !["market", "drivers", "industries"].includes(kind)
+  );
+  if (current.below && recordOnly)
+    throw new AskError(
+      "Only aggregates exist below $100M. Clear the size filter to look up individual financings.",
+    );
+  if ((age || repeat) && !["companies", "investors"].includes(kind))
+    throw new AskError("Ask a company or investor question for a repeat or time-since-financing screen.");
+  const text = new Map<string, Match>();
+  const allDates = new Map<string, number>();
+  if (age)
+    for (const d of corpus) allDates.set(companyKey(d), Math.max(d.m, allDates.get(companyKey(d)) ?? -1));
+  const compute = topic === "AI Infrastructure";
+  const tagged = new Map<string, string>();
+  const namedCompany =
+    topic && !similar && !compute ? corpus.filter((d) => normalize(d.company) === normalize(topic)) : [];
+  const namedInvestor =
+    !!topic &&
+    !similar &&
+    !compute &&
+    corpus.some((d) => participants(d).some((x) => normalize(x) === normalize(topic)));
+  if (namedCompany.length && namedInvestor)
+    throw new AskError(
+      "This name appears as both a company and investor. Use Search to choose the exact profile.",
+    );
+  if (new Set(namedCompany.map(companyKey)).size > 1)
+    throw new AskError("Several company IDs share that name. Use Search to select a specific company.");
+  const byQuery = (items: Deal[]) => {
+    let rows = rowScope(items, theme, segment).filter((d) => d.size >= min);
+    if (age)
+      rows = rows.filter((d) => {
+        const months = meta.months.length - 1 - allDates.get(companyKey(d))!;
+        return !!d.companyId && months >= age[0] && months <= age[1];
+      });
+    if (compute) {
+      const rule = segments.find((s) => s.id === "compute")!;
+      rows = rows.filter((d) => {
+        const hit = terms(d, true).find((t) => rule.test?.test(t.text));
+        if (hit) tagged.set(d.id, hit.source + " · " + hit.text.slice(0, 135));
+        return !!hit;
+      });
+    } else if (topic) {
+      if (namedCompany.length) rows = rows.filter((d) => companyKey(d) === companyKey(namedCompany[0]));
+      else if (namedInvestor)
+        rows = rows.filter((d) => participants(d).some((x) => normalize(x) === normalize(topic)));
+      else {
+        const matches = retrieve(corpus, rows, topic, similar);
+        for (const hit of matches) text.set(hit.deal.id, hit);
+        rows = matches.map((x) => x.deal);
+      }
+    }
+    if (repeat) {
+      const ids = new Set(
+        companies(rows)
+          .filter((x) => x.rounds.length > 1 && x.latest.companyId)
+          .map((x) => x.id),
+      );
+      rows = rows.filter((d) => ids.has(companyKey(d)));
+    }
+    return rows;
+  };
+  let nowRows = byQuery(current.rows),
+    oldRows = previous ? byQuery(previous.rows) : [];
+  const gross = recordOnly ? totalRows(nowRows) : current.cur.total;
+  const priorGross = previous ? (recordOnly ? totalRows(oldRows) : previous.cur.total) : undefined;
+  const excluded: Deal[] = [];
+  if (drop) {
+    if (repeat || similar)
+      throw new AskError("Excluding rounds would redefine this company screen. Try a market or theme first.");
+    for (const list of [nowRows, ...(previous ? [oldRows] : [])]) {
+      if (list.length < drop)
+        throw new AskError(
+          "Both periods need at least " +
+            drop +
+            " matching $100M+ rounds to remove that many with confidence.",
+        );
+      excluded.push(...list.slice().sort(bySize).slice(0, drop));
+    }
+    f.omit = excluded.map((d) => "deal/" + d.id);
+    lens = "custom";
+    const checked = study(original, f, lens, gaps);
+    if (checked.error || !checked.current)
+      throw new AskError(checked.error ?? "The exclusion did not reconcile.");
+    current = checked.current;
+    previous = checked.previous;
+    adjusted = checked.data;
+    nowRows = byQuery(current.rows);
+    oldRows = previous ? byQuery(previous.rows) : [];
+  }
+  const now: Scope = { total: recordOnly ? totalRows(nowRows) : current.cur.total, rows: nowRows };
+  const then: Scope | null = previous
+    ? { total: recordOnly ? totalRows(oldRows) : previous.cur.total, rows: oldRows }
+    : null;
+  const open = (route: Record<string, string>) => path(meta, plan, f, lens, route);
+  const round = (d: Deal) => {
+    const cut = d.m < f.from && before ? { ...before, compareFrom: undefined, omit: f.omit } : f;
+    return path(meta, plan, cut, lens, { v: "deals", deal: d.id });
+  };
+  const detail = (d: Deal) => fmtDate(d.date) + " · " + (d.est ? "Est. " : "") + fmtCap(d.size);
+  const proof = (d: Deal) =>
+    text.has(d.id)
+      ? excerpt(text.get(d.id)!)
+      : (tagged.get(d.id) ??
+        (theme
+          ? terms(d).find((t) => themes.find((x) => x.id === theme)?.test.test(t.text))?.text
+          : undefined));
+  const m = f.measure,
+    measure = m === "n" ? "Deal Count" : "Capital";
+  const roundsRoute = { v: "deals" };
+  function build(): Display {
+    if (kind === "market" || kind === "drivers") {
+      const delta = then ? minus(now.total, then.total) : null;
+      const growth = delta && then ? change(now.total[m], then.total[m]) : "";
+      const headline =
+        delta && then
+          ? measure +
+            " " +
+            (delta[m] > 0 ? "Rose" : delta[m] < 0 ? "Fell" : "Was Flat") +
+            (delta[m] ? " by " + fmtMeasure(Math.abs(delta[m]), m) : "")
+          : measure + " in the Selected Period";
+      if (kind === "drivers" && then && delta) {
+        const bridge = companyChanges(now, then);
+        const ranked = bridge.rows
+          .filter((x) => x.delta[m] !== 0)
+          .sort((a, b) => Math.abs(b.delta[m]) - Math.abs(a.delta[m]));
+        const lines: Line[] = ranked.slice(0, plan.take).map((x) => {
+          const deal = x.current[0] ?? x.previous[0];
+          return {
+            name: x.name,
+            detail: fmtMeasure(x.was[m], m) + " → " + fmtMeasure(x.value[m], m),
+            value: x.delta[m],
+            amount: signed(x.delta[m], m),
+            link: round(deal),
+            ids: [...x.current, ...x.previous].map((r) => r.id),
+          };
+        });
+        const rest = sum(ranked.slice(plan.take).map((x) => x.delta));
+        if (ranked.length > plan.take)
+          lines.push({
+            name: "Other Recorded Companies",
+            detail: "Net Change",
+            value: rest[m],
+            amount: signed(rest[m], m),
+          });
+        if (!recordOnly && (f.band === null || current.below || bridge.outside.n || bridge.outside.cap))
+          lines.push({
+            name:
+              current.eligible && previous?.eligible && !current.stageGap.n && !previous.stageGap.n
+                ? "Under $100M"
+                : "Outside Recorded Rounds",
+            detail: "Aggregate Change",
+            value: bridge.outside[m],
+            amount: signed(bridge.outside[m], m),
+          });
+        const first = ranked[0];
+        return {
+          headline,
+          insight: first
+            ? first.name +
+              " accounted for the largest swing, " +
+              signed(first.delta[m], m) +
+              " across recorded rounds."
+            : "No recorded company changed on this measure.",
+          label: "Contributions to Change",
+          lines,
+          route: recordOnly ? roundsRoute : { v: "explore", chart: "rolling" },
+          basis:
+            "Each company’s recorded rounds are summed on both sides. The remainder carries any movement outside individual records. All contributions reconcile to the change.",
+        };
+      }
+      const lines: Line[] = [
+        {
+          name: periodLabel(meta, f),
+          amount: fmtMeasure(now.total[m], m),
+          value: now.total[m],
+          detail: "Selected Period",
+        },
+      ];
+      if (then && before)
+        lines.push({
+          name: periodLabel(meta, before),
+          amount: fmtMeasure(then.total[m], m),
+          value: then.total[m],
+          detail: "Comparison",
+        });
+      return {
+        headline,
+        insight:
+          then && delta
+            ? measure +
+              " " +
+              (growth === "No Base" ? "has no percentage base" : "changed by " + growth) +
+              ". " +
+              (m === "cap"
+                ? "Deal count changed by " + signed(delta.n, "n")
+                : "Capital changed by " + signed(delta.cap)) +
+              "."
+            : "There is no complete comparison period in this release.",
+        label: measure,
+        lines,
+        route: recordOnly ? roundsRoute : { v: "overview" },
+        basis: recordOnly
+          ? "Matching recorded rounds only."
+          : "All selected monthly cells are summed in integer cents.",
+      };
+    }
+    if (kind === "industries") {
+      if (!previous || !before || !then?.total.cap || !now.total.cap)
+        throw new AskError("Choose two complete periods with positive capital to compare share.");
+      if (f.leaf || !supported(f, "leaf"))
+        throw new AskError(
+          "Select a branch or All Industries, with at most one of stage, geography or size.",
+        );
+      const parts = movement(adjusted, f, current, previous);
+      if (!parts) throw new AskError("This market cannot be split by industry.");
+      const results = parts
+        .map((row) => ({
+          ...row,
+          points: 100 * (row.now.cap / now.total.cap - row.was.cap / then.total.cap),
+        }))
+        .filter((row) => !plan.divergence || (row.points > 0 && row.delta.n < 0))
+        .sort((a, b) => b.points - a.points);
+      const points = (n: number) =>
+        (n > 0 ? "+" : n < 0 ? "−" : "") +
+        (Math.abs(n) < 0.01 && n ? "<0.01" : Math.abs(n).toFixed(2)) +
+        " pp";
+      return {
+        headline: plan.divergence ? "Share Gains With Fewer Deals" : "Capital Share by Industry",
+        insight: plan.divergence
+          ? fmtN(results.length) +
+            (results.length === 1 ? " industry" : " industries") +
+            " gained capital share while deal count fell."
+          : "Shares use total selected capital in each period.",
+        label: "Share Change",
+        lines: results.map((r) => ({
+          name: r.name,
+          detail: fmtCap(r.now.cap) + " · " + signed(r.delta.n, "n") + " deals",
+          value: r.points,
+          amount: points(r.points),
+          link: open(f.branch ? { v: "industries", l: r.id } : { v: "industries", b: r.id }),
+        })),
+        route: { v: "explore", chart: "migration" },
+        basis:
+          "Change in percentage points of selected capital. The full industry tree reconciles before filtering.",
+      };
+    }
+    if (kind === "investors") {
+      const map = investorIndex(now.rows);
+      const ranked = [...map.values()]
+        .map((x) => ({ name: x.name, rows: leads ? x.leads : x.rounds }))
+        .filter((x) => x.rows.length)
+        .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name));
+      const names = now.rows.filter((d) => (leads ? parties(d.leads).length : participants(d).length)).length;
+      const route = { v: "deals", desk: "investors", role: leads ? "leads" : "rounds" };
+      return {
+        headline: leads ? "Most Active Lead Investors" : "Most Active Investors",
+        insight:
+          count(names, "round") +
+          " with " +
+          (leads ? "lead" : "participant") +
+          " names across " +
+          count(now.rows.length, "matching round") +
+          ".",
+        label: "Ranked by Round Count",
+        lines: ranked.map((x) => ({
+          name: x.name,
+          detail: fmtCap(totalRows(x.rows).cap) + " in full rounds",
+          amount: fmtN(x.rows.length),
+          value: x.rows.length,
+          link: open({ ...route, investor: x.name }),
+          ids: x.rows.map((d) => d.id),
+        })),
+        route,
+        basis:
+          "Each reported name counts once per deal. Syndicated rounds overlap. Full round size is not an investor check. Rankings use the names available in this release.",
+      };
+    }
+    if (kind === "companies") {
+      const grouped = companies(now.rows);
+      if (text.size)
+        grouped.sort(
+          (a, b) =>
+            Math.max(...b.rounds.map((d) => text.get(d.id)?.score ?? 0)) -
+            Math.max(...a.rounds.map((d) => text.get(d.id)?.score ?? 0)),
+        );
+      const missing = grouped.filter((x) => !x.latest.companyId).length;
+      return {
+        headline: similar
+          ? "Companies With Related Products"
+          : repeat
+            ? "Repeat Financings"
+            : "Matching Companies",
+        insight:
+          fmtN(grouped.length - missing) +
+          " identified companies" +
+          (missing ? " and " + count(missing, "unlinked round") : "") +
+          " across " +
+          count(now.total.n, "matching financing") +
+          ".",
+        label: text.size ? "Ranked by Relevance" : "Recorded Capital by Company",
+        lines: grouped.map((x) => {
+          const best = text.size
+            ? x.rounds.slice().sort((a, b) => (text.get(b.id)?.score ?? 0) - (text.get(a.id)?.score ?? 0))[0]
+            : x.latest;
+          return {
+            name: x.latest.company,
+            detail: count(x.rounds.length, "round") + " · Latest " + fmtDate(x.latest.date),
+            amount: fmtCap(x.total.cap),
+            value: x.total.cap,
+            link: round(best),
+            evidence: proof(best) ?? best.desc?.slice(0, 160),
+            ids: x.rounds.map((d) => d.id),
+          };
+        }),
+        route: roundsRoute,
+        basis:
+          "Company IDs group matching $100M+ financings. Missing IDs stay separate." +
+          (age
+            ? " Last raise means the latest recorded $100M+ financing through the release. Smaller follow-ons are unknown."
+            : "") +
+          (text.size ? " Ranked by matching words and their rarity in the corpus." : ""),
+      };
+    }
+    if (kind === "flags" || kind === "pricing") {
+      const flagged = kind === "flags";
+      const priced = now.rows.filter((d) => d.post && d.post > 0).sort((a, b) => a.post! - b.post!);
+      const pair = priced.filter((d) => pricing(d).gap !== null);
+      const rows = flagged
+        ? pair
+            .filter((d) => pricing(d).mismatch)
+            .sort((a, b) => Math.abs(pricing(b).gap!) - Math.abs(pricing(a).gap!))
+        : priced.slice().reverse();
+      const middle = Math.floor(priced.length / 2);
+      const median = priced.length
+        ? (priced[middle].post! + priced[Math.floor((priced.length - 1) / 2)].post!) / 2
+        : null;
+      return {
+        headline: flagged ? "Valuation Discrepancies" : "Median Post-Money Valuation",
+        insight: flagged
+          ? fmtN(rows.length) + " flagged out of " + fmtN(pair.length) + " rounds with paired valuations."
+          : median
+            ? fmtCap(median) + " across " + count(priced.length, "priced round") + "."
+            : "No positive reported post-money valuations.",
+        label: flagged ? "Largest Valuation Gaps" : "Highest Post-Money Valuations",
+        lines: rows.map((d) => ({
+          name: d.company,
+          detail: detail(d),
+          value: flagged ? pricing(d).gap! : d.post!,
+          amount: flagged ? signed(pricing(d).gap!) : fmtCap(d.post!),
+          link: round(d),
+          ids: [d.id],
+        })),
+        route: flagged ? { v: "explore", chart: "evidence", queue: "mismatch" } : roundsRoute,
+        basis: flagged
+          ? "Post-money minus pre-money minus round size. Flags exceed the greater of $1M or 5% of the round. Reported sizes are unchanged."
+          : "One observation per positive post-money value. Rounds without a reported value are excluded from the median.",
+      };
+    }
+    const ranked = now.rows.slice().sort(bySize);
+    const head = ranked.slice(0, plan.take);
+    return {
+      headline: "Largest Financings",
+      insight: head.length
+        ? count(head.length, "round") +
+          " account for " +
+          fmtPct(totalRows(head).cap / now.total.cap, 1) +
+          " of the matching recorded capital."
+        : "No recorded rounds match these filters.",
+      label: "Reported Round Size",
+      lines: ranked.map((d) => ({
+        name: d.company,
+        detail: fmtDate(d.date) + (d.est ? " · Estimated" : ""),
+        amount: fmtCap(d.size),
+        value: d.size,
+        link: round(d),
+        evidence: proof(d) ?? d.synopsis?.slice(0, 145),
+        ids: [d.id],
+      })),
+      route: roundsRoute,
+      basis: "One row per financing. A company may appear more than once.",
+    };
+  }
+  const result = build();
+  const coverage = recordOnly ? "$100M+ Records" : f.band !== null ? meta.bands[f.band].name : "All Sizes";
+  const hint =
+    recordOnly && (current.stageGap.n || previous?.stageGap.n)
+      ? " Unmapped stage records are absent from this stage list."
+      : "";
+  const facts = [
+    ["Release", meta.runId],
+    ["Market", scopeName(meta, plan)],
+    ["Source", recordOnly ? "Recorded Deal IDs" : "Cube " + current.cur.cube.toUpperCase()],
+    [periodLabel(meta, f), exact(now.total)],
+    ...(then && before
+      ? [
+          [periodLabel(meta, before), exact(then.total)],
+          ["Change", exact(minus(now.total, then.total))],
+        ]
+      : []),
+    ...(recordOnly
+      ? [
+          ["Selected Market", exact(current.cur.total)],
+          ["Outside Matches", exact(minus(current.cur.total, now.total))],
+        ]
+      : []),
+    ["Global VC", exact(current.global)],
+    ["Outside Market", exact(minus(current.global, current.cur.total))],
+    ...(current.removed.n
+      ? [
+          ["Excluded Globally", exact(current.removed)],
+          ["Unadjusted Global VC", exact(current.rawGlobal)],
+        ]
+      : []),
+    ...(drop
+      ? [
+          ["Before Exclusions", exact(gross)],
+          ...(priorGross ? [["Prior Before Exclusions", exact(priorGross)]] : []),
+        ]
+      : []),
+    ...excluded.map((d) => [
+      "Excluded · " + d.date,
+      d.company + " · $" + fmtMillions(d.size) + "M · " + d.id,
+    ]),
+  ];
+  const fits = (a: Agg, market: Agg) =>
+    a.cap <= market.cap && a.n <= market.n && equal(sum([a, minus(market, a)]), market);
+  if (!fits(now.total, current.cur.total) || (then && previous && !fits(then.total, previous.cur.total)))
+    throw new AskError("The result failed its control total. Check Methods.");
+  const limited = !!(
+    min ||
+    repeat ||
+    age ||
+    topic ||
+    (kind === "industries" && plan.divergence) ||
+    kind === "pricing" ||
+    ((theme || segment) && kind === "flags") ||
+    (f.compareFrom !== undefined && f.compareFrom < 0)
+  );
+  const unadjusted =
+    drop && then && priorGross
+      ? "Excluding the largest " +
+        drop +
+        " in each period changes the " +
+        (m === "cap" ? "capital" : "deal count") +
+        " difference from " +
+        signed(minus(gross, priorGross)[m], m) +
+        " to " +
+        signed(minus(now.total, then.total)[m], m) +
+        ". "
+      : "";
+  return {
+    ...result,
+    insight: unadjusted + result.insight,
+    plan,
+    coverage,
+    scope: scopeName(meta, plan),
+    facts,
+    now: now.total,
+    then: then?.total,
+    title: periodLabel(meta, f),
+    comparison: before
+      ? comparisonLabel(f, before) + " · " + periodLabel(meta, before)
+      : "No Complete Comparison",
+    preliminary: meta.months[f.to] >= meta.preliminaryFrom,
+    href: open(result.route),
+    limited,
+    basis:
+      result.basis +
+      hint +
+      (drop ? " Removed the largest " + drop + " matching rounds independently in each period." : ""),
+    suggestions:
+      kind === "industries"
+        ? [
+            plan.divergence ? "Show industry share" : "Which sectors gained share with fewer deals?",
+            "Show the largest rounds",
+          ]
+        : kind === "investors"
+          ? [
+              leads ? "Show all investors" : "Only lead investors",
+              repeat || age ? "Show companies" : "Show the largest rounds",
+            ]
+          : kind === "companies"
+            ? ["Who led these rounds?", age || repeat ? "Show all investors" : "Show the largest rounds"]
+            : [
+                kind === "rounds" ? "Who led the most rounds?" : "Show the largest rounds",
+                ...(drop ? ["Include all rounds"] : ["Exclude the three largest rounds"]),
+              ],
+  };
+}
+export type Answer = ReturnType<typeof answer>;

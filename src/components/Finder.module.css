@@ -216,3 +216,8 @@
 .foot {
   flex-wrap: wrap;
 }
+.ask, .query {display:flex;gap:5px;font-weight:550;}
+.ask svg,.query svg{color:var(--evergreen);width:18px;height:18px;}
+.query {width:100%;justify-content:flex-start;text-align:left;gap:12px;color:var(--evergreen);border-top:1px solid var(--line);padding:12px 20px;font-size:14px;}
+.query svg:last-child{margin-left:auto;}
+@media(max-width:1210px) and (min-width:1061px){.trigger kbd{display:none;}}

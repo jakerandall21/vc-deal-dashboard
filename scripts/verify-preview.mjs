@@ -34,6 +34,7 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/marketHistory.ts",
       "src/lib/marketMap.ts",
       "src/lib/periods.ts",
+      "src/lib/ask.ts",
       "src/app/api/data/[name]/route.ts",
       "src/app/api/workspace/route.ts",
     ],

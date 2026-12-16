@@ -130,6 +130,28 @@ with subprocess.Popen(["node", "tests/pilot-repository.mjs"], stdin=subprocess.P
     offline = False
     button(dialog(a),"Refresh").click()
     expect(dialog(a)).to_contain_text("Capital by Round Size")
+    # A fixed link is shared between browsers. The question stays in the first browser.
+    for page in (a, b):
+        page.keyboard.press("Escape")
+        expect(dialog(page)).not_to_be_visible()
+    button(a, "Ask Atlas").click()
+    question = "What drove the change in November funding?"
+    field = a.get_by_label("Ask a Question")
+    field.fill(question)
+    field.press("Enter")
+    button(a, "Save Team View").click()
+    a.get_by_label("View Name").fill("November Review")
+    button(a, "Save to Team").click()
+    expect(a.get_by_role("status").filter(has_text="Saved to the team workspace.")).to_be_visible()
+    button(b, "Workspaces").click()
+    if button(b,"Team").count():
+        button(b,"Team").click()
+    dialog(b).get_by_label("Team Workspace").select_option("team")
+    expect(dialog(b)).not_to_contain_text(question)
+    dialog(b).get_by_text("November Review",exact=True).click()
+    expect(b).to_have_url(re.compile("from=2025-11"))
+    expect(b).to_have_url(re.compile("compare=2024-11"))
+    expect(b).to_have_url(re.compile("asof=SYNTHETIC"))
     assert not errors, errors
     browser.close()
     repo.stdin.close()

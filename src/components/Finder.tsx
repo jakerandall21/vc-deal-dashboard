@@ -1,3 +1,4 @@
+import { AskAtlas, AskMark, type Turn } from "./AskAtlas";
 import { software } from "@/lib/classification";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { type Props, type ResearchTarget, Icon, share, Change } from "./Atlas";
@@ -115,6 +116,11 @@ function entries(p: Props) {
 type FinderProps = { p: Props; target: Target | null; change: (target: Target | null) => void };
 export function Finder({ p, target, change }: FinderProps) {
   const [visible, show] = useState(false);
+  const [question, ask]=useState<string|null>(null);
+  const context=JSON.stringify([p.data.meta.runId,p.st.f,p.st.lens,p.st.theme,p.st.segment,p.st.chart,p.st.topic,p.st.without,p.st.reviewSet,p.reviews]);
+  const [thread, storeThread] = useState<{context:string;chat:Turn[]}>();
+  const chat=thread?.context===context?thread.chat:[];
+  const update=(turns:Turn[])=>storeThread({context,chat:turns});
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.altKey && !e.isComposing) {
@@ -139,8 +145,11 @@ export function Finder({ p, target, change }: FinderProps) {
         <Icon name="search" />
         Search <kbd aria-hidden="true" />
       </button>
+      <button className={s.ask} title="Ask Atlas" onClick={()=>ask("")}><AskMark/>Ask Atlas</button>
+      {question!==null && <AskAtlas p={p} chat={chat} update={update} initial={question} close={()=>ask(null)}/>}
       {(visible || target) && (
         <Overlay
+          ask={q=>{show(false);change(null);ask(q);}}
           p={p}
           target={target}
           change={change}
@@ -154,7 +163,7 @@ export function Finder({ p, target, change }: FinderProps) {
   );
 }
 
-function Overlay({ p, target, change, close }: FinderProps & { close: () => void }) {
+function Overlay({ p, target, change, close, ask }: FinderProps & { close: () => void; ask:(q:string)=>void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [stack, push] = useState<(Target | null)[]>([]);
   const { recent = [], pins = [], update, error } = useLibrary(p);
@@ -284,7 +293,8 @@ function Overlay({ p, target, change, close }: FinderProps & { close: () => void
                 if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  choose(results[selected]);
+                  if(!results.length && q.trim()) ask(q);
+                  else choose(results[selected]);
                 } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
                   move(
@@ -325,7 +335,7 @@ function Overlay({ p, target, change, close }: FinderProps & { close: () => void
               </div>
             ))}
           </div>
-          {!results.length && <p role="status">No matches. Try a company, investor, industry or year.</p>}
+          <button className={s.query} onClick={()=>ask(q)}><AskMark/>{q.trim()? "Ask Atlas About This":"Ask Atlas"} <Icon name="arrow"/></button>
           <div className={s.foot}>
             <small>↑ ↓ Move · Enter Open · Esc Close</small>
             {!query && recent.length > 0 && (

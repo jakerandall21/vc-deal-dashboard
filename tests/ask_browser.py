@@ -1,0 +1,86 @@
+"""Synthetic investor questions with contrasting year-over-year and roll-forward results."""
+import os
+import re
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import expect, sync_playwright
+from atlas_browser import fixture
+
+src=fixture()
+for deal in src["deals.json"]:
+    if deal["companyId"]=="c0":
+        deal["desc"]="Vertical software for insurance companies automating risk assessment."
+    if deal["id"]=="d82-0":
+        deal["size"]+=1250
+        for cube in src["cubes.json"].values():
+            cube["cap"][82*4]+=1250
+
+out=Path("work/visual")
+out.mkdir(parents=True, exist_ok=True)
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+    page=browser.new_page(viewport=dict(width=1350,height=930))
+    page.set_default_timeout(7000)
+    errors=[]
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.route("**/api/data/**",lambda r:r.fulfill(json=src[urlparse(r.request.url).path.split("/")[-1]]) if urlparse(r.request.url).path.split("/")[-1] in src else r.fulfill(status=404))
+    page.goto("http://127.0.0.1:"+os.getenv("PORT","3000")+"/")
+    page.get_by_text("Synthetic Demo",exact=True).first.wait_for()
+    page.add_script_tag(path="node_modules/axe-core/axe.min.js")
+    def button(name):
+        return page.get_by_role("button",name=name,exact=True)
+    box=page.get_by_role("dialog",name="Ask Atlas")
+    def layouts(label):
+        for w in [1350,1100,820,650,390,320]:
+            page.set_viewport_size(dict(width=w,height=875))
+            page.evaluate("document.fonts.ready")
+            assert page.evaluate("document.documentElement.scrollWidth")<=w,(w,label)
+            assert page.evaluate("Array.from(document.querySelectorAll('dialog[open]')).every(d=>d.scrollWidth<=d.clientWidth+1)"),(w,label)
+            if w in (1350,320):
+                page.screenshot(path=out/f"ask-{label}-{w}.png")
+                violations=page.evaluate("""async()=> (await axe.run({runOnly:{type:'tag',
+                    values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}})).violations
+                    .map(v=>[v.id,v.nodes[0].target,v.nodes[0].failureSummary])""")
+                assert not violations, (label,w,violations)
+        page.set_viewport_size(dict(width=1350,height=875))
+    def ask(q):
+        field=box.get_by_label("Ask a Question")
+        field.fill(q)
+        field.press("Enter")
+        expect(box.locator("[data-latest] h3")).to_have_text(q)
+    layouts("home")
+    button("Ask Atlas").click()
+    layouts("empty")
+    ask("What drove the increase in November funding?")
+    expect(box).to_contain_text("Capital Rose by $1.25B")
+    expect(box).to_contain_text("Nov 2024")
+    expect(box).to_contain_text("Arbor")
+    layouts("answer")
+    ask("Exclude the three largest financings. How does that change the picture?")
+    expect(box).to_contain_text("Capital Was Flat")
+    box.get_by_text("Sources & Calculation").click()
+    expect(box).to_contain_text("d82-0")
+    box.get_by_role("link",name="Open Analysis").click()
+    expect(page).to_have_url(re.compile("ex=custom"))
+    expect(page.get_by_role("region",name="Data Scope")).to_contain_text("$50")
+    page.go_back()
+    button("Ask Atlas").click()
+    button("New Chat").click()
+    ask("Show me companies building vertical software for insurance")
+    expect(box).to_contain_text("Arbor")
+    expect(box).to_contain_text("Description")
+    ask("Who led these rounds?")
+    expect(box).to_contain_text("Most Active Lead Investors")
+    button("New Chat").click()
+    ask("Show me individual $30M rounds")
+    expect(box.get_by_role("alert")).to_contain_text("Individual financings start at $100M")
+    page.keyboard.press("Escape")
+    expect(box).not_to_be_visible()
+    page.keyboard.press("Control+k")
+    search=page.get_by_placeholder("Search Atlas")
+    search.fill("What was the capital invested YTD?")
+    search.press("Enter")
+    expect(box).to_contain_text("Dec 2025")
+    assert not errors, errors
+    browser.close()
+    print("Ask Atlas browser checks passed")
