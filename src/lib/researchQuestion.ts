@@ -50,6 +50,12 @@ function limits(question: string) {
   throw new MissingEvidence(reasons.join(" "), supported);
 }
 
+function industryCode(rows: { code: string }[], term: string) {
+  const label = term === "biotech" ? "biotechnology" : term;
+  const codes = [...new Set(rows.map((d) => d.code).filter((c) => c && normalize(c) === label))];
+  if (codes.length !== 1) throw new AskError("Choose one exact primary industry from the deal records.");
+  return codes[0];
+}
 async function nextPlan(
   data: Data,
   base: Plan,
@@ -68,7 +74,9 @@ async function nextPlan(
   )
     throw new AskError("Ask about the release using its reported fields.");
   if (
-    /\b(?:largest|biggest|top) (?:series [a-z]\d? |seed )?(?:rounds|financings|deals)\b/.test(q) &&
+    /\b(?:largest|biggest|top) (?:series [a-z]\d? |seed |venture |vc )?(?:rounds|financings|deals)\b/.test(
+      q,
+    ) &&
     !/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|\d+)\s+(?:largest|biggest)\b/.test(
       q,
     ) &&
@@ -77,6 +85,35 @@ async function nextPlan(
   )
     question = question.replace(/\b(largest|biggest|top)\b/i, "$1 10");
   const local = (plan: Plan) => ({ plan, planner: "rules" as const });
+  // An exclusion in the initial ranking is applied before ranking. As a
+  // follow-up, it instead intersects the already pinned set on each side.
+  const without = question.match(/\s+(?:excluding|except for|without)\s+([a-z &()'-]+?)\s*[?.!]*$/i);
+  if (
+    without &&
+    /\b(?:top|largest|biggest)\b/.test(q) &&
+    !/\b(?:largest|top|biggest|one|two|three|four|five|ten)\b/i.test(without[1])
+  ) {
+    const code = industryCode(rows, normalize(without[1]));
+    const plan = interpret(meta, question.slice(0, without.index), base, history);
+    if (!plan.requestTop || plan.excludeCode || plan.topic || plan.kind !== "rounds")
+      throw new AskError("Choose a single primary industry and a round ranking.");
+    return local({ ...plan, excludeCode: code });
+  }
+  const recurring = question.match(
+    /^(?:(?:which|what|show me|show|list|find)\s+)?(lead )?(investors|leads|backers)\s+(?:who )?(?:participated in|invested in|backed|appeared in|led)\s+(?:multiple|more than one|at least two)\s+(.+?)\s*[?.!]*$/i,
+  );
+  if (recurring) {
+    const leads = !!recurring[1] || recurring[2].toLowerCase() === "leads" || /\bled\b/.test(q);
+    const plan = interpret(
+      meta,
+      (leads ? "lead investors in " : "investors in ") + recurring[3],
+      base,
+      history,
+    );
+    if (plan.topic !== (history?.topic ?? "") || plan.kind !== "investors" || plan.requestTop)
+      throw new AskError("Choose one set of rounds before comparing investors.");
+    return local({ ...plan, leads, investorView: "repeat" });
+  }
   const excluded = /^(?:exclude|excluding|remove|without|leave out) (?:the )?(.+?)(?: industry)?$/.exec(q);
   if (
     excluded &&
@@ -86,13 +123,8 @@ async function nextPlan(
   ) {
     if (!history || !history.selected)
       throw new AskError("Choose a ranked set of financings before excluding a primary industry.");
-    const term = excluded[1] === "biotech" ? "biotechnology" : excluded[1];
-    const codes = [...new Set(rows.map((d) => d.code).filter((c) => c && normalize(c) === term))];
-    if (codes.length !== 1 || history.excludeCode)
-      throw new AskError(
-        "Choose one exact primary industry from the deal records. Undo a previous exclusion to replace it.",
-      );
-    return local({ ...history, excludeCode: codes[0] });
+    if (history.excludeCode) throw new AskError("Undo the current exclusion before replacing it.");
+    return local({ ...history, excludeCode: industryCode(rows, excluded[1]) });
   }
   const repeat =
     /^(?:(?:show|list|find|show me|which|what|who were the) )?(?:the )?(lead )?(?:repeat |recurring )?(investors|leads|backers)(?: (?:who |that )?(?:appeared|participated|invested|showed up|backed them) (?:multiple times|more than once|twice or more|at least twice|in multiple rounds))?(?: in (?:these|those) rounds)?$/.exec(
@@ -145,7 +177,7 @@ async function nextPlan(
     /\b(?:(?:selling|sell|sells) to|serves?|serving|whose customers (?:are|include)|used by|built for|designed for)\s+/i,
   );
   const use = question.match(
-    /\b(?:with |using |used |using the |using their )?(?:proceeds|funds|financing|funding|capital) (?:earmarked )?(?:to|for)\s+/i,
+    /\b(?:with |(?:using|used) (?:the |their )?)?(?:proceeds|funds|financing|funding|capital) (?:earmarked )?(?:to|for)\s+/i,
   );
   if (role && use) throw new AskError("Search one relationship at a time. Choose customers or use of funds.");
   const phrase =

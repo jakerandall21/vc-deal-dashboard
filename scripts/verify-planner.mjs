@@ -42,26 +42,33 @@ export async function verifyPlanner(input, dir) {
     .filter((d) => d.series === "Series A" && d.date.startsWith(lastYear + "-"))
     .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
   const original = globalThis.fetch;
-  let calls = 0;
+  let calls = 0,
+    phase = "inputs",
+    status = 0,
+    upstream = 0;
   try {
     globalThis.fetch = async (url, init) => {
       if (url === "/api/plan") {
         const payload = JSON.parse(init.body);
         if (!prompts.includes(payload.question) || Object.keys(payload).length !== 2) throw Error();
         calls++;
-        return POST(
+        const response = await POST(
           new Request("https://atlas.invalid/api/plan", {
             ...init,
             headers: { ...init.headers, host: "atlas.invalid", origin: "https://atlas.invalid" },
           }),
         );
+        status = response.status;
+        return response;
       }
       if (
         !["https://api.openai.com/v1/responses", "https://ai-gateway.vercel.sh/v1/responses"].includes(url) ||
         !prompts.includes(JSON.parse(init.body).input)
       )
         throw Error();
-      return original(url, init);
+      const response = await original(url, init);
+      upstream = response.status;
+      return response;
     };
     const verifyIds = (answer, raw) => {
       const top = raw.slice(0, 10);
@@ -74,8 +81,11 @@ export async function verifyPlanner(input, dir) {
     };
     if (!seed.length || !seriesA.length) throw Error();
     for (const question of prompts) {
+      phase = "intent-" + (prompts.indexOf(question) + 1);
+      status = upstream = 0;
       const raw = question.includes("Series A") ? seriesA : seed;
       const { result, planner } = await askAssisted(input, gaps, base, question, undefined, true);
+      phase += "-" + planner;
       if (planner !== "assisted" || result.selection.matchedIds.length !== raw.length) throw Error();
       if (
         raw === seriesA &&
@@ -85,6 +95,7 @@ export async function verifyPlanner(input, dir) {
           meta.months[result.plan.f.to] !== lastYear + "-12")
       )
         throw Error();
+      phase += "-membership";
       verifyIds(result, raw);
       const followup = await askAssisted(input, gaps, base, "Who led these rounds?", result.plan, true);
       if (followup.planner !== "rules") throw Error();
@@ -93,7 +104,9 @@ export async function verifyPlanner(input, dir) {
     if (calls !== prompts.length) throw Error();
     return { questions: prompts.length, followups: prompts.length, calls };
   } catch {
-    throw Error("Atlas preview withheld. Check provider, question interpretation and selection membership.");
+    throw Error(
+      "Atlas preview withheld. Planner " + phase + " (HTTP " + status + ", upstream " + upstream + ").",
+    );
   } finally {
     globalThis.fetch = original;
   }
