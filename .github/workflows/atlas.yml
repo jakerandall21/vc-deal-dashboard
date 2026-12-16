@@ -1,0 +1,63 @@
+name: Atlas checks
+on:
+  push:
+    branches: [feature/atlas, main]
+  pull_request:
+  deployment_status:
+permissions:
+  contents: read
+jobs:
+  validation:
+    if: github.event_name != 'deployment_status'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      PORT: '3400'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Browser regressions, accessibility, layout and performance
+        run: |
+          npm run start -- --hostname 127.0.0.1 -p "$PORT" &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS "http://127.0.0.1:$PORT" -o /dev/null
+          python -B tests/atlas_browser.py
+          python -B tests/visual.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-layouts
+          path: work/visual/*.png
+          retention-days: 7
+          if-no-files-found: ignore
+  protection:
+    if: github.event_name == 'deployment_status' && github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - env:
+          HOST: ${{ github.event.deployment_status.environment_url }}
+        run: node scripts/check-protection.mjs "$HOST"
