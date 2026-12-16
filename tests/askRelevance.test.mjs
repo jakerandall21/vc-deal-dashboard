@@ -178,7 +178,7 @@ test("Product discovery survives question planning, row selection and citation a
     );
     const matched = summary(verified.map((v) => v.confirmed));
     t.diagnostic(JSON.stringify({ queries: pairs.length, matched }));
-    assert.ok(pairs === questions ? matched.supported >= 135 : matched.supported > 10);
+    assert.ok(pairs === questions ? matched.supported >= 143 : matched.supported >= 48);
   }
 });
 
@@ -186,8 +186,8 @@ test("Product discovery survives question planning, row selection and citation a
 // opens the release index. Run ATLAS_TEST_DENSE=1 node --test tests/askRelevance.test.mjs
 // after npm test and compiling src/server/vectorIndex.ts to work/model-compile.
 if (process.env.ATLAS_TEST_DENSE === "1")
-  test("Sealed MiniLM index, evidence ranking and related leads", async (t) => {
-    const { buildIndex, sealIndex, unsealIndex, similarities } = await import(
+  test("Sealed BGE and cross-encoder index, evidence ranking and related leads", async (t) => {
+    const { buildIndex, sealIndex, unsealIndex, similarities, pairRanks } = await import(
       "../work/model-compile/server/vectorIndex.js"
     );
     const { attachScores } = await import("../work/atlas-test/dense.js");
@@ -201,6 +201,7 @@ if (process.env.ATLAS_TEST_DENSE === "1")
         release: active.release,
         ids: active.ids,
         scores: await similarities(active, topic),
+        ranks: await pairRanks(active, topic, await similarities(active, topic)),
       });
     });
     const secret = Buffer.alloc(32, 8).toString("base64");
@@ -244,7 +245,7 @@ if (process.env.ATLAS_TEST_DENSE === "1")
       }
       const result = Object.fromEntries(Object.keys(runs[0]).map((m) => [m, summary(runs.map((r) => r[m]))]));
       t.diagnostic(JSON.stringify({ queries: pairs.length, result }));
-      assert.ok(pairs === questions ? result.confirmed.supported >= 135 : result.confirmed.supported > 10);
+      assert.ok(pairs === questions ? result.confirmed.supported >= 143 : result.confirmed.supported >= 48);
     }
   });
 
@@ -287,6 +288,9 @@ test("Search sends only the topic and release and fails closed on fixed hybrid r
     () => Response.json({}, { status: 401 }),
     () => Response.json({ ...reply, release: "SYNTHETIC_STALE" }),
     () => Response.json({ ...reply, ids: ids.slice().reverse() }),
+    () => Response.json({ ...reply, ranks: scores.slice(1) }),
+    () => Response.json({ ...reply, ranks: [-1, ...scores.slice(1)] }),
+    () => Response.json({ ...reply, ranks: ["0.5", ...scores.slice(1)] }),
     () => Response.json({ ...reply, scores: scores.slice(1) }),
     () => Response.json({ ...reply, scores: [1.1, ...scores.slice(1)] }),
   ]) {
@@ -303,6 +307,10 @@ test("Search sends only the topic and release and fails closed on fixed hybrid r
 // never in the documented financial results.
 test("Product evidence distinguishes provider, buyer, timing, feature and negation scope", () => {
   const probes = [
+    ["merchant payment processors", "Designs processors and payment cards for banks.", 0],
+    ["merchant payment processors", "We do not process payments for merchants.", 0],
+    ["robots handling goods in warehouses", "Warehouse security robots track intruders.", 0],
+    ["payment processing", "We make semiconductor processors for mobile payment terminals.", 0],
     [
       "insurance software",
       "We build retail analytics software. We also advise insurance providers on credit.",
@@ -351,7 +359,7 @@ test("Product evidence distinguishes provider, buyer, timing, feature and negati
     ["warehouse robots", "Manufactures industrial robot arms for warehouses.", 1],
   ];
 
-  assert.equal(probes.length, 26);
+  assert.equal(probes.length, 30);
   for (const [query, desc, supported] of probes) {
     const rows = [{ ...corpus[0], desc, synopsis: null }];
     const { matches } = discover(rows, rows, query, false, 2);

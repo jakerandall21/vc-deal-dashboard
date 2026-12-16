@@ -1,5 +1,6 @@
 import { scopeName, type Answer, type Line } from "./ask";
-import { excerpt, normalize } from "./askSearch";
+import { describePlan, validResearchFilters } from "./queryCatalog";
+import { excerpt, roleMatch, normalize } from "./askSearch";
 import { seedLabel } from "./askPlan";
 import type { Announcement } from "./announcements";
 import type { Deal, Filters } from "./types";
@@ -108,6 +109,13 @@ function buildBook(data: Data, a: Answer) {
   const removed = new Set(s.excludedIds);
   const f = a.plan.f;
   const before = prior(f);
+  const contract = describePlan(a.plan);
+  check(
+    validResearchFilters(a.plan) &&
+      contract.valid &&
+      contract.cube === s.cube &&
+      contract.recordOnly === s.recordOnly,
+  );
   check(a.title === periodLabel(meta, f));
   check(a.scope === scopeName(meta, a.plan));
   check(a.preliminary === meta.months[f.to] >= meta.preliminaryFrom);
@@ -147,13 +155,17 @@ function buildBook(data: Data, a: Answer) {
     const matched = pick(indexDeals(eligible), old ? s.priorMatchedIds : s.matchedIds);
     const selected = pick(indexDeals(matched), old ? s.priorIds : s.ids);
     check(rowScope(matched, a.plan.theme, a.plan.segment).length === matched.length);
+    if (a.plan.excludeCode) check(matched.every((d) => d.code !== a.plan.excludeCode));
+    if (a.plan.field) check(matched.every((d) => !!roleMatch(d, a.plan.field!, a.plan.topic)));
     if (a.plan.series) {
       check(s.recordOnly && matched.every((d) => d.series === a.plan.series));
       // Reconstruct the complete cohort on both sides without using the query engine.
       if (!a.plan.topic && !a.plan.age && !a.plan.repeat) {
         const expected = rowScope(eligible, a.plan.theme, a.plan.segment).filter(
           (d) =>
-            d.series === a.plan.series && (a.plan.strictMin ? d.size > a.plan.min : d.size >= a.plan.min),
+            (!a.plan.excludeCode || d.code !== a.plan.excludeCode) &&
+            d.series === a.plan.series &&
+            (a.plan.strictMin ? d.size > a.plan.min : d.size >= a.plan.min),
         );
         check(expected.length === matched.length);
       }
@@ -304,7 +316,28 @@ function buildBook(data: Data, a: Answer) {
   }
   if (kind === "investors") {
     const names = new Set(a.lines.map((l) => l.name));
-    const roles = current.selected.flatMap(role);
+    const allNames = current.selected.flatMap(role);
+    const counts = new Map<string, number>();
+    for (const name of allNames) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const roles = allNames.filter((n) => !a.plan.investorView || counts.get(n)! >= 2);
+    if (a.plan.investorView === "comparison") {
+      check(!!previous);
+      const byName = new Map<string, string[]>();
+      for (const d of previous!.selected)
+        for (const name of role(d)) {
+          const ids = byName.get(name) ?? [];
+          ids.push(d.id);
+          byName.set(name, ids);
+        }
+      for (const line of a.lines) {
+        const ids = byName.get(line.name) ?? [];
+        check(
+          line.priorIds?.length === ids.length &&
+            line.priorIds.every((id, i) => id === ids[i]) &&
+            line.amount === line.value.toLocaleString("en-US") + " vs " + ids.length.toLocaleString("en-US"),
+        );
+      }
+    } else check(a.lines.every((l) => l.priorIds === undefined));
     check(names.size === a.lines.length && roles.length === a.lines.reduce((n, line) => n + line.value, 0));
     check(roles.every((name) => names.has(name)));
   }
@@ -495,6 +528,7 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
         "Detail",
         "Evidence",
         "Deal IDs",
+        ...(a.plan.investorView === "comparison" ? ["Prior Deal IDs"] : []),
         "Field",
         "Excerpt ID",
         "Start",
@@ -509,6 +543,7 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
         l.detail,
         l.source?.quote ?? l.evidence ?? "",
         l.ids?.join(" ") ?? "",
+        ...(a.plan.investorView === "comparison" ? [l.priorIds?.join(" ") ?? ""] : []),
         l.source?.field ?? "",
         l.source?.id ?? "",
         l.source?.start ?? "",

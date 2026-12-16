@@ -22,6 +22,9 @@ export type Plan = {
   selectionKind?: "rounds" | "companies";
   entity?: string;
   series?: string;
+  field?: "customer" | "use";
+  excludeCode?: string;
+  investorView?: "repeat" | "comparison" | "companies";
   f: Filters;
   lens: Lens;
   theme: string | null;
@@ -584,6 +587,8 @@ export function interpret(
     throw new AskError(
       "Industry share uses complete market totals. Clear series, theme and record searches first.",
     );
+  if (plan.kind !== "investors" || investors) delete plan.investorView;
+  if (prev?.field && (prev.topic !== plan.topic || plan.entity || plan.similar)) delete plan.field;
   return plan;
 }
 

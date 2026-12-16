@@ -379,7 +379,7 @@ function Checked({ line, ...props }: Details & { line?: Line }) {
       </div>
     );
   }
-  const records = line.ids?.map((id) => book.source.get(id)!) ?? [];
+  const records = [...(line.ids ?? []), ...(line.priorIds ?? [])].map((id) => book.source.get(id)!);
   const quoteId = line.source?.id;
   if (quoteId) records.sort((x, y) => Number(y.id === quoteId) - Number(x.id === quoteId));
   if (!records.length) return <Evidence {...props} book={book} />;
@@ -392,6 +392,12 @@ function Checked({ line, ...props }: Details & { line?: Line }) {
           Each round counts once for this name. Amounts represent entire financings. Individual checks are
           unavailable.
         </div>
+      )}
+      {line.priorIds && book.previous && (
+        <>
+          <Fact label={book.current.period}>{current.length} rounds</Fact>
+          <Fact label={book.previous.period}>{previous.length} rounds</Fact>
+        </>
       )}
       {a.plan.kind === "drivers" && (
         <>
@@ -415,7 +421,7 @@ export function ClaimEvidence({ line, ...props }: Details & { line: Line }) {
   const n =
     props.a.plan.kind === "market" || (props.a.plan.kind === "drivers" && !props.a.then)
       ? 0
-      : line.ids?.length;
+      : (line.ids?.length ?? 0) + (line.priorIds?.length ?? 0);
   const label = n ? (n === 1 ? "View Source" : "View " + fmtN(n) + " Sources") : "View Calculation";
   return (
     <Reveal label={label} style={s.claim}>

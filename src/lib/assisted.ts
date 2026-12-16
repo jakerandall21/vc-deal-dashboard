@@ -79,18 +79,7 @@ const ambiguous = () =>
   new AskError(
     "I couldn’t verify the requested ranking and filters. Try “Top 10 Seed rounds in 2026” or specify one market total.",
   );
-const wording: Record<Exclude<QuestionIntent["operation"], "unsupported">, string> = {
-  rank_rounds: "deals",
-  rank_companies: "companies",
-  investors: "investors",
-  leads: "lead investors",
-  deal_count: "how many deals",
-  total_capital: "how much capital",
-  median_post: "median post money valuation",
-  drivers: "what drove funding",
-  industries: "which industries",
-  flags: "valuation discrepancies",
-};
+import { operations } from "./queryCatalog";
 function matchesOperation(q: string, op: QuestionIntent["operation"]) {
   if (/\b(?:how many|number of|count|tally)\b/.test(q))
     return op === "deal_count" && /\b(?:rounds?|deals?|financings?|raises)\b/.test(q);
@@ -131,7 +120,11 @@ export function compileIntent(meta: Meta, question: string, base: Plan, intent: 
     facts.filters,
     facts.series,
   ].join(" ");
-  const plan = interpret(meta, [rank, wording[intent.operation], explicit, facts.dates].join(" "), base);
+  const plan = interpret(
+    meta,
+    [rank, operations[intent.operation].wording, explicit, facts.dates].join(" "),
+    base,
+  );
   if (
     (plan.series ?? null) !== (facts.series ?? base.series ?? null) ||
     plan.f.from !== f.from ||

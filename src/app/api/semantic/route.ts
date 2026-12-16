@@ -1,4 +1,4 @@
-import { readIndex, similarities } from "../../../server/vectorIndex";
+import { readIndex, similarities, pairRanks } from "../../../server/vectorIndex";
 import { json, researchRequest } from "../../../server/researchRequest";
 
 export async function POST(req: Request) {
@@ -9,7 +9,8 @@ export async function POST(req: Request) {
     const index = await readIndex();
     if (index.release !== data.release) return json({}, 409);
     const scores = await similarities(index, data.topic);
-    return json({ release: index.release, scores, ids: index.ids });
+    const ranks = await pairRanks(index, data.topic, scores);
+    return json({ release: index.release, scores, ids: index.ids, ranks });
   } catch {
     return json({}, 503);
   }

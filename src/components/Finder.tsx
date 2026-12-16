@@ -315,7 +315,7 @@ function Overlay({
   const [stack, push] = useState<(Target | null)[]>([]);
   const { recent = [], pins = [], update, error } = useLibrary(p);
   const [q, type] = useState(""),
-    [idx, move] = useState(0);
+    [idx, move] = useState(-1);
   const index = useMemo(() => entries(p), [p]);
   const query = norm(q);
   const words = query.split(" ");
@@ -338,7 +338,11 @@ function Overlay({
       query,
     );
   const suggested = !analyze && query && !results.length ? "Find companies building " + q.trim() : q.trim();
-  const selected = Math.min(idx, Math.max(0, results.length - 1));
+  const askFirst =
+    idx < 0 &&
+    !!query &&
+    ((analyze && !results.some((item) => norm(item.title) === query)) || !results.length);
+  const selected = askFirst ? -1 : Math.min(Math.max(0, idx), Math.max(0, results.length - 1));
   function run(patch: Patch) {
     close();
     p.set(patch);
@@ -439,22 +443,25 @@ function Overlay({
               aria-controls="atlas-results"
               aria-expanded="true"
               aria-autocomplete="list"
-              aria-activedescendant={results.length ? "atlas-hit-" + selected : undefined}
+              aria-activedescendant={selected >= 0 && results.length ? "atlas-hit-" + selected : undefined}
               value={q}
               onChange={(e) => {
                 type(e.target.value);
-                move(0);
+                move(-1);
               }}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing) return;
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  if (!results.length && q.trim()) ask(suggested);
+                  if (askFirst && q.trim()) ask(suggested);
                   else choose(results[selected]);
                 } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                   e.preventDefault();
                   move(
-                    (selected + (e.key === "ArrowDown" ? 1 : -1) + results.length) % (results.length || 1),
+                    ((selected < 0 && e.key === "ArrowUp" ? 0 : selected) +
+                      (e.key === "ArrowDown" ? 1 : -1) +
+                      results.length) %
+                      (results.length || 1),
                   );
                 } else if (e.key === "p" && e.altKey && results[selected]) {
                   e.preventDefault();
@@ -486,7 +493,7 @@ function Overlay({
                     : "Search products and descriptions · $100M+ rounds"}
               </small>
             </span>
-            {query && !results.length ? <kbd>Enter</kbd> : <Icon name="arrow" />}
+            {askFirst ? <kbd>Enter</kbd> : <Icon name="arrow" />}
           </button>
           {results.length > 0 && <div className={s.kind}>{query ? "Go To" : "Quick Access"}</div>}
           <div className={s.list} role="listbox" id="atlas-results" aria-label="Results">

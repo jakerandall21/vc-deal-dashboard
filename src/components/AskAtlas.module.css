@@ -621,3 +621,87 @@
     margin-top: 0;
   }
 }
+.edits,
+.legend {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.edits {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 12px;
+}
+.edits button {
+  min-height: 30px;
+}
+.earlier .step {
+  color: var(--evergreen);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.turn .earlier span:nth-child(2) {
+  flex: 1;
+}
+.earlier svg {
+  flex-shrink: 0;
+}
+.supported {
+  padding: 18px 0 26px;
+  border-top: 1px solid var(--line);
+}
+.supported small {
+  color: var(--evergreen);
+  font-weight: 550;
+}
+.supported p {
+  margin: 6px 0 16px;
+  font-size: 19px;
+  font-weight: 510;
+  letter-spacing: -0.04em;
+  line-height: 1.35;
+}
+.comparison {
+  display: grid;
+  gap: 3px;
+  margin: 10px 0 6px;
+}
+.comparison span,
+.legend span:before {
+  background: var(--evergreen);
+  height: 4px;
+  border-radius: 2px;
+}
+.comparison span + span,
+.legend span + span:before {
+  background: var(--coral);
+}
+.legend {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  margin: 4px 0 16px;
+  color: var(--muted);
+}
+.legend span:before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.legend span + span:before,
+.comparison span + span {
+  background: color-mix(in srgb, var(--coral) 77%, var(--ink));
+}
+@media (max-width: 420px) {
+  .question {
+    gap: 6px;
+    flex-direction: column;
+    padding-bottom: 9px;
+    margin-bottom: 16px;
+  }
+  .edits {
+    gap: 16px;
+  }
+}

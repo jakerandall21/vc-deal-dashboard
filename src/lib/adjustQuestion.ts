@@ -2,7 +2,7 @@ import type { Plan } from "./askPlan";
 import type { Meta } from "./types";
 import { askPeriod, AskError } from "./askPeriod";
 import { validSeries } from "./roundSeries";
-import { supported } from "./query";
+import { describePlan } from "./queryCatalog";
 
 export type Adjustment = {
   period: string;
@@ -29,7 +29,7 @@ export function adjustQuestion(meta: Meta, plan: Plan, edit: Adjustment): Plan {
   const f = edit.period ? askPeriod(meta, edit.period, plan.f) : { ...plan.f };
   f.stage = edit.stage;
   f.geo = edit.geo;
-  if (!supported(f) || ((f.branch || f.leaf) && plan.min && (f.geo !== null || f.stage !== null)))
+  if (!describePlan({ ...plan, f }).valid)
     throw new AskError("An industry allows one of stage, region or size. Clear a filter first.");
   const next = { ...plan, f };
   if (edit.series === null) delete next.series;

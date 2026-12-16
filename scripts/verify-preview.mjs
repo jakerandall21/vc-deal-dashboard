@@ -40,6 +40,7 @@ if (process.env.VERCEL_ENV === "preview") {
       "src/lib/periods.ts",
       "src/lib/ask.ts",
       "src/lib/assisted.ts",
+      "src/lib/researchQuestion.ts",
       "src/lib/askEvidence.ts",
       "src/lib/replay.ts",
       "src/lib/publicBrief.ts",
@@ -75,6 +76,56 @@ if (process.env.VERCEL_ENV === "preview") {
     throw Error("Atlas preview withheld. Check decryption, source coverage and reconciliation.");
   }
   console.log("Atlas encrypted release verified", JSON.stringify(report));
+  const { evaluateResearch } = await import("./evaluate-research.mjs");
+  console.log("Atlas audited questions", JSON.stringify(await evaluateResearch(input, resolve(dir, "lib"))));
+  if (process.env.ATLAS_CANDIDATE === "1") {
+    const { researchQuestion } = require(resolve(dir, "lib/researchQuestion.js"));
+    const { startingPlan } = require(resolve(dir, "lib/askPlan.js"));
+    const { auditCoverage } = require(resolve(dir, "lib/ledger.js"));
+    const base = startingPlan(
+      {
+        from: 0,
+        to: input.meta.months.length - 1,
+        measure: "cap",
+        gran: "month",
+        stage: null,
+        geo: null,
+        band: null,
+        branch: null,
+        leaf: null,
+      },
+      "all",
+    );
+    const { gaps } = auditCoverage(input);
+    const hasBiotech = input.deals.some((d) => d.code?.toLowerCase() === "biotechnology");
+    const year = Number(input.meta.dataEnd.slice(0, 4)) - 2;
+    const chain = [
+      "Show me the largest Series A rounds last year",
+      ...(hasBiotech ? ["Exclude biotech"] : []),
+      "Which investors appeared multiple times?",
+      "Compare their activity with " + year,
+      "Show me the underlying companies",
+    ];
+    const steps = await researchQuestion(input, gaps, base, chain.join(" then ")).catch(() => {
+      throw Error("Preview withheld. Investor thread unavailable.");
+    });
+    const first = steps[0].result;
+    const eligible = new Set(
+      input.deals.filter((r) => !hasBiotech || r.code?.toLowerCase() !== "biotechnology").map((r) => r.id),
+    );
+    const pinned = first.selection.ids.filter((id) => eligible.has(id));
+    if (
+      first.selection.ids.length !== 10 ||
+      steps.length !== chain.length ||
+      steps.slice(1).some((t) => JSON.stringify(t.result.selection.ids) !== JSON.stringify(pinned)) ||
+      steps.at(-2).result.plan.investorView !== "comparison"
+    )
+      throw Error("Preview withheld. Investor thread changed the pinned IDs.");
+    console.log(
+      "Atlas investor thread verified",
+      JSON.stringify({ steps: steps.length, primaryIndustryAvailable: hasBiotech }),
+    );
+  }
   if (process.env.ATLAS_SERIES_SHA256) {
     // The offline workbook receipt covers every prior-year Series A record.
     // No identifiers, dates, prices or question text enter the build logs.

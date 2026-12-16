@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Icon, share, type Props } from "./Atlas";
 import { AnswerBrief } from "./AnswerBrief";
 import { executePlan } from "@/lib/answerWithSearch";
-import { askAssisted, type Planner } from "@/lib/assisted";
+import type { Planner } from "@/lib/assisted";
+import { researchQuestion, MissingEvidence } from "@/lib/researchQuestion";
 import { AskScope } from "./AskScope";
 import { scopeName, type Answer } from "@/lib/ask";
 import { startingPlan, type Plan } from "@/lib/askPlan";
@@ -14,7 +15,13 @@ import { AnswerEvidence, ClaimEvidence } from "./AnswerEvidence";
 import { SaveAnswer } from "./SaveAnswer";
 import s from "./AskAtlas.module.css";
 
-export type Turn = { question: string; result?: Answer; error?: string; planner?: Planner };
+export type Turn = {
+  question: string;
+  result?: Answer;
+  supported?: string;
+  error?: string;
+  planner?: Planner;
+};
 type PropsAsk = {
   assisted: boolean;
   assist: (on: boolean) => void;
@@ -79,7 +86,8 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
     ["What drove the change in funding?", "Market"],
     ["Which industries gained share with fewer deals?", "Industries"],
     ["Show the five largest rounds", "Financings"],
-    ["Who led the most AI rounds?", "Investors"],
+    ["What are the ten largest Series A rounds from last year?", "Reported Series"],
+    ["Top 10 rounds then which investors appeared multiple times?", "Repeat Investors"],
     ["Find companies building insurance software", "Companies"],
   ];
   function ask(value: string, adjustment?: Plan) {
@@ -92,23 +100,23 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
       setTimeout(async () => {
         if (!dialog.current?.open) return;
         const turn: Turn = { question };
+        let additions: Turn[] = [turn];
         try {
           if (adjustment) {
             turn.planner = "controls";
             turn.result = await executePlan(p.data, p.gaps, adjustment);
           } else {
-            const reply = await askAssisted(p.data, p.gaps, base, question, prior?.plan, assisted);
-            turn.result = reply.result;
-            turn.planner = reply.planner;
+            additions = await researchQuestion(p.data, p.gaps, base, question, prior?.plan, assisted);
           }
         } catch (error) {
+          if (error instanceof MissingEvidence) turn.supported = error.supported;
           turn.error =
             error instanceof AskError
               ? error.message
               : "I couldn’t verify this answer. Try a simpler selection or check Methods.";
         }
         if (!dialog.current?.open) return;
-        update([...history.slice(-11), turn]);
+        update([...history, ...additions].slice(-12));
         revise(false);
         wait(false);
         field.current?.focus({ preventScroll: true });
@@ -246,27 +254,43 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
             <p>Market totals follow the selected filters. Company and investor records start at $100M.</p>
           </section>
         )}
-        {chat.map(({ question, result, error, planner }, i) => {
+        {chat.map(({ question, result, error, planner, supported }, i) => {
           const latestTurn = i === chat.length - 1;
           return (
             <section className={s.turn} key={i + question} data-latest={latestTurn || undefined}>
               {latestTurn ? (
                 <div className={s.question}>
                   <h3>{question}</h3>
-                  {planner !== "controls" && (
-                    <button
-                      className="txt"
-                      disabled={busy}
-                      type="button"
-                      onClick={() => {
-                        type(question);
-                        revise(true);
-                        field.current?.focus();
-                      }}
-                    >
-                      {error || result?.now.n === 0 ? "Revise" : "Edit"}
-                    </button>
-                  )}
+                  <div className={s.edits}>
+                    {i > 0 && (
+                      <button
+                        className="txt"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          update(chat.slice(0, -1));
+                          expand(-1);
+                          cancelEdit();
+                        }}
+                      >
+                        Undo
+                      </button>
+                    )}
+                    {planner !== "controls" && (
+                      <button
+                        className="txt"
+                        disabled={busy}
+                        type="button"
+                        onClick={() => {
+                          type(question);
+                          revise(true);
+                          field.current?.focus();
+                        }}
+                      >
+                        {error || result?.now.n === 0 ? "Revise" : "Edit"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <button
@@ -274,6 +298,7 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
                   aria-expanded={expanded === i}
                   onClick={() => expand(expanded === i ? -1 : i)}
                 >
+                  <span className={s.step}>{String(i + 1).padStart(2, "0")}</span>
                   <span>{question}</span>
                   <Icon name={expanded === i ? "down" : "right"} />
                 </button>
@@ -283,6 +308,20 @@ export function AskAtlas({ p, chat, update, initial, close, assisted, assist }: 
                   {error && (
                     <div className={s.error} role="alert">
                       {error}
+                    </div>
+                  )}
+                  {supported && latestTurn && (
+                    <div className={s.supported}>
+                      <small>Available Search · $100M+ Only</small>
+                      <p>{supported}</p>
+                      <button
+                        className="btn primary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => ask(supported)}
+                      >
+                        Run This Search <Icon name="arrow" />
+                      </button>
                     </div>
                   )}
                   {result && (
@@ -441,7 +480,7 @@ function Readout({ a }: { a: Answer }) {
     return (
       <>
         <p className={s.insight}>{a.insight}</p>
-        {plan.kind === "investors" && (
+        {plan.kind === "investors" && !plan.investorView && (
           <small>Full round amounts. Investor check sizes are unavailable.</small>
         )}
       </>
@@ -480,7 +519,7 @@ function Readout({ a }: { a: Answer }) {
 function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const [limit, more] = useState(a.limit ?? a.plan.take);
   const [saving, save] = useState(false);
-  const max = a.lines.reduce((n, l) => Math.max(n, Math.abs(l.value)), 0) || 1;
+  const max = a.lines.reduce((n, l) => Math.max(n, Math.abs(l.value), l.priorIds?.length ?? 0), 0) || 1;
   const signed = a.lines.some((x) => x.value < 0);
   const rows = a.plan.kind === "drivers" ? a.lines : a.lines.slice(0, limit);
   const link = (href: string) =>
@@ -510,6 +549,7 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const related = a.related ?? [];
   const hasSelection = !!a.plan.selected;
   const ranking = a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
+  const listFirst = ranking || !!a.plan.investorView || !!a.plan.field;
   const isList = a.plan.kind !== "market";
   function entry(row: Answer["lines"][number], i: number, near = false) {
     const width = (100 * Math.abs(row.value)) / max / (signed ? 2 : 1);
@@ -521,7 +561,13 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
           {!near && <strong>{row.amount}</strong>}
           {row.link && <Icon name="right" />}
         </span>
-        {!near && a.plan.kind !== "companies" && (
+        {row.priorIds && (
+          <span aria-hidden className={s.comparison}>
+            <span style={{ width: (row.value * 100) / max + "%" }} />
+            <span style={{ width: (row.priorIds.length * 100) / max + "%" }} />
+          </span>
+        )}
+        {!near && !row.priorIds && a.plan.kind !== "companies" && (
           <span className={s.track} aria-hidden data-both={signed || undefined}>
             <span
               style={{ width: width + "%", left: (signed ? (row.value < 0 ? 50 - width : 50) : 0) + "%" }}
@@ -547,7 +593,7 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
     );
   }
   return (
-    <article className={s.answer} data-split={isList || undefined} data-ranking={ranking || undefined}>
+    <article className={s.answer} data-split={isList || undefined} data-ranking={listFirst || undefined}>
       <div className={s.summary}>
         <AskScope
           a={a}
@@ -571,7 +617,7 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
           </>
         ) : (
           <>
-            {hasSelection && (
+            {hasSelection && !a.plan.investorView && (
               <div className={s.selection}>
                 {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)}{" "}
                 matching
@@ -582,13 +628,19 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
           </>
         )}
         <AnswerEvidence a={a} p={p} close={outbound} />
-        {!ranking && actions}
+        {!listFirst && actions}
       </div>
       {isList && (
         <div className={s.list}>
           {rows.length > 0 && (
             <>
               <h5>{a.label}</h5>
+              {a.plan.investorView === "comparison" && (
+                <div className={s.legend}>
+                  <span>{a.title}</span>
+                  <span>{a.comparison.split(" · ").at(-1)}</span>
+                </div>
+              )}
               {rows.map((row, i) => entry(row, i))}
               {a.lines.length > rows.length && (
                 <button className="txt" onClick={() => more(limit + 10)}>
@@ -611,7 +663,7 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
           )}
         </div>
       )}
-      {ranking && <div className={s.after}>{actions}</div>}
+      {listFirst && <div className={s.after}>{actions}</div>}
     </article>
   );
 }

@@ -1,3 +1,4 @@
+import { validResearchFilters, describePlan } from "./queryCatalog";
 import { validSeries } from "./roundSeries";
 import type { Plan } from "./askPlan";
 
@@ -42,7 +43,7 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
   if (
     !only(
       p,
-      "f lens theme segment series kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity removed",
+      "f lens theme segment series field excludeCode investorView kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity removed",
     )
   )
     return false;
@@ -100,7 +101,8 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
     return false;
   if (p.selectionKind !== undefined && !["rounds", "companies"].includes(p.selectionKind)) return false;
   if ((p.similar || p.entity !== undefined) && !p.topic.trim()) return false;
-  const product = !!(p.topic && !p.entity && !p.similar && p.topic !== "AI Infrastructure");
+  if (!validResearchFilters(p) || !describePlan(p).valid) return false;
+  const product = describePlan(p).evidence === "product";
   if (product !== (retrieval !== "exact")) return false;
   if (
     p.kind === "industries" &&

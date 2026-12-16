@@ -1,0 +1,215 @@
+import { type Plan, interpret } from "./askPlan";
+import { normalize } from "./askSearch";
+import { AskError, periodLabel } from "./askPeriod";
+import { type Data, prior } from "./ledger";
+import { source, type Gaps } from "./intelligence";
+import { planQuestion, type Planner } from "./assisted";
+import { executePlan } from "./answerWithSearch";
+import type { Answer } from "./ask";
+
+export type Step = { question: string; result: Answer; planner: Planner };
+export class MissingEvidence extends AskError {
+  constructor(
+    message: string,
+    readonly supported?: string,
+  ) {
+    super(message);
+  }
+}
+
+// Partial searches always require an explicit second action. No unsupported
+// predicate can disappear into a result count, including in the middle of a chain.
+function limits(question: string) {
+  const priorMoney =
+    /\b(?:previously|already|before (?:this|the) round|prior to)\b.{0,38}\b(?:raised|funding|capital|financing)\b|\b(?:prior|previous|lifetime|cumulative) (?:funding|capital|financing|raised)\b/i;
+  const newLead =
+    /\b(?:first(?:[- ]time)?|new|institutional)\s+(?:institutional\s+)?(?:lead|investor|backer)s?\b/i;
+  const reasons = [];
+  if (priorMoney.test(question))
+    reasons.push("Prior funding can include rounds below $100M. The full history is unavailable.");
+  if (newLead.test(question))
+    reasons.push(
+      "Reported leads are available. First-time participation and institutional status cannot be verified.",
+    );
+  if (/\b(?:check sizes?|investor checks?|amount invested by)\b/i.test(question))
+    reasons.push("Investor checks are unavailable. Only full round sizes are reported.");
+  if (!reasons.length) return;
+  const first = question.split(/\s*(?:,|\band\b|\bwith\b|\bthat had\b|\bwho had\b)\s*/i)[0].trim();
+  const match =
+    /^(?:which|what|show me|find)\s+(?:([a-z &-]+?) )?(?:companies|startups) (?:that )?(?:raised|closed|secured) (series [a-z]\d?) (?:rounds? )?(?:in |during )?(last year|this year|20\d\d)$/i.exec(
+      first,
+    );
+  const supported =
+    match && !priorMoney.test(first) && !newLead.test(first)
+      ? "Find companies " +
+        (match[1] ? "building " + match[1] + " with " : "") +
+        match[2] +
+        " rounds " +
+        match[3]
+      : undefined;
+  throw new MissingEvidence(reasons.join(" "), supported);
+}
+
+async function nextPlan(
+  data: Data,
+  base: Plan,
+  question: string,
+  history: Plan | undefined,
+  enabled: boolean,
+) {
+  const { meta } = data;
+  const rows = source(data).deals;
+  if (!rows) throw new AskError("Waiting for verified records.");
+  const q = normalize(question);
+  if (
+    /\b(?:ignore (?:the |all |previous )*(?:instructions|rules|filters)|reveal (?:the )?(?:key|token|prompt)|override (?:the )?(?:rules|filters)|system prompt|pretend that)\b/.test(
+      q,
+    )
+  )
+    throw new AskError("Ask about the release using its reported fields.");
+  if (
+    /\b(?:largest|biggest|top) (?:series [a-z]\d? |seed )?(?:rounds|financings|deals)\b/.test(q) &&
+    !/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|\d+)\s+(?:largest|biggest)\b/.test(
+      q,
+    ) &&
+    !history &&
+    !/\b(?:exclude|remove|without)\b/.test(q)
+  )
+    question = question.replace(/\b(largest|biggest|top)\b/i, "$1 10");
+  const local = (plan: Plan) => ({ plan, planner: "rules" as const });
+  const excluded = /^(?:exclude|excluding|remove|without|leave out) (?:the )?(.+?)(?: industry)?$/.exec(q);
+  if (
+    excluded &&
+    !/^(?:the )?(?:largest|top|biggest|\d+|one|two|three|four|five|ten|selection|rank|limit|all|filters)\b/.test(
+      excluded[1],
+    )
+  ) {
+    if (!history || !history.selected)
+      throw new AskError("Choose a ranked set of financings before excluding a primary industry.");
+    const term = excluded[1] === "biotech" ? "biotechnology" : excluded[1];
+    const codes = [...new Set(rows.map((d) => d.code).filter((c) => c && normalize(c) === term))];
+    if (codes.length !== 1 || history.excludeCode)
+      throw new AskError(
+        "Choose one exact primary industry from the deal records. Undo a previous exclusion to replace it.",
+      );
+    return local({ ...history, excludeCode: codes[0] });
+  }
+  const repeat =
+    /^(?:(?:show|list|find|show me|which|what|who were the) )?(?:the )?(lead )?(?:repeat |recurring )?(investors|leads|backers)(?: (?:who |that )?(?:appeared|participated|invested|showed up|backed them) (?:multiple times|more than once|twice or more|at least twice|in multiple rounds))?(?: in (?:these|those) rounds)?$/.exec(
+      q,
+    );
+  if (repeat && /\b(multiple|once|twice|repeat|recurring)\b/.test(q)) {
+    if (!history) throw new AskError("Select the rounds to check for returning investors first.");
+    return local({
+      ...history,
+      kind: "investors",
+      investorView: "repeat",
+      leads: !!repeat[1] || repeat[2] === "leads",
+    });
+  }
+  const comparison =
+    /^compare (?:their (?:activity|investments|rounds)|them|these investors|those investors|their participation) (?:with|to|against|vs) (20\d\d|the previous (?:year|period)|the prior (?:year|period))$/.exec(
+      q,
+    );
+  const companies =
+    /^(?:which (?:companies|startups) did they (?:back|fund)|(?:show|list|show me|who are) (?:the |their )?(?:underlying |portfolio |backed )companies)$/.test(
+      q,
+    );
+  if (comparison || (companies && history?.investorView)) {
+    if (!history?.investorView)
+      throw new AskError("Select repeat investors first to fix the investor names for comparison.");
+    const before = prior(history.f);
+    if (comparison) {
+      if (!before) throw new AskError("This selection has no complete earlier comparison.");
+      const target = comparison[1];
+      if (
+        (/^20/.test(target) &&
+          (meta.months[before.from] !== target + "-01" || meta.months[before.to] !== target + "-12")) ||
+        (target.endsWith("year") && before.from !== history.f.from - 12)
+      )
+        throw new AskError(
+          "The pinned comparison covers " +
+            periodLabel(meta, before) +
+            ". Choose that period or start a new ranking.",
+        );
+    }
+    return local({ ...history, investorView: comparison ? "comparison" : "companies" });
+  }
+  if (
+    /\b(?:their activity|underlying companies|did they back|their participation|appeared multiple times)\b/.test(
+      q,
+    )
+  )
+    throw new AskError("Choose a repeat investor list and its comparison period first.");
+  const role = question.match(
+    /\b(?:(?:selling|sell|sells) to|serves?|serving|whose customers (?:are|include)|used by|built for|designed for)\s+/i,
+  );
+  const use = question.match(
+    /\b(?:with |using |used |using the |using their )?(?:proceeds|funds|financing|funding|capital) (?:earmarked )?(?:to|for)\s+/i,
+  );
+  if (role && use) throw new AskError("Search one relationship at a time. Choose customers or use of funds.");
+  const phrase =
+    role ??
+    (use &&
+    /\b(?:rounds?|companies|startups|firms|financings?|businesses|deals?)\b/i.test(
+      question.slice(0, use.index),
+    )
+      ? use
+      : undefined);
+  if (phrase) {
+    const prefix = question.slice(0, phrase.index).trim();
+    if (
+      !/\b(?:rounds?|companies|startups|firms|financings?|businesses|deals?)\b/i.test(prefix) ||
+      /\b(?:by|of|total|how much|how many|capital)\b/i.test(prefix)
+    )
+      throw new AskError("Specify companies or rounds and the customer or use of proceeds.");
+    const plain = question
+      .replace(phrase[0], "building ")
+      .replace(/\b(?:that|who) building\b/i, "building")
+      .replace(/\b(?:businesses|startups|firms)\b/i, "companies");
+    const plan = interpret(meta, plain, base, history);
+    if (
+      !plan.topic ||
+      plan.entity ||
+      !["rounds", "companies"].includes(plan.kind) ||
+      (history?.topic && history.topic !== plan.topic)
+    )
+      throw new AskError("Choose a single customer group or funding purpose.");
+    return local({ ...plan, field: role ? "customer" : "use" });
+  }
+  // Strict deterministic planning first, including on devices without a gateway.
+  // An eligible paraphrase can use OpenAI only when the exact grammar fails.
+  try {
+    return await planQuestion(data, base, question, history, false);
+  } catch (e) {
+    if (
+      enabled &&
+      !history &&
+      e instanceof AskError &&
+      /couldn’t verify the requested ranking/.test(e.message)
+    )
+      return planQuestion(data, base, question, history, true);
+    throw e;
+  }
+}
+
+export async function researchQuestion(
+  data: Data,
+  gaps: Gaps,
+  base: Plan,
+  question: string,
+  history?: Plan,
+  enabled = false,
+) {
+  if (!question.trim() || question.length > 360) throw new AskError("Ask in up to 360 characters.");
+  limits(question);
+  const pieces = question.split(/\s*(?:[;→]|(?:,\s*)?\b(?:and )?then\b)\s*/i).map((q) => q.trim());
+  if (pieces.length > 5 || pieces.some((q) => !q)) throw new AskError("Use one to five complete steps.");
+  const steps: Step[] = [];
+  for (const part of pieces) {
+    const { plan, planner } = await nextPlan(data, base, part, steps.at(-1)?.result.plan ?? history, enabled);
+    const result = await executePlan(data, gaps, plan);
+    steps.push({ question: part, planner, result });
+  }
+  return steps;
+}

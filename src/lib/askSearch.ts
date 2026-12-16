@@ -1,7 +1,8 @@
 import type { Deal } from "./types";
 import { companyKey, participants } from "./research";
 import { AskError } from "./askPeriod";
-import { denseScore } from "./dense";
+import { denseScore, pairScore } from "./dense";
+import { locateEvidence } from "./publicBrief";
 import vectors from "./searchVectors.json";
 
 export const normalize = (text: string) =>
@@ -12,7 +13,7 @@ export const normalize = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 
-export const retrievalVersion = "atlas-search-2";
+export const retrievalVersion = "atlas-search-3";
 export type SearchMode = "lexical" | "fusion" | "rerank";
 type Source = { field: keyof Deal; start: number; end: number; quote: string };
 export type Match = {
@@ -226,18 +227,31 @@ function parse(raw: string, field: Field, weight: number, freq?: Map<string, num
   for (let i = 0; i < words.length; i++) {
     if (i && /[.;!?\n]/.test(raw.slice(ends[i - 1], positions[i]))) boundary = i;
     const word = words[i];
+    // Prefer a financial action over the hardware sense of “processor”.
+    const phrase = words.slice(i, i + 7).join(" ");
+    const action =
+      /^(?:(?:merchant )?payments? process(?:ors?|ing)|process(?:ing|es)? (?:of )?(?:online )?(?:card )?payments?)\b/.exec(
+        phrase,
+      );
+    const handling =
+      /^(?:(?:handling|moving|sorting|picking) (?:goods|materials?|inventory)|materials? handling)\b/.exec(
+        phrase,
+      );
+    const facet = action ?? handling;
     const alias =
-      word === "no" && words[i + 1] === "code"
-        ? { words: ["no", "code"], term: "no code" }
-        : phrases
-            .get(word)
-            ?.find((p) =>
-              p.words.every(
-                (w, j) =>
-                  words[i + j] === w &&
-                  (!j || !/[.;!?\n]/.test(raw.slice(ends[i + j - 1], positions[i + j]))),
-              ),
-            );
+      facet && !/[.;!?\n]/.test(raw.slice(positions[i], ends[i + facet[0].split(" ").length - 1]))
+        ? { words: facet[0].split(" "), term: action ? "process payments" : "handle goods" }
+        : word === "no" && words[i + 1] === "code"
+          ? { words: ["no", "code"], term: "no code" }
+          : phrases
+              .get(word)
+              ?.find((p) =>
+                p.words.every(
+                  (w, j) =>
+                    words[i + j] === w &&
+                    (!j || !/[.;!?\n]/.test(raw.slice(ends[i + j - 1], positions[i + j]))),
+                ),
+              );
     const len = alias?.words.length ?? 1;
     const canonical = alias?.term ?? (context && /^carriers?$/.test(word) ? "insurance" : canon(word));
     if (!alias && (noise.has(word) || word.length === 1)) continue;
@@ -264,12 +278,19 @@ function parse(raw: string, field: Field, weight: number, freq?: Map<string, num
       const stats = /^(?:statistics|metrics|volumes?|trends|benchmarks?)$/.test(words[i + len]);
       if (action && !stats) add("claims processing");
     }
+    if (freq && canonical === "process payments") add("payments");
+    if (freq && /^(?:picking|unloading|palletizing|depalletizing|loading)$/.test(word)) add("handle goods");
+    if (
+      freq &&
+      /^(?:parcel sorting|order fulfillment|order fulfilment|moving warehouse inventory)\b/.test(phrase)
+    )
+      add("handle goods");
     if (freq) {
       for (const label of implies.get(canonical) ?? []) add(label);
       if (alias)
         for (let j = i; j < i + len; j++) {
           const part = words[j];
-          if (!noise.has(part)) add(canon(part));
+          if (!noise.has(part) && !(action && /^processors?$/.test(part))) add(canon(part));
         }
     }
     i += len - 1;
@@ -470,7 +491,7 @@ export function discover(
     if (
       lexical ||
       score >= 0.25 ||
-      (dense ?? 0) >= 0.43 ||
+      (dense ?? 0) >= 0.62 ||
       doc.passages.some((p) => terms.some((t) => sourceSpan(p, t)))
     )
       candidates.push({ deal, lexical, semantic: score, dense, fusion: 0 });
@@ -505,7 +526,11 @@ export function discover(
         ? c.lexical
         : mode === "fusion"
           ? c.fusion
-          : c.fusion + (0.1 * hits.length) / terms.length + 0.005 * p.weight + proximity * 0.004;
+          : c.fusion +
+            (similar ? 0 : (pairScore(corpus, query, c.deal) ?? 0) * 0.018) +
+            (0.1 * hits.length) / terms.length +
+            0.005 * p.weight +
+            proximity * 0.004;
     const match: Match = {
       deal: c.deal,
       score,
@@ -524,7 +549,7 @@ export function discover(
         match.reason =
           p.weight === 1 ? "Product Fit Unconfirmed" : "Unconfirmed · " + missing.slice(0, 3).join(", ");
         related.push(match);
-      } else if ((c.dense ?? 0) >= 0.43 && c.deal.desc?.trim()) {
+      } else if ((c.dense ?? 0) >= 0.62 && c.deal.desc?.trim()) {
         const desc = doc.passages.find((x) => x.field === "desc")!;
         near.push({
           ...match,
@@ -594,4 +619,22 @@ export function entityName(corpus: Deal[], question: string) {
     const name = names.get(key.slice(0, separator.index));
     if (name) return name;
   }
+}
+
+// Buyer and spending intent are relationships, not co-occurrences. Require
+// all requested concepts in the same verified role span in the correct field.
+export function roleMatch(deal: Deal, kind: "customer" | "use", topic: string): Match | undefined {
+  initialize();
+  const field = kind === "customer" ? "desc" : "synopsis";
+  const raw = deal[field] ?? "";
+  const span = locateEvidence(raw, kind);
+  if (!span) return;
+  const { start, end } = span,
+    quote = raw.slice(start, end);
+  const query = parse(topic, "desc", 1),
+    terms = [...query.terms.keys()];
+  if (!terms.length || query.denied.size) return;
+  const passage = parse(quote, field, 2, new Map());
+  if (terms.every((t) => sourceSpan(passage, t) && !passage.denied.has(t)))
+    return { deal, terms, source: { field, start, end, quote }, score: 1 };
 }

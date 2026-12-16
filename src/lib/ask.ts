@@ -1,3 +1,4 @@
+import { describePlan, validResearchFilters } from "./queryCatalog";
 import { validSeries } from "./roundSeries";
 import type { Deal, Filters, Meta } from "./types";
 import { equal, exact, minus, prior, rowScope, sum, totalRows, type Data } from "./ledger";
@@ -12,7 +13,7 @@ import { fmtCap, fmtDate, fmtN, fmtPct, fmtMeasure, fmtMillions } from "./format
 import { comparisonLabel } from "./periods";
 import { periodLabel, AskError } from "./askPeriod";
 import { type Plan, interpret } from "./askPlan";
-import { entityName, excerpt, normalize, discover, type Match } from "./askSearch";
+import { entityName, excerpt, normalize, discover, roleMatch, type Match } from "./askSearch";
 
 export type Line = {
   name: string;
@@ -22,6 +23,7 @@ export type Line = {
   link?: string;
   evidence?: string;
   ids?: string[];
+  priorIds?: string[];
   source?: { field: keyof Deal; start: number; end: number; quote: string; id: string };
 };
 type Display = {
@@ -54,7 +56,17 @@ export function scopeName(meta: Meta, plan: Plan) {
     f.band !== null ? meta.bands[f.band].name : null,
     themes.find((t) => t.id === plan.theme)?.name,
     segments.find((t) => t.id === plan.segment)?.name,
-    plan.topic ? (plan.similar ? "Similar to " : "") + plan.topic : null,
+    plan.excludeCode ? "Excluding " + plan.excludeCode : null,
+    plan.investorView ? "2+ Rounds per Investor" : null,
+    plan.topic
+      ? (plan.field === "customer"
+          ? "Customers · "
+          : plan.field === "use"
+            ? "Use of Funds · "
+            : plan.similar
+              ? "Similar to "
+              : "") + plan.topic
+      : null,
     plan.min ? (plan.strictMin ? "Above " + fmtCap(plan.min) : fmtCap(plan.min) + "+") : null,
     plan.byLead ? "As Lead" : null,
     plan.repeat ? "Repeat Raises" : null,
@@ -145,6 +157,8 @@ function validate(meta: Meta, corpus: Deal[], plan: Plan) {
     [plan.strictMin, plan.byLead].some((x) => x !== undefined && typeof x !== "boolean") ||
     typeof plan.topic !== "string" ||
     plan.topic.length > 360 ||
+    !validResearchFilters(plan) ||
+    (plan.excludeCode !== undefined && !corpus.some((d) => d.code === plan.excludeCode)) ||
     (plan.entity !== undefined && plan.entity !== plan.topic) ||
     (plan.series !== undefined && !validSeries(plan.series)) ||
     !whole(plan.take, 1, 25) ||
@@ -232,7 +246,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   const { kind, theme, segment, topic, similar, drop, min, age, repeat, leads } = plan;
   const f = { ...plan.f };
   let lens = plan.lens;
-  if (!supported(f))
+  if (!describePlan(plan).valid)
     throw new AskError(
       "Industry can be combined with only one of geography, stage or size. Clear a filter to continue.",
     );
@@ -254,18 +268,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   let current = scoped.current,
     previous = scoped.previous,
     adjusted = scoped.data;
-  const recordOnly = !!(
-    plan.series ||
-    theme ||
-    segment ||
-    topic ||
-    min ||
-    age ||
-    repeat ||
-    plan.selected ||
-    plan.requestTop ||
-    !["market", "drivers", "industries"].includes(kind)
-  );
+  const { recordOnly } = describePlan(plan);
   if (current.below && recordOnly)
     throw new AskError(
       "Only aggregates exist below $100M. Clear the size filter to look up individual financings.",
@@ -276,12 +279,15 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   const allDates = new Map<string, number>();
   if (age)
     for (const d of corpus) allDates.set(companyKey(d), Math.max(d.m, allDates.get(companyKey(d)) ?? -1));
-  const compute = topic === "AI Infrastructure";
+  const compute = !plan.field && topic === "AI Infrastructure";
   const tagged = new Map<string, string>();
   const namedCompany =
-    topic && !similar && !compute ? corpus.filter((d) => normalize(d.company) === normalize(topic)) : [];
+    topic && !plan.field && !similar && !compute
+      ? corpus.filter((d) => normalize(d.company) === normalize(topic))
+      : [];
   const namedInvestor =
     !!topic &&
+    !plan.field &&
     !similar &&
     !compute &&
     corpus.some((d) => participants(d).some((x) => normalize(x) === normalize(topic)));
@@ -295,6 +301,13 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     throw new AskError("This name is unavailable in this release. Search for its current identity.");
   const byQuery = (items: Deal[], earlier = false) => {
     let rows = rowScope(items, theme, segment).filter((d) => (plan.strictMin ? d.size > min : d.size >= min));
+    if (plan.excludeCode) rows = rows.filter((d) => d.code !== plan.excludeCode);
+    if (plan.field)
+      rows = rows.filter((d) => {
+        const hit = roleMatch(d, plan.field!, topic);
+        if (hit) text.set(d.id, hit);
+        return !!hit;
+      });
     if (plan.series) rows = rows.filter((d) => d.series === plan.series);
     if (age)
       rows = rows.filter((d) => {
@@ -308,7 +321,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
         if (hit) tagged.set(d.id, hit.source + " · " + hit.text.slice(0, 135));
         return !!hit;
       });
-    } else if (topic) {
+    } else if (topic && !plan.field) {
       if (namedCompany.length) rows = rows.filter((d) => companyKey(d) === companyKey(namedCompany[0]));
       else if (namedInvestor)
         rows = rows.filter((d) =>
@@ -616,32 +629,64 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     }
     if (kind === "investors") {
       const map = investorIndex(now.rows);
+      const view = plan.investorView;
+      if (view === "comparison" && (!then || !before))
+        throw new AskError("A complete earlier period is required for this comparison.");
+      const old = view === "comparison" ? investorIndex(oldRows) : undefined;
+      const earlier = (name: string) => (leads ? old?.get(name)?.leads : old?.get(name)?.rounds) ?? [];
       const ranked = [...map.values()]
         .map((x) => ({ name: x.name, rows: leads ? x.leads : x.rounds }))
-        .filter((x) => x.rows.length)
+        .filter((x) => x.rows.length >= (view ? 2 : 1))
         .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name));
       const names = now.rows.filter((d) => (leads ? parties(d.leads).length : participants(d).length)).length;
       const route = { v: "deals", desk: "investors", role: leads ? "leads" : "rounds" };
       return {
-        headline: leads ? "Most Active Lead Investors" : "Most Active Investors",
-        insight:
-          count(names, "round") +
-          " with " +
-          (leads ? "lead" : "participant") +
-          " names across " +
-          count(now.rows.length, "matching round") +
-          ".",
-        label: "Ranked by Round Count",
+        headline:
+          view === "companies"
+            ? "Companies by Repeat Investor"
+            : view === "comparison"
+              ? "Repeat Investor Activity"
+              : view
+                ? "Repeat Investors"
+                : leads
+                  ? "Most Active Lead Investors"
+                  : "Most Active Investors",
+        insight: view
+          ? count(ranked.length, leads ? "repeat lead" : "repeat investor") +
+            " across " +
+            count(now.rows.length, "selected round") +
+            ". " +
+            (names === now.rows.length
+              ? "All rounds have reported names."
+              : fmtN(names) + " with reported names.")
+          : count(names, "round") +
+            " with " +
+            (leads ? "lead" : "participant") +
+            " names across " +
+            count(now.rows.length, "matching round") +
+            ".",
+        label:
+          view === "comparison"
+            ? "Rounds by Investor"
+            : view === "companies"
+              ? "Companies · Round Count"
+              : "Ranked by Round Count",
         lines: ranked.map((x) => ({
           name: x.name,
-          detail: fmtCap(totalRows(x.rows).cap) + " in full rounds",
-          amount: fmtN(x.rows.length),
+          detail: view
+            ? [...new Set(x.rows.map((d) => d.company))].join(" · ")
+            : fmtCap(totalRows(x.rows).cap) + " in full rounds",
+          amount: fmtN(x.rows.length) + (old ? " vs " + fmtN(earlier(x.name).length) : ""),
+          ...(old ? { priorIds: idsOf(earlier(x.name)) } : {}),
           value: x.rows.length,
           link: open({ ...route, investor: x.name }),
           ids: x.rows.map((d) => d.id),
         })),
         route,
         basis:
+          (view
+            ? "Two or more distinct rounds in the current selection. Earlier counts use those same names within the comparison selection. "
+            : "") +
           "Each reported name counts once per deal. Syndicated rounds overlap. Full round size is not an investor check. Rankings use the names available in this release.",
       };
     }
@@ -683,7 +728,14 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
           (age
             ? " Last raise means the latest recorded $100M+ financing through the release. Smaller follow-ons are unknown."
             : "") +
-          (text.size ? " Ranked by product evidence. Related candidates are excluded from the totals." : ""),
+          (plan.field
+            ? " Only explicit " +
+              (plan.field === "use"
+                ? "use of proceeds in financing summaries."
+                : "customer statements in descriptions.")
+            : text.size
+              ? " Ranked by product evidence. Related candidates are excluded from the totals."
+              : ""),
       };
     }
     if (kind === "flags" || kind === "pricing") {
@@ -866,6 +918,8 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     throw new AskError("The result failed its control total. Check Methods.");
   const limited = !!(
     plan.series ||
+    plan.investorView ||
+    plan.excludeCode ||
     plan.selected ||
     min ||
     repeat ||
@@ -909,6 +963,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     limited,
     basis:
       result.basis +
+      (plan.excludeCode ? " Exclusion uses the exact primary industry code on each deal." : "") +
       (plan.series
         ? " Exact PitchBook Series field only. Other series and unlabeled rounds are excluded. The underlying market includes all series."
         : "") +
@@ -925,24 +980,31 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
       (drop
         ? " Exclusions retain the IDs of the original " + drop + " largest matching rounds per period."
         : ""),
-    suggestions: plan.selected
-      ? [kind === "investors" ? "Show the largest rounds" : "Who led these rounds?", "Show all matches"]
-      : kind === "industries"
+    suggestions: plan.investorView
+      ? plan.investorView === "repeat" && then
+        ? ["Compare their activity with the prior period", "Show me the underlying companies"]
+        : ["Who led these rounds?", "Show the largest rounds"]
+      : plan.selected
         ? [
-            plan.share !== "all" ? "Show industry share" : "Which sectors gained share with fewer deals?",
-            "Show the largest rounds",
+            kind === "investors" ? "Show the largest rounds" : "Who led these rounds?",
+            kind === "rounds" ? "Which investors appeared multiple times?" : "Show all matches",
           ]
-        : kind === "investors"
+        : kind === "industries"
           ? [
-              leads ? "Show all investors" : "Only lead investors",
-              repeat || age ? "Show companies" : "Show the largest rounds",
+              plan.share !== "all" ? "Show industry share" : "Which sectors gained share with fewer deals?",
+              "Show the largest rounds",
             ]
-          : kind === "companies"
-            ? ["Who led these rounds?", age || repeat ? "Show all investors" : "Show the largest rounds"]
-            : [
-                kind === "rounds" ? "Who led the most rounds?" : "Show the largest rounds",
-                ...(drop ? ["Include all rounds"] : ["Exclude the three largest rounds"]),
-              ],
+          : kind === "investors"
+            ? [
+                leads ? "Show all investors" : "Only lead investors",
+                repeat || age ? "Show companies" : "Show the largest rounds",
+              ]
+            : kind === "companies"
+              ? ["Who led these rounds?", age || repeat ? "Show all investors" : "Show the largest rounds"]
+              : [
+                  kind === "rounds" ? "Who led the most rounds?" : "Show the largest rounds",
+                  ...(drop ? ["Include all rounds"] : ["Exclude the three largest rounds"]),
+                ],
   };
 }
 export type Answer = ReturnType<typeof answer>;

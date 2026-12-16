@@ -71,6 +71,11 @@ export async function verifySemantic(input, dir) {
         result.ids.length === deals.length &&
         result.scores.length === deals.length,
     );
+    insist(
+      result.ranks.length === deals.length &&
+        result.ranks.some((x) => x !== null) &&
+        result.ranks.every((x) => x === null || (x >= 0 && x <= 1)),
+    );
     // Independently reconstruct each rounded cosine in the original release order.
     const [embedding] = await embed([topic]);
     for (const [i, score] of result.scores.entries()) {
@@ -160,6 +165,28 @@ export async function verifySemantic(input, dir) {
       stage = "discovery follow-ups";
       const base = startingPlan(f, "all");
       const search = (q, parent) => answerWithSearch(input, gaps, base, q, parent?.plan);
+      const samples = [];
+      for (const product of [
+        "merchant payment processors",
+        "warehouse robots",
+        "cyber threat detection",
+        "medical devices",
+        "insurance software",
+      ]) {
+        const start = performance.now();
+        const example = await search("Find companies building " + product);
+        samples.push(performance.now() - start);
+        insist(retrievalMode(example) === "hybrid" && auditAnswer(input, example).valid);
+      }
+      samples.sort((a, b) => a - b);
+      console.log(
+        "Atlas semantic timings",
+        JSON.stringify({
+          probes: samples.length,
+          medianMs: Math.round(samples[2]),
+          maxMs: Math.round(samples.at(-1)),
+        }),
+      );
       const discovery = await search("Find companies building insurance software");
       const ai = await search("Only AI", discovery);
       const leads = await search("Who led these rounds?", ai);
@@ -195,6 +222,7 @@ export async function verifySemantic(input, dir) {
       rows: deals.length,
       vectors: count,
       scores: result.scores.length,
+      reranked: result.ranks.filter((x) => x !== null).length,
       passages: sample.length,
       spans,
       highlighted,

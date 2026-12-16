@@ -13,7 +13,12 @@ import { AskError } from "./askPeriod";
 function mode(a: Answer) {
   const { topic, entity, similar } = a.plan;
   const retrieval = retrievalMode(a);
-  return retrieval === "exact" && topic && !entity && !similar && topic !== "AI Infrastructure"
+  return retrieval === "exact" &&
+    topic &&
+    !a.plan.field &&
+    !entity &&
+    !similar &&
+    topic !== "AI Infrastructure"
     ? "local"
     : retrieval;
 }
@@ -58,7 +63,7 @@ async function fingerprint(data: Data, a: Answer) {
     [
       "atlas-calculation-1",
       taxonomyVersion,
-      retrievalVersion,
+      mode(a) === "exact" ? "atlas-search-2" : retrievalVersion,
       mode(a),
       a.plan,
       s,

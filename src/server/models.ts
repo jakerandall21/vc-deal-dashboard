@@ -16,12 +16,15 @@ const tokens = (values: number[], count = 1) =>
 const openEncoder = () => Promise.all([session("mini.onnx"), tokenizer("mini.json")]);
 let encoder: ReturnType<typeof openEncoder> | undefined;
 
+const openBge = () => Promise.all([session("bge.onnx"), tokenizer("cross.json")]);
+let bge: ReturnType<typeof openBge> | undefined;
 export const width = 384;
-export async function embed(texts: string[]) {
-  const [model, lex] = await (encoder ??= openEncoder());
+export async function embed(texts: string[], mode: "document" | "query" | "baseline" = "query") {
+  const [model, lex] = await (mode === "baseline" ? (encoder ??= openEncoder()) : (bge ??= openBge()));
   if (!texts.length) return [];
   const batch = texts.map((t) => {
-    const ids = lex.encode(t.slice(0, 2048)).ids;
+    const prefix = mode === "query" ? "Represent this sentence for searching relevant passages: " : "";
+    const ids = lex.encode(prefix + t.slice(0, 2048)).ids;
     return ids.length > 128 ? [...ids.slice(0, 127), 102] : ids;
   });
   const length = Math.max(...batch.map((x) => x.length));
@@ -41,7 +44,8 @@ export async function embed(texts: string[]) {
   if (output.length !== batch.length * width * length) throw Error("Embedding width mismatch");
   return batch.map((ids, i) => {
     const v = new Float32Array(width);
-    for (let j = 0; j < ids.length; j++) {
+    // BGE uses CLS pooling. The MiniLM comparison uses mean pooling.
+    for (let j = 0; j < (mode === "baseline" ? ids.length : 1); j++) {
       const off = (i * length + j) * width;
       for (let k = 0; k < width; k++) v[k] += output[off + k];
     }

@@ -8,9 +8,42 @@ import { Readable, Transform, Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 
-const mini = "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9";
+const mini =
+  "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9";
 const flan = "https://huggingface.co/Xenova/flan-t5-small/resolve/311454e83bc784267fd7eef5940ee854144abbec";
+const bge =
+  "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3";
+const cross =
+  "https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2/resolve/a09144355adeed5f58c8ed011d209bf8ee5a1fec";
 const files = [
+  {
+    name: "bge.onnx",
+    url: bge + "/onnx/model_quantized.onnx",
+    bytes: 34014426,
+    hash: "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
+  },
+  {
+    name: "cross.onnx",
+    url: cross + "/onnx/model_quantized.onnx",
+    bytes: 23143499,
+    hash: "e9d8ebf845c413e981c175bfe49a3bfa9b3dcce2a3ba54875ee5df5a58639fbe",
+  },
+  {
+    name: "cross.json",
+    url: cross + "/tokenizer.json",
+    bytes: 711396,
+    hash: "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+  },
+  ...(process.argv.includes("--benchmark")
+    ? [
+        {
+          name: "tiny.onnx",
+          url: "https://huggingface.co/Xenova/ms-marco-TinyBERT-L-2-v2/resolve/b76bb5e1fefd66aa36cd108622d768e86c015ff1/onnx/model_quantized.onnx",
+          bytes: 4496298,
+          hash: "026c2ec3257cd351696e45bbd6040bb83cf818ba89059b4344bd6350138b62ce",
+        },
+      ]
+    : []),
   {
     name: "mini.json",
     url: mini + "/tokenizer.json",
@@ -45,7 +78,8 @@ const files = [
 
 const dir = resolve(import.meta.dirname, "../work/models");
 const args = process.argv.slice(2);
-if (args.some((arg) => arg !== "--offline")) throw Error("Usage: node scripts/search-models.mjs [--offline]");
+if (args.some((arg) => arg !== "--offline" && arg !== "--benchmark"))
+  throw Error("Usage: node scripts/search-models.mjs [--offline] [--benchmark]");
 const offline = args.includes("--offline");
 
 // Bound decompressed bytes as well as download size. A mismatched artifact

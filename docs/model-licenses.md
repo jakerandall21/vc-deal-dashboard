@@ -1,9 +1,12 @@
 # Atlas Search Model Notices
 
-Atlas uses two model families and their tokenizers under the Apache License, Version 2.0. The public artifacts below are unmodified copies from Xenova's quantized ONNX conversions. Atlas renames the MiniLM files locally.
+BGE-small uses the MIT License. The MiniLM, TinyBERT and FLAN-T5 models use Apache License 2.0. The public artifacts below are unmodified copies from Xenova's quantized ONNX conversions. Atlas renames the MiniLM files locally.
 
 | Original model | Conversion and pinned revision | Source path | Atlas filename |
 | --- | --- | --- | --- |
+| [BAAI BGE-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | [Xenova BGE-small](https://huggingface.co/Xenova/bge-small-en-v1.5/tree/ea104dacec62c0de699686887e3f920caeb4f3e3) | `onnx/model_quantized.onnx` | `bge.onnx` |
+| [MS MARCO MiniLM](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) | [Xenova MiniLM](https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2/tree/a09144355adeed5f58c8ed011d209bf8ee5a1fec) | `onnx/model_quantized.onnx`, `tokenizer.json` | `cross.onnx`, `cross.json` (tokenizer shared with BGE) |
+| MS MARCO TinyBERT (optional benchmark) | [Xenova TinyBERT](https://huggingface.co/Xenova/ms-marco-TinyBERT-L-2-v2/tree/b76bb5e1fefd66aa36cd108622d768e86c015ff1) | `onnx/model_quantized.onnx` | `tiny.onnx` |
 | [Sentence Transformers All-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), based on Microsoft MiniLM | [Xenova/all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/751bff37182d3f1213fa05d7196b954e230abad9) | `onnx/model_quantized.onnx` | `mini.onnx` |
 | MiniLM | Same revision | `tokenizer.json` | `mini.json` |
 | [Google FLAN-T5 Small](https://huggingface.co/google/flan-t5-small) | [Xenova/flan-t5-small](https://huggingface.co/Xenova/flan-t5-small/tree/311454e83bc784267fd7eef5940ee854144abbec) | `onnx/encoder_model_quantized.onnx` | `encoder_model_quantized.onnx` |
@@ -12,9 +15,33 @@ Atlas uses two model families and their tokenizers under the Apache License, Ver
 
 ## Installation and Verification
 
-Run `node scripts/search-models.mjs` to install missing public artifacts in `work/models`. Add `--offline` to disallow network access. Both modes verify existing files first, then expand a locally staged `<filename>.gz` when its uncompressed file is absent. The [installer](../scripts/search-models.mjs) pins each source URL, SHA-256 digest and uncompressed size. The five sizes sum to 120,808,640 bytes.
+Run `node scripts/search-models.mjs` to install missing public artifacts in `work/models`. Add `--offline` to disallow network access. Both modes verify existing files first, then expand a locally staged `<filename>.gz` when its uncompressed file is absent. The [installer](../scripts/search-models.mjs) pins each source URL, SHA-256 digest and uncompressed size. The eight default files exclude the optional TinyBERT benchmark.
 
 The [public concept generator](../scripts/build-search-vectors.py) separately produces numerical vectors for the Atlas glossary using MiniLM. Keep downloaded weights outside version control. This license covers the public model artifacts only. Private source data and the derived search index remain subject to separate access and use restrictions.
+
+## MIT License for BGE
+
+[FlagEmbedding license](https://github.com/FlagOpen/FlagEmbedding/blob/master/LICENSE)
+
+Copyright (c) 2023 BAAI
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## Apache License, Version 2.0
 

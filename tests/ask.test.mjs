@@ -22,8 +22,8 @@ const f = {
   leaf: null,
 };
 const base = startingPlan(f, "all");
-function fixture() {
-  const months = Array.from({ length: 35 }, (_, m) => new Date(Date.UTC(2024, m)).toISOString().slice(0, 7));
+function fixture(year = 2024, length = 35) {
+  const months = Array.from({ length }, (_, m) => new Date(Date.UTC(year, m)).toISOString().slice(0, 7));
   const meta = {
     months,
     dataEnd: months.at(-1),
@@ -245,8 +245,8 @@ test("A Seed ranking never borrows the Pre-Seed & Angel bucket, regardless of st
   }
 });
 
-function seedFixture() {
-  const book = fixture();
+function seedFixture(...args) {
+  const book = fixture(...args);
   book.meta.runId = "fixture-v2";
   book.meta.stages = [
     { id: "angel", name: "Pre-Seed & Angel" },
@@ -407,8 +407,8 @@ test("Conversational counts use all sizes and rankings stay within the recorded 
   assert.equal(count.result.coverage, "All Sizes");
 });
 const seriesPrompt = "What are the ten largest Series A rounds from last year?";
-function seriesFixture() {
-  const b = seedFixture();
+function seriesFixture(...args) {
+  const b = seedFixture(...args);
   for (const row of b.deals) {
     const [m, i] = row.id.split("-").map(Number);
     row.series =
@@ -508,4 +508,133 @@ test("Switching series reranks. Unlabeled, numbered, missing and multiple series
     assert.throws(() => run("Top 10 " + q + " deals in 2025"));
   assert.throws(() => run("Which industries gained share in Series A rounds?"));
   assert.throws(() => run("Show Series A rounds below $50M in 2025"));
+});
+
+import { researchQuestion, MissingEvidence } from "../work/atlas-test/researchQuestion.js";
+import { describePlan } from "../work/atlas-test/queryCatalog.js";
+const rankedSeries = "What are the ten largest Series A rounds from last year?";
+function annotated() {
+  const b = seriesFixture();
+  for (const d of b.deals) {
+    d.code = d.m % 3 === 0 ? "Biotechnology" : "Software";
+    const kind = Number(d.id.split("-")[1]);
+    d.desc = [
+      "Software built for hospitals and clinics.",
+      "Software for ordering from hospitals.",
+      "No longer serving hospitals.",
+    ][kind];
+    d.synopsis = [
+      "The proceeds will be used for acquisitions.",
+      "The company raised funding for manufacturing.",
+      "The funding will not be used for acquisitions.",
+    ][kind];
+  }
+  return b;
+}
+test("Five-step investor thread pins both ranked periods, intersects codes and exposes prior deals", async () => {
+  const b = annotated();
+  const questions = [
+    rankedSeries,
+    "Exclude biotech",
+    "Which investors appeared multiple times?",
+    "Compare their activity with 2024",
+    "Show me the underlying companies",
+  ];
+  const batch = await researchQuestion(b, [], base, questions.join(" then "));
+  let history;
+  for (const [i, q] of questions.entries()) {
+    const [turn] = await researchQuestion(b, [], base, q, history);
+    assert.deepEqual(turn.result, batch[i].result);
+    history = turn.result.plan;
+  }
+  const [first, excluded, repeat, comparison, backings] = batch.map((t) => t.result);
+  assert.equal(first.now.n, 10);
+  const expected = first.selection.ids.filter((id) => Number(id.split("-")[0]) % 3);
+  assert.ok(expected.length < 10);
+  for (const a of [excluded, repeat, comparison, backings]) {
+    assert.deepEqual(a.selection.ids, expected);
+    assert.equal(auditAnswer(b, a).valid, true);
+  }
+  assert.ok(repeat.lines.length > 0);
+  for (const line of comparison.lines) {
+    assert.ok(line.value >= 2);
+    assert.deepEqual(
+      line.priorIds,
+      comparison.selection.priorIds.filter((id) => line.name === "Oak Capital" || !id.endsWith("-0")),
+    );
+  }
+  assert.match(backings.lines[0].detail, /Birch/);
+  const { snapshot: snap } = await fixedAnswer(b, comparison, "Repeat investors");
+  assert.deepEqual((await replay(b, [], snap)).selection, comparison.selection);
+  const fake = structuredClone(comparison);
+  fake.lines[0].priorIds = ["invalid"];
+  assert.equal(auditAnswer(b, fake).valid, false);
+  await assert.rejects(
+    researchQuestion(b, [], base, "Compare their activity with 2022", repeat.plan),
+    /pinned comparison/,
+  );
+  await assert.rejects(
+    researchQuestion(b, [], base, "Exclude healthcare", first.plan),
+    /exact primary industry/,
+  );
+});
+test("Buyer and use of proceeds require a source clause and reject negation, mentions and the wrong field", async () => {
+  const b = annotated();
+  for (const [q, field, column] of [
+    ["Find companies selling to hospitals in 2025", "customer", "desc"],
+    ["Find rounds with proceeds for acquisitions in 2025", "use", "synopsis"],
+  ]) {
+    const [{ result: a }] = await researchQuestion(b, [], base, q);
+    assert.equal(describePlan(a.plan).evidence, field);
+    assert.equal(a.now.n, 12);
+    assert.ok(a.selection.ids.every((id) => id.endsWith("-0")));
+    assert.ok(a.lines.every((l) => l.source.field === column));
+    assert.equal((await replay(b, [], (await fixedAnswer(b, a, "Role evidence")).snapshot)).now.n, 12);
+    const wrong = structuredClone(a);
+    wrong.plan.field = field === "customer" ? "use" : "customer";
+    assert.equal(auditAnswer(b, wrong).valid, false);
+  }
+});
+test("No silent broadening, unsupported predicates need an explicit narrower search", async () => {
+  const b = annotated();
+  let offer;
+  await assert.rejects(
+    researchQuestion(
+      b,
+      [],
+      base,
+      "Which enterprise AI companies raised Series A rounds last year, had previously raised less than $50M, and attracted a new institutional lead?",
+    ),
+    (e) => {
+      assert.ok(e instanceof MissingEvidence);
+      assert.match(e.message, /Prior funding.*institutional/);
+      offer = e.supported;
+      return true;
+    },
+  );
+  assert.equal(offer, "Find companies building enterprise AI with Series A rounds last year");
+  const [{ result: a }] = await researchQuestion(b, [], base, offer);
+  assert.equal(a.plan.series, "Series A");
+  assert.equal(a.plan.topic, "enterprise ai");
+  assert.equal(a.plan.f.from, 12);
+  for (const q of [
+    "What are the top 10 Series A or Series B rounds last year?",
+    "Top 3 rounds then which investors appeared multiple times then compare their activity with 2019",
+    "Who were the new leads?",
+    "Show deals then then show deals",
+    "Top 3 rounds in Germany",
+    "How much capital did they raise previously in prior funding?",
+  ]) {
+    await assert.rejects(researchQuestion(b, [], base, q), undefined, q);
+  }
+});
+
+import { evaluateResearch } from "../scripts/evaluate-research.mjs";
+test("440 unique financial questions, independent monthly, quarterly and annual controls", async (t) => {
+  const receipt = await evaluateResearch(seriesFixture(2019, 95), "work/atlas-test", []);
+  t.diagnostic(JSON.stringify(receipt));
+  assert.equal(receipt.prompts, 440);
+  assert.equal(receipt.exact, 400);
+  assert.equal(receipt.proofs, 400);
+  assert.equal(receipt.denied, 40);
 });

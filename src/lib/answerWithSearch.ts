@@ -1,3 +1,4 @@
+import { describePlan } from "./queryCatalog";
 import { answer, answerFromPlan, type Answer } from "./ask";
 import { auditAnswer } from "./askEvidence";
 import { interpret, type Plan } from "./askPlan";
@@ -18,7 +19,7 @@ export async function executePlan(data: Data, gaps: Gaps, plan: Plan, expected?:
     rows = original.deals;
   if (!rows) throw new AskError("Waiting for verified records.");
   let mode: Retrieval = "exact";
-  if (plan.topic && !plan.entity && !plan.similar && plan.topic !== "AI Infrastructure") {
+  if (describePlan(plan).evidence === "product") {
     mode = "local";
     if (expected !== "local" && data.meta.runId !== "SYNTHETIC") {
       try {
@@ -31,7 +32,7 @@ export async function executePlan(data: Data, gaps: Gaps, plan: Plan, expected?:
           signal: AbortSignal.timeout(4500),
         });
         if (!res.ok) throw Error();
-        const { release, ids, scores } = await res.json();
+        const { release, ids, scores, ranks } = await res.json();
         if (
           release !== data.meta.runId ||
           !Array.isArray(ids) ||
@@ -41,8 +42,22 @@ export async function executePlan(data: Data, gaps: Gaps, plan: Plan, expected?:
           rows.some((r, i) => r.id !== ids[i] || !Number.isFinite(scores[i]) || Math.abs(scores[i]) > 1)
         )
           throw Error();
+        if (
+          ranks !== undefined &&
+          (!Array.isArray(ranks) ||
+            ranks.length !== rows.length ||
+            ranks.some((x) => x !== null && (!Number.isFinite(x) || x < 0 || x > 1)))
+        )
+          throw Error();
         original.deals = rows.slice();
-        attachScores(original.deals, plan.topic, new Map(rows.map((d, i) => [d.id, scores[i]])));
+        attachScores(
+          original.deals,
+          plan.topic,
+          new Map(rows.map((d, i) => [d.id, scores[i]])),
+          ranks
+            ? new Map(rows.flatMap((d, i) => (ranks[i] === null ? [] : [[d.id, ranks[i]] as const])))
+            : undefined,
+        );
         mode = "hybrid";
       } catch {
         if (expected === "hybrid")

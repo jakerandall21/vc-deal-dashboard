@@ -2,14 +2,16 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } f
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Deal } from "../lib/types";
+import { rerank } from "./reranker";
 import { embed, width } from "./models";
 
-export const encoderVersion = "MiniLM-L6-v2/751bff3/product-v1";
+export const encoderVersion = "BGE-small/ea104da/MS-MARCO/a091443/product-v2";
 export type SearchIndex = {
   release: string;
   model: string;
   ids: string[];
   offsets: number[];
+  passages: string[];
   vectors: string;
   checksum: string;
 };
@@ -32,7 +34,10 @@ export async function buildIndex(release: string, rows: Deal[]) {
   const order = input.map((text, id) => ({ text, id })).sort((a, b) => a.text.length - b.text.length);
   for (let i = 0; i < order.length; i += 16) {
     const batch = order.slice(i, i + 16);
-    const output = await embed(batch.map((x) => x.text));
+    const output = await embed(
+      batch.map((x) => x.text),
+      "document",
+    );
     output.forEach((v, j) => bank.set(v, batch[j].id * width));
   }
   const ids = rows.map((d) => d.id);
@@ -41,6 +46,7 @@ export async function buildIndex(release: string, rows: Deal[]) {
     model: encoderVersion,
     ids,
     offsets,
+    passages: input,
     vectors: Buffer.from(bank.buffer).toString("base64"),
     checksum: hash(JSON.stringify([ids, offsets, input])),
   };
@@ -69,11 +75,20 @@ export function unsealIndex(bytes: Buffer, secret: string) {
     index.model !== encoderVersion ||
     index.ids.length !== index.offsets.length ||
     new Set(index.ids).size !== index.ids.length ||
+    index.passages.length !== bank.length / width ||
+    hash(JSON.stringify([index.ids, index.offsets, index.passages])) !== index.checksum ||
     bank.length % width !== 0 ||
     index.offsets.some((i) => !Number.isInteger(i) || i < -1 || i >= bank.length / width)
   )
     throw Error("Index mismatch");
-  return { release: index.release, ids: index.ids, offsets: index.offsets, bank, checksum: index.checksum };
+  return {
+    passages: index.passages,
+    release: index.release,
+    ids: index.ids,
+    offsets: index.offsets,
+    bank,
+    checksum: index.checksum,
+  };
 }
 export type ActiveIndex = ReturnType<typeof unsealIndex>;
 let live: Promise<ActiveIndex> | undefined;
@@ -90,4 +105,20 @@ export async function similarities(index: ActiveIndex, topic: string) {
     for (let k = 0; k < width; k++) cos += q[k] * index.bank[i * width + k];
     return Math.max(-1, Math.min(1, Math.round(cos * 10000) / 10000));
   });
+}
+
+// Rerank unique documents, not individual rounds. A frequent issuer cannot
+// crowd out the other candidates. No part of this shortlist limits the ledger.
+export async function pairRanks(index: ActiveIndex, topic: string, scores: number[]) {
+  const unique = new Map<number, number>();
+  index.offsets.forEach((k, i) => {
+    if (k >= 0) unique.set(k, scores[i]);
+  });
+  const best = [...unique].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 24);
+  const logits = await rerank(
+    topic,
+    best.map(([i]) => index.passages[i]),
+  );
+  const byDocument = new Map(best.map(([i], k) => [i, logits[k]]));
+  return index.offsets.map((i) => byDocument.get(i) ?? null);
 }

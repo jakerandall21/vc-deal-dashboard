@@ -2,19 +2,8 @@ import { validSeries } from "./roundSeries";
 
 // Untrusted model output. There are no executable expressions, row IDs,
 // tool results, prices or dollar fields in the interface.
-const operations = [
-  "rank_rounds",
-  "rank_companies",
-  "investors",
-  "leads",
-  "deal_count",
-  "total_capital",
-  "median_post",
-  "drivers",
-  "industries",
-  "flags",
-  "unsupported",
-] as const;
+import { operations as catalog, type Operation } from "./queryCatalog";
+const operations: (Operation | "unsupported")[] = [...(Object.keys(catalog) as Operation[]), "unsupported"];
 const stages = [
   "seed",
   "pre_seed",
