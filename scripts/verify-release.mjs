@@ -98,6 +98,133 @@ export function verifyMarketHistory({ meta, cubes, deals }, f, sw, observe) {
   return stats;
 }
 
+// Independent reference for both the map and the first-financing screen.
+// Keep the earliest two observations per company to detect ambiguous dates.
+function verifyMarketMap(input, f, gaps, { marketMap, firstRecorded, ledger, project }) {
+  const { meta, deals, cubes } = input;
+  const check = (ok) => {
+    if (!ok) throw Error("Industry map or financing cohort differs from source");
+  };
+  const stats = { windows: 0, cohorts: 0, areas: 0, refused: 0 };
+  const dates = new Map();
+  for (const d of [...deals].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!d.companyId) continue;
+    if (!dates.has(d.companyId)) dates.set(d.companyId, []);
+    if (dates.get(d.companyId).length < 2) dates.get(d.companyId).push(d.date);
+  }
+  const classify = firstRecorded(deals);
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  const ranked = [...deals].sort(
+    (a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
+  );
+  const cents = (x) => Math.round(x * 1e8);
+  const same = (a, b) => a?.n === b.n && a.cap === b.cap / 1e8;
+  const zero = () => ({ n: 0, cap: 0 });
+  for (const [dims, cube, lens = "all"] of [
+    [{ from: 0 }, cubes.is],
+    [{}, cubes.is],
+    [{ stage: 0 }, cubes.it],
+    [{ geo: 0 }, cubes.ig],
+    [{ band: floor }, cubes.is],
+    [{ band: meta.bands.findIndex((b) => b.id !== "ge100") }, cubes.is],
+    [f.to >= 14 ? { from: f.to - 2, compareFrom: f.to - 14 } : {}, cubes.is, "top10"],
+  ]) {
+    const cut = { ...f, ...dims };
+    const data = project(input, cut, lens);
+    const length = cut.to - cut.from + 1;
+    const windows = [cut.from, cut.compareFrom ?? cut.from - length].filter((m) => m >= 0).map((from) => {
+      const to = from + length - 1;
+      const book = ledger(data, { ...cut, from, to }, gaps);
+      const cells = meta.leaves.map(() => ({ total: zero(), below: zero(), largest: null }));
+      const inside = (m, stage, geo, band) => m >= from && m <= to &&
+        (cut.stage === null || cut.stage === stage) && (cut.geo === null || cut.geo === geo) &&
+        (cut.band === null || cut.band === band);
+      for (let i = 0; i < cube.m.length; i++) {
+        if (!inside(cube.m[i], cube.stage?.[i], cube.geo?.[i], cube.band?.[i])) continue;
+        const c = cells[cube.leaf[i]];
+        c.total.n += cube.n[i];
+        c.total.cap += cents(cube.cap[i]);
+        if (cube === cubes.is && cube.band[i] !== floor) {
+          c.below.n += cube.n[i];
+          c.below.cap += cents(cube.cap[i]);
+        }
+      }
+      const expected = new Map();
+      let rank = 0;
+      for (const d of ranked) {
+        if (d.m < from || d.m > to) continue;
+        rank++;
+        if (!inside(d.m, d.stage, d.geo, floor)) continue;
+        const c = cells[d.leaf];
+        if (lens === "top10" && rank <= 10) {
+          c.total.n--;
+          c.total.cap -= cents(d.size);
+          continue;
+        }
+        c.largest ??= d.id;
+        const [first, next] = dates.get(d.companyId) ?? [];
+        const status = !first ? "unknown" : d.date !== first ? "repeat" : next === first ? "tied" : "first";
+        expected.set(d.id, { status, d });
+      }
+      const groups = classify(book.rows);
+      const covered = zero();
+      for (const status of ["first", "repeat", "tied", "unknown"]) {
+        for (const d of groups[status]) {
+          const match = expected.get(d.id);
+          check(match?.status === status && match.d.companyId === d.companyId && match.d.size === d.size);
+          expected.delete(d.id);
+          covered.n++;
+          covered.cap += cents(d.size);
+        }
+        stats.cohorts++;
+      }
+      check(!expected.size && same(book.recorded, covered));
+      stats.windows++;
+      return { book, cells };
+    });
+    const [now, old] = windows;
+    for (const measure of ["cap", "n"]) {
+      const columns = marketMap(data, { ...cut, measure }, now.book, old?.book ?? null);
+      const pending = new Map(meta.leaves.map((l, i) => [l.id, i]));
+      const total = now.book.cur.total[measure], previous = old?.book.cur.total[measure];
+      let area = 0;
+      for (const col of columns) {
+        const branch = zero();
+        for (const cell of col.cells) {
+          const i = pending.get(cell.id);
+          check(pending.delete(cell.id) && meta.leaves[i].branch === col.id && cell.branch === col.id);
+          for (const [j, w] of windows.entries()) {
+            const value = j ? cell.old : cell.now, ref = w.cells[i];
+            check(same(value.total, ref.total) && (value.largest?.id ?? null) === ref.largest);
+            check(cube === cubes.is ? same(value.below, ref.below) : value.below === null);
+          }
+          if (!old) check(cell.old === null);
+          const v = now.cells[i].total;
+          branch.n += v.n;
+          branch.cap += v.cap;
+          const fraction = total ? (measure === "n" ? v.n : v.cap / 1e8) / total : 0;
+          const size = total && col.total[measure]
+            ? (col.total[measure] / total) * (cell.now.total[measure] / col.total[measure]) : 0;
+          check(Math.abs(size - fraction) < 1e-12);
+          check(total && previous
+            ? Math.abs(cell.shift - 100 * (fraction - cell.old.total[measure] / previous)) < 1e-9 && cell.shift !== null
+            : cell.shift === null);
+          area += size;
+          stats.areas++;
+        }
+        check(same(col.total, branch));
+      }
+      check(!pending.size && Math.abs(area - Number(total > 0)) < 1e-12);
+    }
+  }
+  for (const dims of [{ stage: 0, geo: 0 }, { geo: 0, band: floor }, { stage: 0, band: floor }]) {
+    const cut = { ...f, from: 0, ...dims };
+    check(marketMap(input, cut, ledger(input, cut, gaps), null) === null);
+    stats.refused++;
+  }
+  return stats;
+}
+
 // Keep customer records, names and financial values out of errors and logs.
 export function verify(input, lib) {
   const { meta, deals } = input;
@@ -241,6 +368,8 @@ export function verify(input, lib) {
   const { query } = require(resolve(lib, "query.js"));
   const { structure, acceleration } = require(resolve(lib, "structure.js"));
   const { marketHistory, matchesWindow } = require(resolve(lib, "marketHistory.js"));
+  const { marketMap, firstRecorded } = require(resolve(lib, "marketMap.js"));
+  const map = verifyMarketMap(input, f, gaps, { marketMap, firstRecorded, ledger, project });
   const history = verifyMarketHistory(input, f, sw, (cut, lens, key) => {
     const data = project(input, cut, lens);
     const points = marketHistory(data, cut, lens, key);
@@ -443,6 +572,7 @@ export function verify(input, lib) {
   return {
     reference,
     history,
+    map,
     rolling,
     publicCoverage,
     sourcePassed: meta.checks.filter((c) => c.status === "pass").length,

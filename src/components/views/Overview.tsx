@@ -15,8 +15,10 @@ import {
 import { monthLabel, supported } from "@/lib/query";
 import { marketHistory, matchesWindow, selectPeriod, type HistoryPoint } from "@/lib/marketHistory";
 import { study, source } from "@/lib/intelligence";
-import { bySize, lensLabels, exclusionKeys } from "@/lib/surface";
-import { companyKey } from "@/lib/research";
+import { bySize, lensLabels } from "@/lib/surface";
+import { companyKey, parties } from "@/lib/research";
+import { firstRecorded } from "@/lib/marketMap";
+import { MarketMap } from "../charts/MarketMap";
 import { themes } from "@/lib/classification";
 import type { Deal, Filters } from "@/lib/types";
 import { HistoryPlot } from "../charts/HistoryPlot";
@@ -245,7 +247,9 @@ function Breakdown({ p }: { p: Props }) {
         <p>{mix === "theme" ? "No recorded $100M+ deals." : "No disclosed deals in this selection."}</p>
       ) : (
         <>
-          <div className={s.caption} data-no-export>{caption}</div>
+          <div className={s.caption} data-no-export>
+            {caption}
+          </div>
           {parts
             .sort((a, b) => b.total[m] - a.total[m])
             .map((row) => {
@@ -283,30 +287,173 @@ function Breakdown({ p }: { p: Props }) {
 function companyLabel(d: Deal) {
   return d.companyId ? d.company : d.company + " · " + fmtDate(d.date);
 }
-function Financings({ p, active, exclude }: { p: Props; active: Deal | undefined; exclude: () => void }) {
+function Financings({ p, active }: { p: Props; active: Deal | undefined }) {
   const { st, set, l, data } = p;
-  const rows = rowScope(l.rows, st.theme, st.segment).sort(bySize);
+  const [open, show] = useState(false);
+  const history = data.history ?? data.deals;
+  const classify = useMemo(() => firstRecorded(history ?? []), [history]);
+  const all = rowScope(l.rows, st.theme, st.segment);
+  const groups = classify(all);
+  const rows = st.first100
+    ? groups.first.sort((a, b) => b.date.localeCompare(a.date) || bySize(a, b))
+    : all.sort(bySize);
+  const old =
+    p.previous && st.first100 ? classify(rowScope(p.previous.rows, st.theme, st.segment)).first.length : null;
   const theme = themes.find((x) => x.id === st.theme)?.name;
   const cap = totalRows(rows);
-  const coverage =
-    fmtCap(data.meta.dealFloor) +
-    "+ · " +
-    fmtN(rows.length) +
-    (rows.length === 1 ? " Round" : " Rounds") +
-    " · " +
-    fmtCap(cap.cap) +
-    (theme ? " · " + theme : "");
-  return (
-    <section aria-label="Largest Financings" data-chart="Largest Financings" data-scope={coverage}>
-      <div className={s.heading} data-no-export>
-        <h2>Largest Financings</h2>
+  const firstDate = monthLabel(data.meta.months[0]);
+  const title = st.first100 ? "First Recorded $100M+ Rounds" : "Largest Financings";
+  const visible = rows.slice(0, 7);
+  const coverage = [
+    st.first100 ? "First $100M+ Since " + firstDate : "$100M+",
+    fmtN(rows.length) + (rows.length === 1 ? " Round" : " Rounds"),
+    fmtCap(cap.cap),
+    theme,
+    old !== null ? fmtN(old) + " Prior Rounds" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  function profile(d: Deal) {
+    show(false);
+    set({ v: "deals", deal: d.id, origin: "overview" });
+  }
+  const [limit, more] = useState(40);
+  if (p.blocked)
+    return (
+      <section aria-label="Financings">
+        <h2>Financings</h2>
+        <p role="alert">Financing records withheld. Check the source totals in Methods.</p>
+      </section>
+    );
+  function directory() {
+    const fields = [
+      "Deal ID",
+      "Company ID",
+      "Company",
+      "Date",
+      "Capital ($M)",
+      "Estimated",
+      "Lead Investors",
+      "History Start",
+      "List",
+      "List Theme",
+    ];
+    return (
+      <Dialog title={title} close={() => show(false)}>
+        <p>
+          {rangeText(data.meta, st.f)} · {filterText(data.meta, st.f)} · {coverage}
+        </p>
+        {st.first100 && (
+          <p>
+            Earliest recorded $100M+ round by company ID across the full release, before filters. Earlier
+            rounds may predate coverage. Of {fmtN(all.length)} matching records, {fmtN(groups.first.length)}{" "}
+            are first observations, {fmtN(groups.repeat.length)} are repeats, {fmtN(groups.tied.length)} share
+            a first date and {fmtN(groups.unknown.length)} lack an ID.
+          </p>
+        )}
         <button
-          aria-label="View All Companies"
-          data-no-export
-          onClick={() => set({ v: "deals", sort: null })}
+          className="txt"
+          onClick={() =>
+            download(
+              scoped(
+                [
+                  fields,
+                  ...rows.map((d) => [
+                    d.id,
+                    d.companyId,
+                    d.company,
+                    d.date,
+                    d.size,
+                    d.est ? "Yes" : "No",
+                    d.leads,
+                    firstDate,
+                    title,
+                    theme ?? "",
+                  ]),
+                ],
+                p,
+              ),
+              "atlas-financings",
+            )
+          }
         >
-          Companies <Icon name="arrow" />
+          <Icon name="export" /> Export Financings
         </button>
+        <div className={s.table} tabIndex={0} role="region" aria-label="Financing Records">
+          <table>
+            <thead>
+              <tr>
+                <th>Company</th>
+                <th>Deal Date</th>
+                <th>Capital ($M)</th>
+                <th>Lead Investors</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, limit).map((d) => {
+                const leads = parties(d.leads);
+                return (
+                  <tr key={d.id}>
+                    <th scope="row">
+                      <button className="txt" onClick={() => profile(d)}>
+                        {d.company}
+                      </button>
+                    </th>
+                    <td>{fmtDate(d.date)}</td>
+                    <td>
+                      {d.est ? "Est. " : ""}
+                      {fmtMillions(d.size)}
+                    </td>
+                    <td>
+                      {leads.length
+                        ? leads.map((name) => (
+                            <button
+                              className="txt"
+                              key={name}
+                              onClick={() => {
+                                show(false);
+                                set({ v: "deals", desk: "investors", investor: name, role: "leads" });
+                              }}
+                            >
+                              {name}
+                            </button>
+                          ))
+                        : "Undisclosed"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {rows.length > limit && (
+            <button className="txt" onClick={() => more(limit + 40)}>
+              Show More
+            </button>
+          )}
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <section
+      aria-label={title}
+      data-chart={rows.length ? title : undefined}
+      data-scope={
+        rows.length > visible.length
+          ? (st.first100 ? "Latest " : "Largest ") + visible.length + " Shown · List Total · " + coverage
+          : coverage
+      }
+    >
+      <div className={s.heading} data-no-export>
+        <h2>Financings</h2>
+        <div className={s.toggle} role="group" aria-label="Financing List">
+          <button aria-pressed={!st.first100} onClick={() => set({ first100: null })}>
+            Largest
+          </button>
+          <button aria-pressed={st.first100} onClick={() => set({ first100: 1 })}>
+            First $100M+
+          </button>
+        </div>
       </div>
       {l.below || !data.deals ? (
         <RowStatus l={l} data={data} />
@@ -314,37 +461,27 @@ function Financings({ p, active, exclude }: { p: Props; active: Deal | undefined
         <>
           <div className={s.caption} data-no-export>
             {coverage}
-            {rows.length > 0 && (
-              <span className={s.tip} data-no-export>
-                {active ? "Highlighted in Coral" : "Select to Highlight"}
-              </span>
-            )}
           </div>
           {!rows.length ? (
-            <p>No matching $100M+ rounds.</p>
+            <p>
+              {st.first100
+                ? "No unique first $100M+ rounds in this selection."
+                : "No matching $100M+ rounds."}
+            </p>
           ) : (
-            rows.slice(0, 7).map((d) => {
+            visible.map((d) => {
               const selected = active && companyKey(active) === companyKey(d);
-              const label = selected
-                ? st.lens === "all" || st.lens === "custom"
-                  ? "Exclude "
-                  : "Model Exclusion for "
-                : "Highlight ";
+              const leads = parties(d.leads);
+              const label = selected ? "Clear Highlight for " : "Highlight ";
               return (
                 <div className={s.financing} key={d.id} data-selected={!!selected}>
                   <button
                     disabled={p.blocked}
-                    title={
-                      label +
-                      (d.companyId ? "Company’s $100M+ Rounds" : "This Round") +
-                      " · $" +
-                      fmtMillions(d.size) +
-                      "M"
-                    }
+                    title={label + companyLabel(d) + " · $" + fmtMillions(d.size) + "M"}
                     onClick={() => {
-                      if (selected) return exclude();
-                      set({ pin: d.id });
-                      document.getElementById("monthly-history")?.scrollIntoView({ block: "nearest" });
+                      set({ pin: selected ? null : d.id });
+                      if (!selected)
+                        document.getElementById("monthly-history")?.scrollIntoView({ block: "nearest" });
                     }}
                   >
                     <span>
@@ -352,6 +489,9 @@ function Financings({ p, active, exclude }: { p: Props; active: Deal | undefined
                         {label}
                       </span>
                       {d.company}
+                      <small title={leads.join(", ")}>
+                        {leads.length ? "Lead · " + leads.join(", ") : "Lead Undisclosed"}
+                      </small>
                     </span>
                     <time dateTime={d.date}>{fmtDate(d.date)}</time>
                     <b>
@@ -363,7 +503,7 @@ function Financings({ p, active, exclude }: { p: Props; active: Deal | undefined
                     data-no-export
                     aria-label={"Open " + d.company + " · " + fmtDate(d.date)}
                     title="View Company and Round"
-                    onClick={() => set({ v: "deals", deal: d.id, origin: "overview" })}
+                    onClick={() => profile(d)}
                   >
                     <Icon name="right" />
                   </button>
@@ -371,6 +511,21 @@ function Financings({ p, active, exclude }: { p: Props; active: Deal | undefined
               );
             })
           )}
+          <div className={s.rankFoot} data-no-export>
+            <span>
+              {active ? "Selected Company Highlighted" : rows.length ? "Select a Company to Highlight" : ""}
+            </span>
+            <button
+              className="txt"
+              onClick={() => {
+                more(40);
+                show(true);
+              }}
+            >
+              {st.first100 ? "First Round Details" : "All Financings"} <Icon name="arrow" />
+            </button>
+          </div>
+          {open && directory()}
         </>
       )}
     </section>
@@ -486,10 +641,10 @@ export function Overview(props: Props) {
   function warn(message: string) {
     report(message ? { scope, message } : null);
   }
-  const canModel = !!data.deals && !blocked;
+  const canPreview = !!data.deals && !blocked;
   const projected = useMemo(
-    () => (draft && canModel ? study(data, draft, lens, gaps) : null),
-    [data, draft, lens, gaps, canModel],
+    () => (draft && canPreview ? study(data, draft, lens, gaps) : null),
+    [data, draft, lens, gaps, canPreview],
   );
   const p: Props = projected?.current
     ? {
@@ -503,14 +658,14 @@ export function Overview(props: Props) {
   const selection = p.st.f;
   const old = prior(selection);
   const active = useMemo(() => {
-    if (!st.pin || !canModel || props.l.below) return;
+    if (!st.pin || !canPreview || props.l.below) return;
     // A pinned series survives date changes. Only a record in this market
     // can introduce a trace. List-only tags never shrink its market denominator.
     const d = filterRows(source(data), { ...f, from: 0, to: meta.months.length - 1 }).find(
       (d) => d.id === st.pin,
     );
     return d && rowScope([d], st.theme, st.segment)[0];
-  }, [st.pin, st.theme, st.segment, canModel, props.l.below, data, f, meta]);
+  }, [st.pin, st.theme, st.segment, canPreview, props.l.below, data, f, meta]);
   const key = active ? companyKey(active) : null;
   const history = useMemo(() => {
     try {
@@ -541,15 +696,6 @@ export function Overview(props: Props) {
       to: meta.months[b],
       compare: next.compareFrom === undefined ? null : meta.months[next.compareFrom],
     });
-  }
-  function exclude() {
-    if (!key) return;
-    const keys = [...new Set([...(f.omit ?? []), key])].sort();
-    if ((lens !== "custom" && lens !== "all") || !exclusionKeys(keys)) return props.model(key);
-    const result = study(data, { ...f, omit: keys }, "custom", gaps);
-    if (result.error) return warn(result.error);
-    set({ ex: "custom", omit: JSON.stringify(keys) });
-    document.getElementById("market-filters")?.scrollIntoView({ block: "nearest" });
   }
   const note = ranked
     ? "Only the selected and comparison periods exclude top rounds. Other months show all rounds."
@@ -586,6 +732,7 @@ export function Overview(props: Props) {
                 warn("");
                 preview(selectPeriod(f, a, b));
               }}
+              calculation={() => props.explain(f.measure)}
               table={() => table(true)}
               cancel={cancel}
             />
@@ -621,14 +768,6 @@ export function Overview(props: Props) {
                 </>
               )}
             </span>
-            <button onClick={exclude}>
-              {lens === "custom" || lens === "all"
-                ? active.companyId
-                  ? "Exclude Company"
-                  : "Exclude Round"
-                : "Model Exclusion"}{" "}
-              <Icon name="arrow" />
-            </button>
             <button onClick={() => set({ pin: null })} aria-label="Clear Highlight">
               ×
             </button>
@@ -636,41 +775,10 @@ export function Overview(props: Props) {
         )}
       </section>
       {(warning || projected?.error) && <p role="alert">{warning || projected?.error}</p>}
-      <div className={s.actions}>
-        <div role="group" aria-label="Round Selection">
-          <button
-            aria-pressed={lens === "all"}
-            onClick={() => {
-              cancel();
-              set({ ex: null });
-            }}
-          >
-            All Rounds
-          </button>
-          <button
-            aria-pressed={lens === "b1"}
-            disabled={!canModel}
-            onClick={() => {
-              cancel();
-              const result = study(data, f, "b1", gaps);
-              if (result.error) return warn(result.error);
-              set({ ex: "b1" });
-            }}
-          >
-            Exclude $1B+
-          </button>
-          <button aria-pressed={lens === "custom"} disabled={!canModel} onClick={() => props.model()}>
-            {lens === "custom" ? "Edit Scenario" : "Model Scenario"}
-          </button>
-        </div>
-        <button onClick={() => props.explain(f.measure)}>
-          <Icon name="info" />
-          Calculation
-        </button>
-      </div>
+      <MarketMap p={p} />
       <div className={s.bottom}>
         <Breakdown p={p} />
-        <Financings p={p} active={active} exclude={exclude} />
+        <Financings p={p} active={active} />
       </div>
       {open && history && <MonthlyTable p={p} points={history} active={active} close={() => table(false)} />}
     </>

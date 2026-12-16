@@ -25,6 +25,9 @@ with sync_playwright() as pw:
     page.route("**/api/data/**", mock)
     for view, query in [
         ("market", "v=overview"),
+        ("cells", "v=overview"),
+        ("first", "v=overview&first100=1"),
+        ("firstList", "v=overview&first100=1&from=2019-01&to=2019-12"),
         ("highlight", "v=overview&pin=d83-0"),
         ("table", "v=overview&pin=d83-0"),
         ("research", "v=overview"),
@@ -44,13 +47,23 @@ with sync_playwright() as pw:
         expect(page.get_by_role("region", name="Data Scope")).to_contain_text("$5.70B")
         page.evaluate("document.fonts.ready")
         assert time.monotonic() - start < 6, "Warm local load exceeded 6 seconds"
+        if view == "firstList":
+            page.get_by_role("button",name="First Round Details").click()
+            expect(page.get_by_role("dialog",name="First Recorded $100M+ Rounds")).to_be_visible()
+        if view == "cells":
+            page.get_by_role("button",name="All Sub-Industries").click()
+            expect(page.get_by_role("dialog",name="Market Map")).to_be_visible()
         if view in ("table", "research"):
             label = "View Data Table" if view == "table" else "Research"
             page.get_by_role("button", name=label, exact=True).click()
             expect(page.get_by_role("dialog")).to_be_visible()
-        if view in ("receipt", "model"):
+        if view=="model":
+            page.get_by_role("button",name="Saved Views",exact=True).click()
+            page.get_by_role("dialog",name="Saved Views").get_by_role("button").filter(has_text="Scenarios").click()
+            expect(page.get_by_role("dialog",name="Model Scenario")).to_be_visible()
+        if view=="receipt":
             start = time.monotonic()
-            label = "Model Scenario" if view == "model" else "Calculation"
+            label = "Calculation"
             page.get_by_role("button", name=label, exact=True).click()
             expect(page.get_by_role("dialog", name=label)).to_be_visible()
             assert time.monotonic() - start < 1.5, "Drawer interaction exceeded budget"
@@ -68,6 +81,8 @@ with sync_playwright() as pw:
                   const box = sel => document.querySelector(sel).getBoundingClientRect();
                   const amount=box('[aria-label="Chart Measure"]'), chart=box('[aria-label="Inspect Monthly History"]');
                   const split=box('[aria-label="Industry Breakdown"]'), deals=box('[aria-label="Largest Financings"]');
+                  const map=box('[aria-label="Market Map"]'), detail=box('[aria-label="Sub-Industry Detail"]');
+                  if(map.top < chart.bottom || detail.bottom > split.top + 1) return [false,false,false];
                   return [deals.left>=split.right-1, deals.top>=split.bottom-1,chart.top>=amount.bottom-1 &&
                      chart.width>=0.98*box('main').width && chart.height>=150 && split.top>=chart.bottom-1];
                 }""")

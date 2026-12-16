@@ -120,7 +120,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
               origin: null,
               ...(back === "deals"
                 ? { page: st.desk === "rounds" && i >= st.topN ? Math.floor(i / st.topN) + 1 : null }
-                : { v: back }),
+                : { v: back, ...(back === "overview" && st.backTheme ? { theme: st.backTheme } : {}) }),
             });
           }}
         >

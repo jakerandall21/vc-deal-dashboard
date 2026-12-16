@@ -97,7 +97,12 @@ def run():
         assert len(monthly)==84 and sum(r["Period Role"]=="Comparison" for r in monthly)==12
         assert all(float(r["Arbor ($M)"])==200 and r["Arbor Rounds"]=="1" for r in monthly)
         page.keyboard.press("Escape")
-        rows.get_by_role("button",name=re.compile("^Exclude Arbor")).first.click()
+        rows.get_by_role("button",name=re.compile("^Clear Highlight for Arbor")).first.click()
+        expect(contribution).to_have_count(0)
+        expect(scope).to_contain_text("$6.30B · 48 deals")
+        expect(button("Model Scenario")).to_have_count(0)
+        # Old links are still reproducible, including every earlier month.
+        go("v=overview&ex=custom&omit=%5B%22company%2Fc0%22%5D")
         expect(scope).to_contain_text("$3.90B · 36 deals")
         button("View Data Table").click()
         assert all(float(r["Capital ($M)"])==325 and r["Deals"]=="3" for r in csv_rows("Export Monthly Data"))
@@ -115,12 +120,44 @@ def run():
         page.go_back()
         expect(scope).to_contain_text("$6.30B · 48 deals")
         go("v=overview&st=seed")
-        rows.get_by_role("button",name=re.compile("^Highlight Arbor")).first.click()
-        button("Exclude Company").click()
-        expect(page.get_by_role("alert").filter(has_text="no mapped stage")).to_be_visible()
+        facts=page.get_by_role("region",name="Sub-Industry Detail")
+        expect(facts).not_to_contain_text("Deals Under $100M")
         button("Clear All Filters").click()
         expect(scope).to_contain_text("$6.30B · 48 deals")
-        expect(page.get_by_role("alert").filter(has_text="no mapped stage")).to_have_count(0)
+        expect(facts).to_contain_text("Deals Under $100M")
+        expect(facts).to_contain_text("3.2% of Capital")
+        page.get_by_role("group",name="Industry by Sub-Industry").get_by_role("button").first.press("Enter")
+        expect(page.get_by_label("Inspect Sub-Industry")).to_have_value("software")
+        assert parse_qs(urlparse(page.url).query)["cell"]==["software"]
+        button("All Sub-Industries").click()
+        cells=csv_rows("Export Market Map")
+        assert len(cells)==1 and cells[0]["Deals"]=="48" and cells[0]["Under $100M Deals"]=="12"
+        assert cells[0]["Share (%)"]=="100" and cells[0]["Change (pp)"]=="0"
+        page.keyboard.press("Escape")
+        button("First $100M+").click()
+        firsts=page.get_by_role("region",name="First Recorded $100M+ Rounds")
+        expect(firsts).to_contain_text("No unique first")
+        button("All").click()
+        expect(firsts).to_contain_text("3 Rounds")
+        expect(scope).to_contain_text("$44.10B · 336 deals")
+        page.reload()
+        expect(button("First $100M+")).to_have_attribute("aria-pressed","true")
+        button("First Round Details").click()
+        first=csv_rows("Export Financings")
+        assert sorted(x["Deal ID"] for x in first)==["d0-0","d0-1","d0-2"]
+        assert sum(float(x["Capital ($M)"]) for x in first)==475
+        expect(page.get_by_role("dialog")).to_contain_text("249 are repeats")
+        page.get_by_role("dialog").get_by_role("button",name="Oak",exact=True).click()
+        expect(page.get_by_role("heading",name="Oak",exact=True).first).to_be_visible()
+
+        # The map spans all themes, while the financing list is theme-specific.
+        go("v=overview&theme=crypto&pin=d83-1&cell=software")
+        expect(facts).to_contain_text("Outside the list theme")
+        facts.get_by_role("button",name=re.compile("Arbor")).click()
+        button("Back to Market").click()
+        expect(scope).to_contain_text("$1.80B · 12 rounds")
+        returned=parse_qs(urlparse(page.url).query)
+        assert returned["pin"]==["d83-1"] and returned["cell"]==["software"]
 
         go("v=overview&from=2025-10&to=2025-12&compare=2024-10")
         # March through May, drawn backwards. The 12-month custom offset
@@ -150,7 +187,8 @@ def run():
         # Company AND round exclusions are a union. The current-period removal
         # includes 12 Arbor rounds and one Birch ID, while comparison has Arbor only.
         go("v=overview")
-        button("Model Scenario").click()
+        button("Saved Views").click()
+        page.get_by_role("dialog",name="Saved Views").get_by_role("button",name=re.compile("^Scenarios")).click()
         model=page.get_by_role("dialog",name="Model Scenario")
         model.get_by_role("button",name=re.compile("Arbor")).first.click()
         expect(model).to_contain_text("$3.90B")
@@ -186,7 +224,8 @@ def run():
         button("Restore All").click()
         expect(scope).to_contain_text("$6.30B · 48 deals")
         button("Market").click()
-        button("Model Scenario").click()
+        button("Saved Views").click()
+        page.get_by_role("dialog",name="Saved Views").get_by_role("button",name=re.compile("^Scenarios")).click()
         model.get_by_role("button",name=re.compile("^Test Scenario")).click()
         expect(model).to_contain_text("$3.75B")
         page.keyboard.press("Escape")
@@ -268,6 +307,7 @@ def run():
         expect(page.get_by_text("outside the selected records", exact=False)).to_have_count(0)
         go("v=overview&geo=us&st=seed")
         expect(page.get_by_role("region",name="Industry Breakdown")).to_contain_text("Industry supports one")
+        expect(page.get_by_role("region",name="Market Map")).to_have_count(0)
         button("Filters").click()
         form.get_by_role("combobox",name="Worldwide Exclusions").select_option("m100")
         expect(button("Apply Filters")).to_be_disabled()

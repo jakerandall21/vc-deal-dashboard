@@ -81,7 +81,7 @@ export function HistoryPlot(props: HistoryPlotProps) {
           ? "$" + fmtMillions(v / 1000) + "B"
           : "$" + fmtMillions(v) + "M"
       : fmtN(v);
-  const base = small ? 218 : 268;
+  const base = small ? 206 : 232;
   const y = scaleLinear()
     .domain([0, max || 1])
     .range([base, 36])
@@ -394,6 +394,19 @@ export function HistoryPlot(props: HistoryPlotProps) {
           <span>{choosing ? "Release to apply" : "Drag to Select"}</span>
           <span>{choosing ? "Enter to apply · Esc to cancel" : "Shift + arrows to select"}</span>
         </span>
+        <button
+          data-no-export
+          className={s.table}
+          onClick={props.calculation}
+          aria-haspopup="dialog"
+          aria-label="Calculation"
+          title="Calculation"
+        >
+          <span>
+            <Icon name="info" />
+          </span>
+          Calculation
+        </button>
         <button
           data-no-export
           type="button"

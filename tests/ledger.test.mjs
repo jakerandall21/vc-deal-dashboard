@@ -16,6 +16,7 @@ import {
 } from "../work/atlas-test/ledger.js";
 import { categoryTitle, fmtCap, fmtMillions } from "../work/atlas-test/format.js";
 import { query, seriesByPeriod } from "../work/atlas-test/query.js";
+import { marketMap, firstRecorded } from "../work/atlas-test/marketMap.js";
 import { classify, tags } from "../work/atlas-test/classification.js";
 
 const f = {
@@ -48,7 +49,7 @@ function fixture() {
     preliminaryFrom: "2026-02",
     dealFloor: 100,
     cubeTotals: {},
-    branches: [{ id: "tech" }, { id: "health" }, { id: "U" }],
+    branches: [{ id: "tech", name: "Tech" }, { id: "health", name: "Health" }, { id: "U", name: "Other" }],
     leaves: [
       { id: "software", branch: "tech", name: "Business & productivity software" },
       { id: "other", branch: "health", name: "Diagnostics" },
@@ -773,6 +774,8 @@ test("preview checks exercise the release and fail on a changed source amount", 
   assert.equal(report.themeChecks, themes.length * (report.defaultScenarios + report.historyScenarios));
   // Five cuts × seven exclusion choices × two months. Four cuts have company coverage.
   assert.deepEqual(report.history, { scenarios: 35, months: 70, companyMonths: 56, windows: 35, withheld: 0 });
+  // Seven windows × four cohorts and seven maps × two measures × three leaves.
+  assert.deepEqual(report.map, { windows: 7, cohorts: 28, areas: 42, refused: 3 });
   input.deals[0].size++;
   assert.throws(() => verify(input, "work/atlas-test"));
 });
@@ -1429,6 +1432,74 @@ test("independent source calculation covers every month and rejects forbidden cu
       }),
     /Independent/,
   );
+});
+
+test("first financings use full company history before filters, exclusions and same-day ties", () => {
+  const data = rollingFixture([[100, 200, 350], [400, 150, 120, 260]]);
+  const rows = data.deals;
+  for (const d of rows) d.company = "Same name";
+  rows[2].companyId = rows[1].companyId;
+  rows[5].companyId = "";
+  const group = firstRecorded([...rows].reverse());
+  const all = group(rows);
+  assert.deepEqual(all.first.map((x) => x.id), ["0-0", "1-3"]);
+  assert.deepEqual(all.repeat.map((x) => x.id), ["1-0", "1-1"]);
+  assert.deepEqual(all.tied.map((x) => x.id), ["0-1", "0-2"]);
+  assert.deepEqual(all.unknown.map((x) => x.id), ["1-2"]);
+  const cut = { ...f, omit: ["deal/0-0", "deal/0-2"] };
+  const book = ledger(project(data, cut, "custom"), cut);
+  const selected = group(book.rows);
+  assert.deepEqual(selected.first, [rows[6]]);
+  assert.deepEqual(selected.tied, [rows[1]]);
+  assert.deepEqual(selected.repeat, [rows[3], rows[4]]);
+  assert.deepEqual(sum(Object.values(selected).map(totalRows)), book.recorded);
+  assert.deepEqual(group(ledger(data, { ...f, from: 1 }).rows).first, [rows[6]]);
+  assert.throws(() => group([{ ...rows[0], companyId: "outside" }]), /reconcile/);
+});
+
+test("map areas include aggregate-only leaves, empty branches and each measure's prior-period shares", () => {
+  const data = fixture();
+  data.meta.leaves[1].branch = "tech";
+  const full = marketMap(data, f, ledger(data, f), null);
+  const tech = full.find((x) => x.id === "tech");
+  assert.deepEqual(tech.total, { cap: 950, n: 10 });
+  assert.deepEqual(tech.cells.map((c) => c.now.below), [{ cap: 150, n: 3 }, { cap: 100, n: 2 }]);
+  assert.ok(tech.cells.every((c) => c.old === null && c.shift === null));
+  assert.deepEqual(full.find((x) => x.id === "health").total, { cap: 0, n: 0 });
+  const residual = full.find((x) => x.id === "U").cells[0];
+  assert.deepEqual(residual.now, { total: { cap: 50, n: 1 }, below: { cap: 50, n: 1 }, largest: null });
+  for (const measure of ["cap", "n"]) {
+    const cut = { ...f, from: 1, measure };
+    const now = ledger(data, cut), old = ledger(data, prior(cut));
+    const cols = marketMap(data, cut, now, old);
+    const branch = cols.find((x) => x.id === "tech");
+    const cell = branch.cells.find((c) => c.id === "software");
+    const area = branch.total[measure] / now.cur.total[measure] * cell.now.total[measure] / branch.total[measure];
+    assert.ok(Math.abs(area - (measure === "cap" ? 100 / 500 : 1 / 6)) < 1e-12);
+    assert.ok(Math.abs(cell.shift - 100 * (area - 1)) < 1e-10);
+    assert.equal(cell.old.largest.id, "d0");
+    assert.equal(cell.now.largest.id, "d2");
+    assert.throws(() => marketMap(data, cut, now, null), /reconcile/);
+  }
+});
+
+test("map preserves exact size splits, withholds unsupported crossings and refuses a wrong leaf balance", () => {
+  const data = fixture();
+  const map = (cut, source = data) => marketMap(source, cut, ledger(source, cut), null);
+  for (const cut of [{ ...f, geo: 0 }, { ...f, stage: 1 }]) {
+    const cells = map(cut).flatMap((b) => b.cells);
+    assert.ok(cells.every((c) => c.now.below === null));
+    assert.deepEqual(sum(cells.map((c) => c.now.total)), ledger(data, cut).cur.total);
+  }
+  assert.equal(map({ ...f, stage: 1, geo: 0 }), null);
+  const low = map({ ...f, band: 0 }).flatMap((b) => b.cells);
+  for (const c of low) assert.deepEqual(c.now.total, c.now.below);
+  const unloaded = map(f, { ...data, deals: null }).flatMap((b) => b.cells);
+  assert.ok(unloaded.every((c) => c.now.largest === null));
+  assert.deepEqual(sum(unloaded.map((c) => c.now.below)), { cap: 300, n: 6 });
+  data.deals[0].size -= 1e-8;
+  data.deals[3].size += 1e-8;
+  assert.throws(() => map(f), /reconcile/);
 });
 
 test("structure preserves repeated financing history, withholds same-day pricing and isolates unknown IDs", () => {

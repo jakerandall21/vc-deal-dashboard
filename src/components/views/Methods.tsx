@@ -176,7 +176,17 @@ export function Methods({
 
         <h3>Market Analysis</h3>
         <p>
-          Model Scenario removes the union of selected company IDs and individual Deal IDs. Each round is
+          Market Map area shows each sub-industry’s share of selected capital or deals. Color shows the
+          change in that share in percentage points. The largest round’s share always uses sub-industry
+          capital. Counts under $100M come directly from the industry-by-size data.
+        </p>
+        <p>
+          First $100M+ uses the earliest recorded date for each company ID since {monthLabel(meta.months[0])},
+          before filters or exclusions. The company may have raised earlier. Ties on the first date and
+          rounds without company IDs appear separately in First Round Details. Themes narrow the list only.
+        </p>
+        <p>
+          Saved Views → Scenarios removes the union of selected company IDs and individual Deal IDs. Each round is
           counted once. Identifiable rounds begin at $100M. A company can have smaller financings that remain
           in the aggregates. Custom selections replace presets. Missing IDs stop the calculation.
         </p>

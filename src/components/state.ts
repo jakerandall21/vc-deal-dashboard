@@ -61,6 +61,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "reviewList",
     "focusRound",
     "pin",
+    "cell",
+    "first100",
     "take",
     "desk",
     "peers",
@@ -235,6 +237,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
     flow: sp.get("flow") ?? "current",
     focusRound: sp.get("focusRound"),
+    cell: sp.get("cell"),
+    first100: view === "overview" && sp.get("first100") === "1",
     pin: view === "overview" ? sp.get("pin") : null,
     breakdowns: sp.get("breakdowns") === "1",
     issuer: sp.get("issuer"),
@@ -395,10 +399,12 @@ export function useUrlState(meta: Meta | undefined) {
         (patch.v === "deals" && patch.origin === "overview") ||
         (patch.v === "overview" && p.get("origin") === "overview");
       if (
-        ("v" in patch && !marketProfile) ||
-        ["b", "l", "st", "geo", "band", "theme", "seg", "ex"].some((k) => k in patch)
+        !marketProfile &&
+        ("v" in patch || ["b", "l", "st", "geo", "band", "theme", "seg", "ex"].some((k) => k in patch))
       )
         p.delete("pin");
+      if (("v" in patch && !marketProfile) || "b" in patch || "l" in patch) p.delete("cell");
+      if ("v" in patch && !marketProfile) p.delete("first100");
       if (resets) {
         p.delete("deal");
         p.delete("round");

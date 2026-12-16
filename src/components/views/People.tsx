@@ -446,11 +446,9 @@ export function ProfileTools({ p, deal }: { p: Props; deal: Deal }) {
       >
         {full ? "Manage Comparison (5/5)" : "Compare"} <Icon name="arrow" />
       </button>
-      {deal.companyId && (
-        <button className="txt" onClick={() => p.model("company/" + deal.companyId)}>
-          Exclude Company
-        </button>
-      )}
+      <button className="txt" onClick={() => p.set({ v: "overview", pin: deal.id })}>
+        View on Market Chart <Icon name="arrow" />
+      </button>
     </div>
   );
 }
