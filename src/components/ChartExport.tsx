@@ -42,8 +42,10 @@ async function image(el: HTMLElement, p: Props) {
   const subtitle = fullHistory
     ? (el.dataset.scope ?? "All Recorded Rounds")
     : [
-        rangeText(meta, f),
-        old && !(st.view === "explore" && st.chart === "compare") ? "vs " + rangeText(meta, old) : "",
+        el.dataset.rolling ? "" : rangeText(meta, f),
+        old && !el.dataset.rolling && !(st.view === "explore" && st.chart === "compare")
+          ? "vs " + rangeText(meta, old)
+          : "",
         (st.view === "explore" && st.chart === "compare" ? "A · " : "") + filterText(meta, f),
         st.view === "explore" && st.chart === "breadth"
           ? "All Rounds and Independent Benchmarks"

@@ -1,5 +1,5 @@
 import { AnalysisNav } from "../AnalysisNav";
-import { History } from "./Research";
+import { Rolling } from "./Rolling";
 import type { ReactNode } from "react";
 import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
 import { rangeText } from "./util";
@@ -314,8 +314,8 @@ export function Overview(props: Props) {
         <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
       </section>
       <AnalysisNav p={props} overview />
+      <Rolling p={props} />
       <Allocation {...props} />
-      <History {...props} />
       <DealPreview {...props} />
     </>
   );

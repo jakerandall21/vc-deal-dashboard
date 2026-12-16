@@ -1,29 +1,7 @@
-import { equal, filterRows, minus, sum, totalRows, zero, type Data } from "./ledger";
-import { query, type Agg } from "./query";
-import { exclusions, bySize, type Lens, type Movement } from "./surface";
+import { equal, sum, totalRows } from "./ledger";
+import type { Agg } from "./query";
+import { bySize, type Movement } from "./surface";
 import type { Deal, Filters, Meta } from "./types";
-
-// Historical windows may overlap each other, but none include the selection.
-// Start from unadjusted monthly margins and re-rank exclusions for each window.
-export function historyWindows(data: Data, f: Filters, lens: Lens) {
-  const length = f.to - f.from + 1;
-  const monthly = query(data.cubes, data.meta, f, "m", [0, f.from - 1])?.byKey;
-  if (!monthly) return [];
-  const rows = data.history ?? data.deals;
-  if (lens !== "all" && !rows) return [];
-  const windows = [];
-  for (let to = length - 1; to < f.from; to++) {
-    const from = to - length + 1;
-    const window = { ...f, from, to };
-    const excluded = exclusions(rows ?? [], window, lens);
-    if (f.stage !== null && excluded.some((d) => d.stage === null)) continue;
-    const gross = sum(Array.from({ length }, (_, i) => monthly.get(from + i) ?? zero));
-    const v = minus(gross, totalRows(filterRows({ ...data, deals: excluded }, window)));
-    if (v.n < 0 || v.cap < 0 || (!v.n && v.cap)) throw Error("Invalid historical window");
-    windows.push({ from, to, v, preliminary: data.meta.months[to] >= data.meta.preliminaryFrom });
-  }
-  return windows;
-}
 
 export function benchmark(value: number, prior: number[]) {
   if (!prior.length) return null;
@@ -86,7 +64,9 @@ export function buckets(rows: Deal[], key: (d: Deal) => string) {
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(d);
   }
-  return [...groups].map(([name, ds]) => ({ name, ...totalRows(ds) })).sort((a, b) => b.n - a.n || b.cap - a.cap);
+  return [...groups]
+    .map(([name, ds]) => ({ name, ...totalRows(ds) }))
+    .sort((a, b) => b.n - a.n || b.cap - a.cap);
 }
 export const companyKey = (d: Deal) => (d.companyId ? "company/" + d.companyId : "deal/" + d.id);
 export function companies(rows: Deal[]) {

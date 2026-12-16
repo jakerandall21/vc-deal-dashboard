@@ -271,8 +271,12 @@ export function Methods({
         </p>
         <p>
           Company histories use PitchBook company IDs and include recorded rounds of $100M or more before
-          exclusions. Without an ID a record stands alone. Historical percentiles compare equal-length earlier
-          rolling windows, giving ties half weight.
+          exclusions. Without an ID a record stands alone. Rolling Trends uses every complete window through
+          the selected end month, including overlapping periods. Rank includes the inspected window. The
+          historical median, peak and percentile use earlier endpoints only, counting ties at half weight for
+          percentile. Global exclusions are ranked independently in each window. Commitments, debt references
+          and size estimates are overlapping signals on recorded financings. They never change the market
+          total or establish when cash moved.
         </p>
         <h3>Industry Tree</h3>
         <p>

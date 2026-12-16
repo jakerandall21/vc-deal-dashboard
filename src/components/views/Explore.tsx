@@ -1,3 +1,4 @@
+import { Rolling } from "./Rolling";
 import { AnalysisNav } from "../AnalysisNav";
 import { DataCoverage, MarketContext } from "./DataQuality";
 import { MarketReview, FinancingResearch } from "./MarketReview";
@@ -770,6 +771,7 @@ export function Explore(p: Props) {
     if (blocked) return <p role="alert">Analysis unavailable. Check reconciliation in Methods.</p>;
     if (st.chart === "context") return <MarketContext {...p} />;
     if (!data.deals && !data.rowError) return <p role="status">Loading records…</p>;
+    if (st.chart === "rolling") return <Rolling p={p} report />;
     if (st.chart === "coverage") return <DataCoverage {...p} />;
     if (st.chart === "review") return <MarketReview {...p} />;
     if (st.chart === "evidence")
@@ -793,7 +795,7 @@ export function Explore(p: Props) {
   return (
     <div className={styles.page} data-themes={st.chart === "themes" || undefined}>
       <AnalysisNav p={p} />
-      {!["compare", "research", "context"].includes(st.chart) && <Windows {...p} />}
+      {!["compare", "research", "context", "rolling"].includes(st.chart) && <Windows {...p} />}
       {render()}
     </div>
   );

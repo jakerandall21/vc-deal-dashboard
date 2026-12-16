@@ -1,11 +1,9 @@
 .section,
-.history,
 .twins {
   padding: 32px 0;
   border-top: 1px solid var(--line);
 }
 .section p,
-.history p,
 .twins p,
 .investors p {
   font-size: 14px;
@@ -21,8 +19,7 @@
   letter-spacing: -0.035em;
 }
 .section small,
-.twins small,
-.history small {
+.twins small {
   font-size: 13px;
   color: var(--muted);
 }
@@ -133,7 +130,6 @@
   font-style: normal;
   letter-spacing: normal;
 }
-.hist,
 .trend {
   position: relative;
   height: 56px;
@@ -142,31 +138,6 @@
   gap: 2px;
   border-bottom: 1px solid var(--line);
   margin-bottom: 7px;
-}
-.hist i {
-  flex: 1;
-  border-radius: 2px 2px 0 0;
-  max-width: 60px;
-}
-.hist b {
-  position: absolute;
-  width: 100%;
-  border-bottom: 1px dashed var(--muted);
-  box-shadow: 0 1px var(--paper);
-}
-.hist input {
-  opacity: 0;
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  cursor: crosshair;
-}
-.hist:focus-within {
-  outline: 2px solid var(--evergreen);
-  outline-offset: 4px;
 }
 .fold {
   margin-top: 18px;
@@ -458,13 +429,11 @@ button.step:hover,
     gap: 0;
   }
   .section,
-  .history,
   .twins {
     padding: 24px 0;
   }
   .section h2,
-  .twins h2,
-  .history h2 {
+  .twins h2 {
     font-size: 21px;
   }
   .flex {
@@ -491,12 +460,7 @@ button.step:hover,
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
-  .history .context > div:nth-child(3),
-  .history .context > div:last-child {
-    grid-column: 1/-1;
-  }
-  .section .context strong,
-  .history .context strong {
+  .section .context strong {
     font-size: 23px;
   }
   .section input[type="search"] {
@@ -518,9 +482,6 @@ button.step:hover,
   }
   .line small {
     font-size: 12px;
-  }
-  .hist {
-    gap: 1px;
   }
   .profiles {
     gap: 14px;

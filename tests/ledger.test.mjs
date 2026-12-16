@@ -430,7 +430,6 @@ import {
   benchmark,
   bridge,
   companies,
-  historyWindows,
   investorIndex,
   parties,
   saveView,
@@ -454,15 +453,19 @@ test("waterfall closes in cents and counts across exclusions and drill levels", 
       }
     }
 });
+import { rollingSeries, position, attribution, rollForward, companyChanges } from "../work/atlas-test/rolling.js";
+import {capitalIndex,quality} from "../work/atlas-test/capital.js";
+
 test("historical windows reconstruct each global exclusion with the active scope", () => {
   const source = fixture();
   for (const lens of Object.keys(lenses))
     for (const scope of [f, software, { ...f, stage: 1 }, { ...f, band: 0 }]) {
       const cut = { ...scope, from: 1 };
       const data = project(source, cut, lens);
-      const windows = historyWindows(data, cut, lens);
-      assert.equal(windows.length, 1);
-      assert.deepEqual(windows[0].v, ledger(data, prior(cut)).cur.total);
+      const {points:windows} = rollingSeries(data, cut, lens,[]);
+      assert.equal(windows.length, 2);
+      assert.deepEqual(windows[0].total, ledger(data, prior(cut)).cur.total);
+      assert.deepEqual(windows[1].total, ledger(data,cut).cur.total);
       assert.equal(windows[0].to, 0);
     }
   assert.equal(benchmark(12, []), null);
@@ -1065,4 +1068,200 @@ test("repeat pricing and unpriced observations reconcile in count and capital", 
     [4, 3, 1, 1, 1],
   );
   assert.deepEqual(sum([book.amounts.higher, book.amounts.flat, book.amounts.lower]), book.amounts.repriced);
+});
+
+// A month-grain control independent of the rolling implementation. Short
+// windows and a changing global top ten exercise both directions of re-ranking.
+function rollingFixture(amounts) {
+  const data = fixture();
+  data.meta.months = amounts.map((_, i) => new Date(Date.UTC(2020, i, 1)).toISOString().slice(0, 7));
+  data.meta.preliminaryFrom = data.meta.months.at(-1);
+  data.deals = [];
+  for (const cube of Object.values(data.cubes))
+    for (const key of ["m", "n", "cap", ...cube.dims]) cube[key] = [];
+  amounts.forEach((month, m) =>
+    month.forEach((cap, i) => {
+      const cell = { m, n: 1, cap, stage: 0, band: Number(cap >= 100), leaf: 0, geo: 0 };
+      for (const cube of Object.values(data.cubes))
+        for (const key of ["m", "n", "cap", ...cube.dims]) cube[key].push(cell[key]);
+      if (cap >= 100)
+        data.deals.push({
+          id: m + "-" + i,
+          company: "Demo " + i,
+          companyId: "co-" + i,
+          date: data.meta.months[m] + "-01",
+          m,
+          leaf: 0,
+          stage: 0,
+          geo: 0,
+          size: cap,
+        });
+    }),
+  );
+  return data;
+}
+
+test("every trailing month appears once, including all eleven overlapping windows", () => {
+  const data = rollingFixture(
+    Array.from({ length: 95 }, (_, i) => [i === 82 ? 5600 : i === 93 ? 1600 : 100, 1000, 37.01]),
+  );
+  const cut = { ...f, from: 83, to: 94 };
+  const series = rollingSeries(data, cut, "all", []);
+  assert.equal(series.points.length, 84);
+  assert.deepEqual(
+    series.points.map((x) => x.to),
+    Array.from({ length: 84 }, (_, i) => i + 11),
+  );
+  assert.deepEqual(series.points.at(-1).total, ledger(data, cut).cur.total);
+  const last = series.points.at(-1);
+  assert.deepEqual(last.lower, { n: 12, cap: 444.12 });
+  assert.deepEqual(last.middle, { n: 11, cap: 1100 });
+  assert.deepEqual(last.mega, { n: 13, cap: 13600 });
+  assert.equal(last.preliminary, true);
+  assert.deepEqual(series.moves.at(-1).delta, { cap: -5500, n: 0 });
+  assert.equal(series.moves[0], null);
+  const stats = position(series, 83, "cap");
+  assert.equal(stats.count, 84);
+  assert.equal(stats.rank, 13);
+  assert.equal(stats.peak.to, 93);
+  assert.equal(position(series, 83, "n").rank, 1);
+  assert.equal(position(series, 83, "n").stats.percentile, 50);
+  assert.equal(position(series, 0, "cap").stats, null);
+  assert.throws(() => rollForward(series.points[0], last), /reconcile/);
+  assert.throws(
+    () => rollForward(series.points.at(-2), { ...last, total: { ...last.total, n: 9 } }),
+    /reconcile/,
+  );
+  const parts = attribution(last, 3);
+  assert.deepEqual(sum([parts.top, parts.others, parts.remainder]), last.total);
+  assert.deepEqual(parts.remainder, last.lower);
+  assert.deepEqual(parts.top, { cap: 3600, n: 3 });
+});
+
+test("moving exclusions never count a returning shared-month round as new financing", () => {
+  const source = rollingFixture([
+    [100, 10],
+    Array.from({ length: 10 }, (_, i) => 200 + i),
+    [1000, 20],
+    [120, 30],
+  ]);
+  const cut = { ...f, from: 2, to: 3 };
+  const series = rollingSeries(project(source, cut, "top10"), cut, "top10", []);
+  const a = series.moves[1];
+  assert.deepEqual(a.incoming.total, { n: 1, cap: 20 });
+  assert.deepEqual(a.outgoing.total, { n: 2, cap: 110 });
+  assert.deepEqual(
+    a.restored.map((d) => d.size),
+    [200],
+  );
+  assert.deepEqual(a.reranked, { n: 1, cap: 200 });
+  assert.deepEqual(a.delta, { n: 0, cap: 110 });
+  const opposite = rollingFixture([[1000], Array.from({ length: 10 }, (_, i) => 200 + i), [110]]);
+  const b = rollingSeries(opposite, { ...f, from: 1, to: 2 }, "top10", []).moves[1];
+  assert.deepEqual(
+    b.removed.map((d) => d.size),
+    [200],
+  );
+  assert.deepEqual(b.reranked, { n: -1, cap: -200 });
+  assert.deepEqual(b.delta, { n: 0, cap: -90 });
+  assert.equal(rollingSeries(source, cut, "b1", []).moves[1].reranked.cap, 0);
+});
+
+test("a stage gap stays separate, an unsupported split stays unknown and missing months keep their slots", () => {
+  const source = rollingFixture([
+    [30, 120],
+    [130, 40],
+    [100, 50],
+  ]);
+  source.deals[1].stage = null;
+  const { issues, gaps } = auditCoverage(source);
+  assert.deepEqual(issues, []);
+  const cut = { ...f, from: 2, to: 2, stage: 0 };
+  const a = rollingSeries(source, cut, "all", gaps);
+  assert.deepEqual(a.points[1].gap, { cap: 130, n: 1 });
+  assert.deepEqual(a.points[1].lower, { cap: 40, n: 1 });
+  assert.equal(
+    rollingSeries(source, { ...cut, ...{ leaf: "software", branch: "tech" } }, "all", gaps).verified,
+    false,
+  );
+  const b = rollingSeries(source, cut, "m100", gaps);
+  assert.equal(b.points[1], null);
+  assert.equal(b.moves[2], null);
+  assert.equal(position(b, 2, "cap").count, 2);
+  assert.throws(() => rollingSeries(source, cut, "all", []), /reconcile/);
+  const low = rollingSeries(source, { ...cut, band: 0 }, "all", gaps);
+  assert.equal(low.below, true);
+  assert.deepEqual(low.points[1].lower, { cap: 40, n: 1 });
+  assert.throws(() => rollingSeries({ ...source, deals: null }, cut, "all", gaps), /unavailable/);
+});
+
+test("commitments and debt are non-additive review signals, with deduplicated whole-round coverage", () => {
+  const rows = [
+    {
+      id: "a",
+      companyId: "1",
+      company: "Anthropic (NAS: ANT)",
+      date: "2026-05-28",
+      size: 65000,
+      country: "US",
+    },
+    {
+      id: "b",
+      companyId: "2",
+      company: "Other",
+      date: "2026-04-01",
+      size: 800,
+      est: true,
+      synopsis: "A $200 million loan was included in prior commitments.",
+    },
+    {
+      id: "c",
+      companyId: "3",
+      company: "OpenAI",
+      date: "2026-03-31",
+      size: 122000,
+      country: "United States",
+    },
+    { id: "d", companyId: "4", company: "Other", date: "2026-01-01", size: 100 },
+  ];
+  const idx = capitalIndex(rows);
+  assert.equal(idx.get("a").signals.commitment, true);
+  assert.equal(idx.get("c").sources.length, 1);
+  assert.equal(idx.get("c").sources[0].amount, 122000);
+  assert.deepEqual(idx.get("b").debtText, ["$200 million loan"]);
+  const result = quality(rows, idx);
+  assert.deepEqual(result.marked, { n: 3, cap: 187800 });
+  assert.deepEqual(result.unmarked, { n: 1, cap: 100 });
+  assert.deepEqual(
+    result.groups.map((x) => x.total.n),
+    [3, 1, 1],
+  );
+  const double = capitalIndex([...rows, { ...rows[0], id: "extra", companyId: "5", company: "Anthropic" }]);
+  assert.equal(double.get("a").sources.length, 0);
+  assert.equal(capitalIndex([{ ...rows[0], size: 7900 }]).get("a").sources.length, 0);
+});
+
+test("company movements keep repeat financings together and isolate rows without IDs", () => {
+  const data = rollingFixture([
+    [100, 130, 14],
+    [600, 150, 8],
+    [1200, 11],
+  ]);
+  data.deals[1].companyId = null;
+  data.deals[3].companyId = null;
+  const book = ledger(data, { ...f, from: 1, to: 2 });
+  const comparison = ledger(data, { ...f, from: 0, to: 0 });
+  const now = { total: book.cur.total, rows: book.rows };
+  const then = { total: comparison.cur.total, rows: comparison.rows };
+  const { rows, outside, change } = companyChanges(now, then);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0].delta, { cap: 1700, n: 1 });
+  assert.equal(rows[0].current.length, 2);
+  assert.equal(rows[0].previous.length, 1);
+  assert.deepEqual(
+    rows.slice(1).map((a) => a.delta.cap),
+    [150, -130],
+  );
+  assert.deepEqual(outside, { cap: 5, n: 1 });
+  assert.deepEqual(change, { cap: 1725, n: 2 });
 });

@@ -1,136 +1,10 @@
-import { useMemo, useState } from "react";
-import { benchmark, historyWindows, companies } from "@/lib/research";
-import { fmtCap, fmtN, fmtMeasure, fmtMillions } from "@/lib/format";
+import { useState } from "react";
+import { companies } from "@/lib/research";
+import { fmtCap, fmtMeasure } from "@/lib/format";
+import { Rolling } from "./Rolling";
 import { balanced, globalCut, partition, ledger, exact, equal, sum } from "@/lib/ledger";
-import { monthLabel } from "@/lib/query";
 import { Icon, Picker, share, type Props } from "../Atlas";
-import { rangeText } from "./util";
 import s from "./Research.module.css";
-
-export function History({ data, st, l, blocked }: Props) {
-  const f = st.f,
-    m = f.measure,
-    length = f.to - f.from + 1;
-  const series = useMemo(() => (blocked ? [] : historyWindows(data, f, st.lens)), [data, f, st.lens, blocked]);
-  const [inspect, show] = useState<number | null>(null);
-  if (blocked) return null;
-  const value = l.cur.total[m];
-  const stats = benchmark(
-    value,
-    series.map((d) => d.v[m]),
-  );
-  if (!stats) return <p className="small">No earlier {length}-month window with comparable coverage.</p>;
-  const peak = series.find((d) => d.v[m] === stats.high)!;
-  const format = (v: number) => fmtMeasure(v, m);
-  const points = [
-    ...series,
-    { from: f.from, to: f.to, v: l.cur.total, preliminary: data.meta.months[f.to] >= data.meta.preliminaryFrom },
-  ];
-  const index = inspect !== null && points[inspect] ? inspect : points.length - 1;
-  const max = Math.max(stats.high, value) || 1;
-  const caption = (i: number) => rangeText(data.meta, { ...f, ...points[i] });
-  return (
-    <section className={s.history} data-chart="Historical Context">
-      <div className={s.flex}>
-        <h2>Historical Context</h2>
-        <small>
-          {length}-Month {m === "cap" ? "Capital" : "Deal Count"} · {series.length} Earlier Windows
-        </small>
-      </div>
-      <div className={s.context}>
-        <div>
-          <small>Percentile</small>
-          <strong>
-            {+stats.percentile.toFixed(1)}
-            <em> / 100</em>
-          </strong>
-        </div>
-        <div>
-          <small>Historical Median</small>
-          <strong>{format(stats.median)}</strong>
-        </div>
-        <div>
-          <small>Previous Peak</small>
-          <strong>{format(stats.high)}</strong>
-          <small>Ended {monthLabel(data.meta.months[peak.to])}</small>
-        </div>
-        <div>
-          <div
-            className={s.hist}
-            onPointerLeave={() => show(null)}
-            onPointerMove={(e) => {
-              const box = e.currentTarget.getBoundingClientRect();
-              show(
-                Math.min(
-                  points.length - 1,
-                  Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * points.length)),
-                ),
-              );
-            }}
-          >
-            {points.map((p, i) => (
-              <i
-                key={p.to}
-                style={{
-                  height: (100 * p.v[m]) / max + "%",
-                  background:
-                    i === points.length - 1 ? "var(--coral)" : i === index ? "var(--ink)" : "var(--evergreen)",
-                }}
-              />
-            ))}
-            <b style={{ bottom: (100 * stats.median) / max + "%" }} />
-            <input
-              type="range"
-              min={0}
-              max={points.length - 1}
-              aria-label="Inspect Historical Windows"
-              aria-valuetext={caption(index) + " · " + format(points[index].v[m])}
-              value={index}
-              onChange={(e) => show(+e.target.value)}
-              onBlur={() => show(null)}
-            />
-          </div>
-          <small>
-            {caption(index)} · {format(points[index].v[m])}
-            {points[index].preliminary ? " · Preliminary" : ""}
-          </small>
-        </div>
-      </div>
-      <details className={s.fold}>
-        <summary>Window Data and Method</summary>
-        <p>
-          Earlier windows roll monthly and end before the selection starts. They may overlap each other. Each uses
-          the same filters and its own global exclusions. Windows with unmapped exclusions for a selected stage are
-          omitted. Percentile counts lower values plus half the ties. The line marks the median. Coral marks the
-          selection.
-        </p>
-        <div className="wrap" role="region" aria-label="Historical Windows" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th>Period</th>
-                <th>Capital ($M)</th>
-                <th>Deals</th>
-              </tr>
-            </thead>
-            <tbody>
-              {points.map((d, i) => (
-                <tr key={d.to}>
-                  <th scope="row">
-                    {caption(i)}
-                    {d.preliminary ? " · Preliminary" : ""}
-                  </th>
-                  <td>{fmtMillions(d.v.cap)}</td>
-                  <td>{fmtN(d.v.n)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </details>
-    </section>
-  );
-}
 
 export function IndustryReport(p: Props) {
   const {
@@ -153,7 +27,8 @@ export function IndustryReport(p: Props) {
     v,
     total: global.series[i].v[m],
   }));
-  const value = (x: (typeof points)[number]) => (mode === "share" ? (x.total ? x.v[m] / x.total : null) : x.v[m]);
+  const value = (x: (typeof points)[number]) =>
+    mode === "share" ? (x.total ? x.v[m] / x.total : null) : x.v[m];
   const max = Math.max(...points.map((x) => value(x) ?? 0)) || 1;
   const active = points[index ?? -1] ?? points[points.length - 1];
   const selected = f.stage !== null ? "stage" : f.geo !== null ? "geo" : f.band !== null ? "band" : null;
@@ -315,8 +190,8 @@ export function IndustryReport(p: Props) {
           {leaders.length ? (
             <>
               <small>
-                Top {leaders.length} · {share(sum(leaders.map((d) => d.total)).cap, l.cur.total.cap)} of selected
-                capital · $100M+ records{p.st.theme ? " · All Themes" : ""}
+                Top {leaders.length} · {share(sum(leaders.map((d) => d.total)).cap, l.cur.total.cap)} of
+                selected capital · $100M+ records{p.st.theme ? " · All Themes" : ""}
               </small>
               {leaders.map((c) => (
                 <button
@@ -338,7 +213,7 @@ export function IndustryReport(p: Props) {
           )}
         </section>
       </div>
-      <History {...p} />
+      <Rolling p={p} />
     </>
   );
 }

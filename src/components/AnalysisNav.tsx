@@ -17,6 +17,7 @@ const groups = [
   {
     name: "Changes",
     reports: [
+      ["rolling", "Rolling Trends", "Monthly movement, deal sizes and the largest financings in each window"],
       ["monitor", "Monthly Changes", "One month ending at the selected date, compared with a prior month"],
       ["momentum", "Industry Momentum", "Growth in capital and deal count by industry"],
       ["migration", "Share Change", "Change in each industry’s share of the selected market"],
@@ -67,7 +68,7 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
     });
   }
   const shortcuts = overview
-    ? [groups[0].reports[0], groups[0].reports[1], groups[2].reports[0], groups[3].reports[0]]
+    ? [groups[0].reports[0], groups[1].reports[0], groups[2].reports[0], groups[0].reports[1]]
     : group.name === "Data"
       ? []
       : group.reports.filter(([id]) => id !== st.chart);

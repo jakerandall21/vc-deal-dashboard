@@ -37,6 +37,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "ex",
     "compare",
     "chart",
+    "flow",
     "field",
     "missing",
     "queue",
@@ -193,6 +194,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     desk: ["investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
     reviewList:
       (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
+    flow: sp.get("flow") ?? "current",
     focusRound: sp.get("focusRound"),
     breakdowns: sp.get("breakdowns") === "1",
     issuer: sp.get("issuer"),
@@ -209,6 +211,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
         "context",
         "review",
         "concentration",
+        "rolling",
         "research",
         "evidence",
         "themes",
@@ -273,6 +276,12 @@ export function useUrlState(meta: Meta | undefined) {
         p.delete("backer");
         p.delete("breakdowns");
       }
+      if (
+        ("chart" in patch && patch.chart !== "rolling") ||
+        ("v" in patch && patch.v !== "explore" && patch.origin !== "explore") ||
+        ("ex" in patch && ["removed", "restored"].includes(p.get("flow") ?? ""))
+      )
+        p.delete("flow");
       if ("chart" in patch && patch.chart !== "coverage") {
         p.delete("field");
         p.delete("missing");

@@ -137,6 +137,97 @@ export function verify(input, lib) {
     const ids = new Set(left.map((x) => x.id));
     return ids.size === left.length && left.length === right.length && right.every((d) => ids.has(d.id));
   };
+  // Compare the rolling implementation with a fresh pass through Atlas's
+  // ordinary query planner for every endpoint and every global exclusion.
+  const { rollingSeries, attribution, companyChanges } = require(resolve(lib, "rolling.js"));
+  const { capitalIndex, quality } = require(resolve(lib, "capital.js"));
+  const { lenses } = require(resolve(lib, "surface.js"));
+  const capital = capitalIndex(deals);
+  const rolling = {
+    windows: 0,
+    companyBridges: 0,
+    bridges: 0,
+    qualityRows: 0,
+    scopes: 0,
+    endpoints: f.from + 1,
+  };
+  check(capital.size === deals.length, "Quality row collision");
+  const allRows = quality(deals, capital);
+  check(equal(sum([allRows.marked, allRows.unmarked]), totalRows(deals)), "Quality mismatch");
+  rolling.qualityRows = allRows.records.length;
+  for (const lens of Object.keys(lenses)) {
+    const run = rollingSeries(input, f, lens, gaps);
+    check(run.points.length === f.from + 1, "Skipped calendar month");
+    for (const [i, p] of run.points.entries()) {
+      check(p && p.from === i && p.to === to - f.from + i, "Invalid rolling date");
+      const cut = { ...f, from: i, to: p.to };
+      const book = ledger(project(input, cut, lens), cut, gaps);
+      check(
+        !book.issues.length &&
+          equal(p.total, book.cur.total) &&
+          equal(p.lower, book.low) &&
+          equal(p.mega, totalRows(book.rows.filter((d) => d.size >= 1000))) &&
+          equal(p.middle, totalRows(book.rows.filter((d) => d.size < 1000))) &&
+          sameIds(p.rows, book.rows),
+        "Rolling size discrepancy",
+      );
+      const q = quality(p.rows, capital);
+      check(equal(sum([q.marked, q.unmarked]), book.recorded), "Rolling quality discrepancy");
+      for (const group of [p, p.first, p.last]) {
+        const result = attribution(group);
+        check(
+          equal(sum([result.top, result.others, result.remainder]), group.total),
+          "Round attribution discrepancy",
+        );
+      }
+      if (i >= run.length) {
+        const old = run.points[i - run.length];
+        const companies = companyChanges(p, old);
+        check(equal(sum([companies.change, old.total]), book.cur.total), "Company movement discrepancy");
+        rolling.companyBridges++;
+      }
+      rolling.windows++;
+      if (i) {
+        const move = run.moves[i];
+        check(
+          move &&
+            equal(move.incoming.total, book.cur.byKey.get(p.to) ?? { cap: 0, n: 0 }) &&
+            equal(
+              sum([move.before.total, move.incoming.total, move.reranked]),
+              sum([p.total, move.outgoing.total]),
+            ),
+          "Window movement discrepancy",
+        );
+        rolling.bridges++;
+      }
+    }
+    for (const dims of [
+      { leaf: sw.id, branch: sw.branch },
+      { band: floor },
+      { geo: 0 },
+      { leaf: sw.id, branch: sw.branch, geo: 0 },
+    ]) {
+      const cut = { ...f, ...dims };
+      const run = rollingSeries(input, cut, lens, gaps),
+        end = run.points.at(-1);
+      const book = ledger(project(input, cut, lens), cut, gaps);
+      check(
+        end &&
+          equal(end.total, book.cur.total) &&
+          sameIds(end.rows, book.rows) &&
+          (book.low ? run.verified && equal(book.low, end.lower) : !run.verified),
+        "Rolling scope discrepancy",
+      );
+      rolling.scopes++;
+    }
+  }
+  for (const gap of gaps) {
+    const cut = { ...f, stage: gap.stage, geo: gap.geo, to: gap.m, from: Math.max(0, gap.m - 11) };
+    const end = rollingSeries(input, cut, "all", gaps).points.at(-1);
+    const book = ledger(input, cut, gaps);
+    check(end && equal(end.gap, book.stageGap) && equal(end.lower, book.low), "Rolling stage discrepancy");
+  }
+
   for (const { lens, window, issues } of scenarios) {
     check(!issues.length, "Exclusion mismatch");
     const data = project(input, window, lens);
@@ -225,6 +316,7 @@ export function verify(input, lib) {
   }
   return {
     publicCoverage,
+    rolling,
     sourcePassed: meta.checks.filter((c) => c.status === "pass").length,
     sourceTotal: meta.checks.length,
     defaultScenarios: primary.length,

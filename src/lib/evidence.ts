@@ -24,7 +24,9 @@ const us = new Set(["us", "usa", "united states", "united states of america"]);
 export function issuerLinks(history: Deal[], sources: readonly Announcement[] = announcements) {
   const byName = new Map<string, Deal[]>();
   for (const d of history) {
-    const name = normalize(d.company ?? "");
+    // Exchange tickers appended after a listing do not change the issuer.
+    // Keep other parentheticals and the full-history identity guard.
+    const name = normalize((d.company ?? "").replace(/\s+\((?:NAS|NYSE|NASDAQ):\s*[A-Z0-9.-]+\)$/i, ""));
     const key = aliases.get(name) ?? name;
     if (!byName.has(key)) byName.set(key, []);
     byName.get(key)!.push(d);
