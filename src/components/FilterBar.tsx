@@ -58,80 +58,90 @@ export function FilterBar({
   const breadth = st.view === "explore" && st.chart === "breadth";
   return (
     <>
-      <div className={s.ribbon} id="market-filters" tabIndex={-1} role="region" aria-label="Market Filters">
-        <div className={s.controls}>
-          <button className={s.period} aria-haspopup="dialog" onClick={() => show("Period")}>
-            <Icon name="date" />
-            <span>
-              <small>Period</small>
-              {monthLabel(meta.months[f.from])}
-              {f.from !== f.to && " – " + monthLabel(meta.months[f.to])}
-            </span>
-            <Icon name="down" />
-          </button>
-          {fields.map(([key, value, fallback, patch]) => (
-            <div className={s.field} data-active={value ? true : undefined} key={key}>
-              <button onClick={() => show(key)} aria-haspopup="dialog">
+      {st.view !== "overview" && (
+        <>
+          <div
+            className={s.ribbon}
+            id="market-filters"
+            tabIndex={-1}
+            role="region"
+            aria-label="Market Filters"
+          >
+            <div className={s.controls}>
+              <button className={s.period} aria-haspopup="dialog" onClick={() => show("Period")}>
+                <Icon name="date" />
                 <span>
-                  <small>{key}</small>
-                  {value || fallback}
+                  <small>Period</small>
+                  {monthLabel(meta.months[f.from])}
+                  {f.from !== f.to && " – " + monthLabel(meta.months[f.to])}
                 </span>
-                {!value && <Icon name="down" />}
+                <Icon name="down" />
               </button>
-              {value && (
-                <button
-                  className={s.remove}
-                  aria-label={"Remove " + key + " " + value}
-                  onClick={() => set(patch)}
-                >
-                  ×
-                </button>
-              )}
-            </div>
-          ))}
-          <label className={s.lens} data-active={st.lens !== "all" || undefined}>
-            <span>
-              <small>{breadth ? "Dashboard Scenario" : "Round Selection"}</small>
-              {st.lens === "custom" ? "Custom · " + f.omit!.length : lensLabels[st.lens]}
-            </span>
-            <Icon name="down" />
-            <select
-              aria-label="Round Selection"
-              disabled={!p.data.deals || p.blocked}
-              value={st.lens}
-              onChange={(e) =>
-                e.target.value === "custom"
-                  ? p.model()
-                  : set({ ex: e.target.value === "all" ? null : e.target.value })
-              }
-            >
-              {Object.entries(lensLabels).map(([key, label]) => (
-                <option key={key} value={key} disabled={blockedLenses.has(key)}>
-                  {label}
-                  {blockedLenses.has(key) ? " · Clear Stage" : ""}
-                </option>
+              {fields.map(([key, value, fallback, patch]) => (
+                <div className={s.field} data-active={value ? true : undefined} key={key}>
+                  <button onClick={() => show(key)} aria-haspopup="dialog">
+                    <span>
+                      <small>{key}</small>
+                      {value || fallback}
+                    </span>
+                    {!value && <Icon name="down" />}
+                  </button>
+                  {value && (
+                    <button
+                      className={s.remove}
+                      aria-label={"Remove " + key + " " + value}
+                      onClick={() => set(patch)}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               ))}
-            </select>
-          </label>
-          <div className={s.actions}>
-            <button className={s.edit} aria-haspopup="dialog" onClick={() => show("Filters")}>
-              <Icon name="filters" />
-              Filters {!!active && <b>{active}</b>}
-            </button>
-            {!!active && (
-              <button
-                className={s.reset}
-                onClick={() => set({ ...clear, ex: null })}
-                aria-label="Clear All Filters"
-                title="Keep the period and clear filters and exclusions"
-              >
-                Clear
-              </button>
-            )}
+              <label className={s.lens} data-active={st.lens !== "all" || undefined}>
+                <span>
+                  <small>{breadth ? "Dashboard Scenario" : "Round Selection"}</small>
+                  {st.lens === "custom" ? "Custom · " + f.omit!.length : lensLabels[st.lens]}
+                </span>
+                <Icon name="down" />
+                <select
+                  aria-label="Round Selection"
+                  disabled={!p.data.deals || p.blocked}
+                  value={st.lens}
+                  onChange={(e) =>
+                    e.target.value === "custom"
+                      ? p.model()
+                      : set({ ex: e.target.value === "all" ? null : e.target.value })
+                  }
+                >
+                  {Object.entries(lensLabels).map(([key, label]) => (
+                    <option key={key} value={key} disabled={blockedLenses.has(key)}>
+                      {label}
+                      {blockedLenses.has(key) ? " · Clear Stage" : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className={s.actions}>
+                <button className={s.edit} aria-haspopup="dialog" onClick={() => show("Filters")}>
+                  <Icon name="filters" />
+                  Filters {!!active && <b>{active}</b>}
+                </button>
+                {!!active && (
+                  <button
+                    className={s.reset}
+                    onClick={() => set({ ...clear, ex: null })}
+                    aria-label="Clear All Filters"
+                    title="Keep the period and clear filters and exclusions"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      {scope}
+          {scope}
+        </>
+      )}
       {focus && (
         <Dialog title={focus === "Period" ? "Period" : "Filters"} close={() => show(null)}>
           <Form p={p} focus={focus} close={() => show(null)} />

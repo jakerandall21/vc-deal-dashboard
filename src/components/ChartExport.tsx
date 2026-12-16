@@ -87,7 +87,7 @@ async function image(el: HTMLElement, p: Props) {
   ctx.fill();
   ctx.fillStyle = "#005846";
   ctx.font = "600 38px " + font;
-  ctx.fillText("Global VC   /   " + el.dataset.chart, 115, 76, w - 190);
+  ctx.fillText("Atlas   /   " + el.dataset.chart, 115, 76, w - 190);
   ctx.fillStyle = "#516660";
   ctx.font = "26px " + font;
   lines.forEach((value, i) => ctx.fillText(value, 72, 128 + i * 38));

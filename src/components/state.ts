@@ -3,7 +3,7 @@ import { evidenceLevels } from "@/lib/financing";
 import { queues, type Queue } from "@/lib/evidence";
 import { axes, type Axis } from "@/lib/intelligence";
 import { useMemo, useCallback } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { lensLabels, exclusionKeys, type Lens } from "@/lib/surface";
 import { supported } from "@/lib/query";
 import { segments, software, themes } from "@/lib/classification";
@@ -60,6 +60,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "breakdowns",
     "reviewList",
     "focusRound",
+    "pin",
     "take",
     "desk",
     "peers",
@@ -234,6 +235,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
     flow: sp.get("flow") ?? "current",
     focusRound: sp.get("focusRound"),
+    pin: view === "overview" ? sp.get("pin") : null,
     breakdowns: sp.get("breakdowns") === "1",
     issuer: sp.get("issuer"),
     backer: sp.get("backer"),
@@ -278,7 +280,6 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
 export type UrlState = ReturnType<typeof parseState>;
 export function useUrlState(meta: Meta | undefined) {
   const sp = useSearchParams(),
-    router = useRouter(),
     path = usePathname();
   const raw = useMemo(() => (meta ? parseState(meta, sp) : null), [meta, sp]);
   // The market is unchanged during scrubbing, table expansion and search.
@@ -390,6 +391,14 @@ export function useUrlState(meta: Meta | undefined) {
         p.delete("focusRound");
       if ("ex" in patch && !("benchmark" in patch)) p.delete("benchmark");
       if ("axis" in patch && !("vs" in patch)) p.delete("vs");
+      const marketProfile =
+        (patch.v === "deals" && patch.origin === "overview") ||
+        (patch.v === "overview" && p.get("origin") === "overview");
+      if (
+        ("v" in patch && !marketProfile) ||
+        ["b", "l", "st", "geo", "band", "theme", "seg", "ex"].some((k) => k in patch)
+      )
+        p.delete("pin");
       if (resets) {
         p.delete("deal");
         p.delete("round");
@@ -411,10 +420,11 @@ export function useUrlState(meta: Meta | undefined) {
         p.delete("theme");
       }
       const url = path + (p.size ? "?" + p : "");
-      if (replace && ("end" in patch || "find" in patch || "quick" in patch || "driver" in patch))
-        window.history.replaceState(null, "", url);
-      else if (replace) router.replace(url, { scroll: false });
-      else router.push(url, { scroll: false });
+      // The entire dashboard is a single client route. Commit search parameters
+      // synchronously so a second action always sees the previous one. Next's
+      // patched History API also updates useSearchParams and back/forward.
+      if (replace) window.history.replaceState(null, "", url);
+      else if (url !== path + window.location.search) window.history.pushState(null, "", url);
       if (
         "v" in patch ||
         "deal" in patch ||
@@ -424,7 +434,7 @@ export function useUrlState(meta: Meta | undefined) {
       )
         window.scrollTo(0, 0);
     },
-    [path, router],
+    [path],
   );
   return [state, set] as const;
 }

@@ -23,6 +23,7 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
   const [opened, open] = useState(false);
   const anchor = useRef<HTMLElement>(null);
   const [pinned, pin] = useState(false);
+  const compact = st.view === "overview";
   const standalone = publicOnly(p);
   useEffect(() => {
     if (standalone || !anchor.current) return;
@@ -101,49 +102,60 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
           </button>
         </div>
       )}
-      <section ref={anchor} aria-label="Data Scope" className={s.scope}>
-        <div className={s.totals} aria-live="polite" aria-atomic="true">
-          {blocked ? (
-            <span>Check reconciliation in Methods.</span>
-          ) : (
-            <>
-              <div>
-                <span>{marketLabel}</span>{" "}
-                {breadth ? (
-                  <b>{describe(market)}</b>
-                ) : (
-                  <button className="metricTap" title="Explain Market Total" onClick={() => p.explain()}>
-                    <b>{describe(market)}</b>
-                  </button>
-                )}
-              </div>
-              {breadth && st.lens !== "all" && (
+      <section ref={anchor} aria-label="Data Scope" className={compact ? s.compact : s.scope}>
+        {compact ? (
+          <span className={s.summary} aria-live="polite">
+            {marketLabel} · {describe(market)} ·{" "}
+            {l.below
+              ? "Aggregate Only"
+              : (narrowed ? "Matching " : "") +
+                "$100M+ Records · " +
+                (ready ? describe(recorded, "round") : "Unavailable")}
+          </span>
+        ) : (
+          <div className={s.totals} aria-live="polite" aria-atomic="true">
+            {blocked ? (
+              <span>Check reconciliation in Methods.</span>
+            ) : (
+              <>
                 <div>
-                  <span>Dashboard Scenario</span> <b>{describe(l.cur.total)}</b>
+                  <span>{marketLabel}</span>{" "}
+                  {breadth ? (
+                    <b>{describe(market)}</b>
+                  ) : (
+                    <button className="metricTap" title="Explain Market Total" onClick={() => p.explain()}>
+                      <b>{describe(market)}</b>
+                    </button>
+                  )}
                 </div>
-              )}
-              {!breadth && (
-                <>
-                  <Icon name="right" />
-                  <div data-focus={st.view === "deals" || undefined}>
-                    <span>
-                      {l.below ? "Aggregate Only" : narrowed ? "Matching $100M+" : "$100M+ Records"}
-                    </span>
-                    <b>
-                      {l.below
-                        ? "No Individual Rounds"
-                        : ready
-                          ? describe(recorded, "round")
-                          : data.rowError
-                            ? "Unavailable"
-                            : "Loading…"}
-                    </b>
+                {breadth && st.lens !== "all" && (
+                  <div>
+                    <span>Dashboard Scenario</span> <b>{describe(l.cur.total)}</b>
                   </div>
-                </>
-              )}
-            </>
-          )}
-        </div>
+                )}
+                {!breadth && (
+                  <>
+                    <Icon name="right" />
+                    <div data-focus={st.view === "deals" || undefined}>
+                      <span>
+                        {l.below ? "Aggregate Only" : narrowed ? "Matching $100M+" : "$100M+ Records"}
+                      </span>
+                      <b>
+                        {l.below
+                          ? "No Individual Rounds"
+                          : ready
+                            ? describe(recorded, "round")
+                            : data.rowError
+                              ? "Unavailable"
+                              : "Loading…"}
+                      </b>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
         <div className={s.end}>
           {release}
           {meta.months[f.to] >= meta.preliminaryFrom && (
@@ -155,45 +167,52 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
           </button>
         </div>
       </section>
-      {(theme || segment || (breadth && st.lens !== "all") || p.reviews > 0) && (
-        <div className={s.notes}>
-          {st.lens !== "all" && breadth && (
-            <span>
-              {breadth ? (
-                "Benchmarks use separate exclusions"
-              ) : (
-                <>
-                  {fmtN(l.removedHere.n)} excluded here · {fmtN(l.removed.n)} worldwide
-                </>
-              )}
-            </span>
-          )}
-          {(theme || segment) && (
-            <div className={s.chips}>
+      {(!compact || !!theme || !!segment) &&
+        (theme || segment || (breadth && st.lens !== "all") || p.reviews > 0) && (
+          <div className={s.notes}>
+            {st.lens !== "all" && breadth && (
               <span>
-                {!list ? "Paused on This Page" : st.view === "deals" ? "Record Filters" : "$100M+ Lists Only"}
+                {breadth ? (
+                  "Benchmarks use separate exclusions"
+                ) : (
+                  <>
+                    {fmtN(l.removedHere.n)} excluded here · {fmtN(l.removed.n)} worldwide
+                  </>
+                )}
               </span>
-              {segment && (
-                <button aria-label={"Remove Segment " + segment} onClick={() => set({ seg: null })}>
-                  Segment · {segment} <i aria-hidden>×</i>
-                </button>
-              )}
-              {theme && (
-                <button aria-label={"Remove Theme " + theme} onClick={() => set({ theme: null })}>
-                  Theme · {theme} <i aria-hidden>×</i>
-                </button>
-              )}
-              {list && (
-                <button className="txt" onClick={edit}>
-                  Edit
-                </button>
-              )}
-              <span>{list ? "Market totals stay unchanged." : "Applies when you return to deal lists."}</span>
-            </div>
-          )}
-          {!!p.reviews && <span>{fmtN(p.reviews)} local classifications</span>}
-        </div>
-      )}
+            )}
+            {(theme || segment) && (
+              <div className={s.chips}>
+                <span>
+                  {!list
+                    ? "Paused on This Page"
+                    : st.view === "deals"
+                      ? "Record Filters"
+                      : "$100M+ Lists Only"}
+                </span>
+                {segment && (
+                  <button aria-label={"Remove Segment " + segment} onClick={() => set({ seg: null })}>
+                    Segment · {segment} <i aria-hidden>×</i>
+                  </button>
+                )}
+                {theme && (
+                  <button aria-label={"Remove Theme " + theme} onClick={() => set({ theme: null })}>
+                    Theme · {theme} <i aria-hidden>×</i>
+                  </button>
+                )}
+                {list && (
+                  <button className="txt" onClick={edit}>
+                    Edit
+                  </button>
+                )}
+                <span>
+                  {list ? "Market totals stay unchanged." : "Applies when you return to deal lists."}
+                </span>
+              </div>
+            )}
+            {!!p.reviews && <span>{fmtN(p.reviews)} local classifications</span>}
+          </div>
+        )}
       {opened && (
         <Dialog title="Data Scope" close={() => open(false)}>
           <div className={s.audit}>

@@ -1,6 +1,6 @@
 import { investorHistory } from "@/lib/signals";
 import { companyKey } from "@/lib/research";
-import { Investors, CompanyDesk, useInvestorSelection } from "./People";
+import { InvestorControls, Investors, CompanyDesk, useInvestorSelection } from "./People";
 import { useEffect, useRef, useState } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
@@ -11,6 +11,7 @@ import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
 import { scoped } from "./util";
 import { Company, Mark } from "./Company";
+import interior from "./Interior.module.css";
 
 function rows({ l, st }: Props) {
   return rowScope(l.rows, st.theme, st.segment).sort(bySize);
@@ -180,6 +181,10 @@ export function DealPreview(props: Props) {
   );
 }
 export function Deals(props: Props) {
+  // A desk change clears the URL search. Reset the corresponding local input too.
+  return <Desk key={props.st.desk} {...props} />;
+}
+function Desk(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
   const [search, type] = useState(st.find);
@@ -218,7 +223,9 @@ export function Deals(props: Props) {
   const page = Math.min(st.page, Math.max(1, Math.ceil(matches.length / st.topN)));
   const offset = (page - 1) * st.topN,
     visible = matches.slice(offset, offset + st.topN);
-  const fraction = share(total.cap, l.cur.total.cap);
+  const ranking = st.desk === "investors";
+  const theme = themes.find((t) => t.id === st.theme);
+  const shareKnown = !l.issues.length && l.cur.total.cap > 0;
   const ready = !!data.deals && !l.below;
   const portfolio =
     st.desk === "investors" && st.investor ? investorHistory(all, st.investor, st.role === "leads") : null;
@@ -235,7 +242,9 @@ export function Deals(props: Props) {
     ) : (
       <>
         <p role="alert">This deal is outside the selected scope.</p>
-        <button onClick={() => set({ deal: null })}>Back to Deals</button>
+        <button onClick={() => set({ deal: null })}>
+          {ranking ? "Back to Investors" : "Back to Companies"}
+        </button>
       </>
     );
   return (
@@ -255,69 +264,59 @@ export function Deals(props: Props) {
           )}
         </div>
       )}
-      <div className="dintro" data-chart="Recorded Round Coverage">
-        <div>
-          <h1>{segment?.name ?? leaf?.name ?? "Deals"}</h1>
-          {ready ? (
-            <div className="summary">
-              <b>
-                {fmtN(total.n)} {total.n === 1 ? "round" : "rounds"}
-              </b>{" "}
-              · {fmtCap(meta.dealFloor)}+
-            </div>
-          ) : (
-            <>
-              <RowStatus data={data} l={l} />
-              <p>
-                Selected · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
-              </p>
-            </>
-          )}
-        </div>
-        {ready && (
-          <div className="meter">
-            <div>
-              <b>
-                <button
-                  className="metricTap"
-                  title="Explain Recorded Capital"
-                  onClick={() => props.explain("rows")}
-                >
-                  {fmtCap(total.cap)}
-                </button>
-              </b>
-              <span>
-                {!l.issues.length && l.cur.total.cap > 0 ? fraction + " of " : "Selected · "}
-                {fmtCap(l.cur.total.cap)}
-              </span>
-            </div>
-            {!l.issues.length && !!l.cur.total.cap && (
-              <div className="track">
-                <i style={{ width: (100 * total.cap) / l.cur.total.cap + "%" }} />
+      <div className={`dintro ${interior.intro}`} data-chart="Recorded Round Coverage">
+        <div className={interior.heading}>
+          <h1>{ranking ? "Investors" : "Companies"}</h1>
+          {ready &&
+            (ranking ? (
+              !props.blocked && <InvestorControls p={props} />
+            ) : (
+              <div className="tabs miniTabs" data-no-export role="group" aria-label="Company View">
+                {Object.entries({ rounds: "Rounds", compare: "Compare", watch: "Watchlist" }).map(
+                  ([id, title]) => (
+                    <button
+                      key={id}
+                      aria-pressed={st.desk === id}
+                      onClick={() => set({ desk: id === "rounds" ? null : id })}
+                    >
+                      {title}
+                    </button>
+                  ),
+                )}
               </div>
+            ))}
+        </div>
+        {ready ? (
+          <div className={interior.coverage}>
+            {segment && <span>{segment.name} · </span>}
+            {theme && <span>{theme.name} · </span>}
+            <b>
+              {fmtN(total.n)} {total.n === 1 ? "round" : "rounds"}
+            </b>{" "}
+            of {fmtCap(meta.dealFloor)}+ ·{" "}
+            <button
+              className="metricTap"
+              title="Explain Recorded Capital"
+              onClick={() => props.explain("rows")}
+            >
+              {fmtCap(total.cap)}
+            </button>
+            {shareKnown && (
+              <>
+                {" "}
+                · {share(total.cap, l.cur.total.cap)} of {fmtCap(l.cur.total.cap)} selected capital
+              </>
             )}
-            <small>Share of Selected Capital</small>
           </div>
+        ) : (
+          <>
+            <RowStatus data={data} l={l} />
+            <p>
+              Selected · {fmtCap(l.cur.total.cap)} · {fmtN(l.cur.total.n)} deals
+            </p>
+          </>
         )}
       </div>
-      {ready && (
-        <div className="tabs deal-tabs">
-          {Object.entries({
-            rounds: "Rounds",
-            investors: "Investors",
-            compare: "Compare",
-            watch: "Watchlist",
-          }).map(([id, title]) => (
-            <button
-              key={id}
-              aria-pressed={st.desk === id}
-              onClick={() => set({ desk: id === "rounds" ? null : id })}
-            >
-              {title}
-            </button>
-          ))}
-        </div>
-      )}
       {ready &&
         st.desk !== "rounds" &&
         (props.blocked ? (
@@ -325,11 +324,11 @@ export function Deals(props: Props) {
         ) : st.desk === "investors" ? (
           <Investors p={props} all={all} selection={investors} />
         ) : (
-          <CompanyDesk key={st.desk} p={props} all={all} />
+          <CompanyDesk p={props} all={all} />
         ))}
       {ready && st.desk === "rounds" && (
         <>
-          <div className="dtools">
+          <div className={`dtools ${interior.search}`}>
             <label>
               <Icon name="search" />
               <input

@@ -1,0 +1,123 @@
+.heading,
+.context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.heading h1 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.heading > div {
+  margin: 0;
+}
+
+.context {
+  margin: 10px 0 24px;
+  gap: 6px 16px;
+}
+
+.intro:global(.dintro) {
+  display: block;
+  padding-bottom: 22px;
+}
+
+.intro .coverage {
+  margin-top: 10px;
+}
+
+.coverage {
+  font-size: 16px;
+  letter-spacing: -0.02em;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.coverage b,
+.coverage button {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+section.ranking,
+section.desk {
+  padding-top: 12px;
+}
+
+.desk > div > p:first-child {
+  margin: 8px 0;
+}
+
+.desk .subhead {
+  font-size: 21px;
+  margin-top: 24px;
+}
+
+.stack:global(.stack) {
+  margin-block: 24px;
+  height: clamp(42px, 4vw, 54px);
+}
+
+.stack > div {
+  container-type: inline-size;
+}
+
+@container (width < 60px) {
+  .stack span {
+    display: none;
+  }
+}
+
+.selected {
+  display: block;
+  color: var(--ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.search > div > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.search label input {
+  width: 100%;
+}
+
+.search label input::placeholder {
+  color: var(--muted);
+}
+
+.identity:global(.identity) {
+  margin-block: 28px 32px;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.identity > div {
+  flex: 1;
+}
+
+@media (min-width: 701px) {
+  .identity > :global(.mark) {
+    width: clamp(44px, 4.5vw, 64px);
+    height: auto;
+  }
+}
+
+@media (max-width: 700px) {
+  .coverage {
+    font-size: 14px;
+  }
+  .heading :global(.miniTabs) button {
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .identity:global(.identity) {
+    margin-block: 20px 24px;
+  }
+}

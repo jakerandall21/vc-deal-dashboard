@@ -32,6 +32,7 @@ import { load } from "./load";
 import { Finder } from "./Finder";
 import { Saved } from "./Library";
 import { Scenario, Receipt, ScenarioLine } from "./Scenario";
+import { AnalysisNav } from "./AnalysisNav";
 import { ChartExport } from "./ChartExport";
 
 export function Dashboard() {
@@ -259,6 +260,7 @@ function Shell({
     model: (key) => showPanel({ model: true, key }),
     explain: (key) => showPanel({ key }),
     editFilters: () => show("Filters"),
+    editPeriod: () => show("Period"),
     gaps: coverage.gaps,
     inspect,
     data,
@@ -324,7 +326,7 @@ function Shell({
             Atlas
           </button>
           <nav aria-label="Views">
-            {(["overview", "industries", "deals", "investors", "explore"] as const).map((v) => (
+            {(["overview", "industries", "deals", "investors"] as const).map((v) => (
               <button
                 key={v}
                 aria-current={
@@ -332,15 +334,7 @@ function Shell({
                     ? "page"
                     : undefined
                 }
-                onClick={() =>
-                  set(
-                    v === "investors"
-                      ? { v: "deals", desk: "investors" }
-                      : v === "explore"
-                        ? { v, chart: "review" }
-                        : { v },
-                  )
-                }
+                onClick={() => set(v === "investors" ? { v: "deals", desk: "investors" } : { v })}
               >
                 {v === "investors" ? "Investors" : pages[v]}
               </button>
@@ -348,6 +342,7 @@ function Shell({
           </nav>
           <div className={s.utilities}>
             <Finder p={props} target={target} change={inspect} />
+            <AnalysisNav p={props} launcher />
             <Saved p={props} />
             <ChartExport p={props} />
           </div>
@@ -369,7 +364,7 @@ function Shell({
         ))}
       <FilterBar p={props} focus={focus} show={show} />
       <main id="content" className={view === "deals" && st.deal ? "view-profile" : "view-" + view}>
-        {!publicOnly(props) && st.lens !== "all" && <ScenarioLine p={props} />}
+        {view !== "overview" && !publicOnly(props) && st.lens !== "all" && <ScenarioLine p={props} />}
         {!publicOnly(props) && l.stageGap.n > 0 && (
           <p className="warning">
             <strong>Stage Difference · {exact(l.stageGap)}</strong>

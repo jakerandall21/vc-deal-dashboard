@@ -784,3 +784,40 @@ dialog:has(.form) {
     padding-top: 8px;
   }
 }
+
+.compact {
+  font-size: 13px;
+  color: var(--muted);
+}
+.compact .end {
+  gap: 0 14px;
+}
+.summary {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.compact + .notes {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .compact .end {
+    gap: 0 10px;
+    justify-content: flex-start;
+  }
+  .compact .info,
+  .compact .source,
+  .compact .prelim {
+    font-size: 12px;
+  }
+  .compact .end button {
+    min-height: 26px;
+  }
+  .compact .prelim {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

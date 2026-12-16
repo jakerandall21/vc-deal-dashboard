@@ -14,7 +14,7 @@ import {
   prior,
   comparisonSeries,
 } from "../work/atlas-test/ledger.js";
-import { categoryTitle, fmtMillions } from "../work/atlas-test/format.js";
+import { categoryTitle, fmtCap, fmtMillions } from "../work/atlas-test/format.js";
 import { query, seriesByPeriod } from "../work/atlas-test/query.js";
 import { classify, tags } from "../work/atlas-test/classification.js";
 
@@ -425,6 +425,10 @@ test("category titles preserve VC terms and audit cells preserve precision", () 
   assert.equal(categoryTitle("Business & productivity software"), "Business & Productivity Software");
   assert.equal(categoryTitle("Pre-seed and B2B SaaS"), "Pre-Seed and B2B SaaS");
   assert.equal(fmtMillions(123456.123456789), "123,456.123456789");
+  assert.equal(fmtCap(1575), "$1.58B");
+  assert.equal(fmtCap(-1575), "−$1.58B");
+  assert.equal(fmtCap(1574.99999999), "$1.57B");
+  assert.equal(fmtCap(1.005), "$1.01M");
 });
 import {
   benchmark,
@@ -625,7 +629,7 @@ import {
   roleRows,
   mix,
 } from "../work/atlas-test/signals.js";
-import { verify } from "../scripts/verify-release.mjs";
+import { verify, verifyMarketHistory } from "../scripts/verify-release.mjs";
 
 test("each software round has one evidence tier, with reversible decisions and preserved rule hits", () => {
   const data = fixture();
@@ -767,6 +771,8 @@ test("preview checks exercise the release and fail on a changed source amount", 
   input.meta.checks = [{ status: "pass" }];
   const report = verify(input, "work/atlas-test");
   assert.equal(report.themeChecks, themes.length * (report.defaultScenarios + report.historyScenarios));
+  // Five cuts × seven exclusion choices × two months. Four cuts have company coverage.
+  assert.deepEqual(report.history, { scenarios: 35, months: 70, companyMonths: 56, windows: 35, withheld: 0 });
   input.deals[0].size++;
   assert.throws(() => verify(input, "work/atlas-test"));
 });
@@ -1107,6 +1113,97 @@ function rollingFixture(amounts) {
   );
   return data;
 }
+
+import { marketHistory, matchesWindow, selectPeriod } from "../work/atlas-test/marketHistory.js";
+
+test("date changes keep a valid custom lag or fall back to a complete previous period", () => {
+  const base = { ...software, from: 20, to: 22, compareFrom: 8, geo: 0, omit: ["company/a"] };
+  const shifted = selectPeriod(base, 12, 12);
+  assert.deepEqual(shifted, { ...base, from: 12, to: 12, compareFrom: 0 });
+  assert.equal(prior(shifted).to, 0);
+  for (const [start, end, expected] of [[20, 31, 8], [20, 32, 7], [10, 11, 8]]) {
+    const next = selectPeriod(base, start, end);
+    assert.equal(next.compareFrom, undefined);
+    assert.equal(prior(next).from, expected);
+    assert.equal(prior(next).to, start - 1);
+  }
+  assert.equal(prior(selectPeriod(base, 0, 22)), null);
+  assert.equal(prior(selectPeriod(f, 5, 7)).from, 2);
+});
+
+test("fixed exclusions cover every month, including outside both windows, without double subtraction", () => {
+  const raw = rollingFixture([
+    [100.12345678, 230, 40], [500, 210, 30], [1000, 220, 20], [1100, 250, 10], [900, 240, 3], [],
+  ]);
+  const cut = { ...f, from: 3, to: 3, compareFrom: 1, omit: ["company/co-0", "deal/0-0", "deal/2-1"] };
+  const projected = project(raw, cut, "custom");
+  const points = marketHistory(projected, cut, "custom", "company/co-1");
+  assert.deepEqual(points, marketHistory(raw, cut, "custom", "company/co-1"));
+  assert.deepEqual(points.map((p) => p.total.cap), [270, 240, 20, 260, 243, 0]);
+  assert.deepEqual(points.map((p) => p.total.n), [2, 2, 1, 2, 2, 0]);
+  assert.deepEqual(points.map((p) => p.company.cap), [230, 210, 0, 250, 240, 0]);
+  assert.deepEqual(points.map((p) => p.preliminary), [false, false, false, false, false, true]);
+  const fixed = marketHistory(projected, cut, "m500", "company/co-0");
+  assert.deepEqual(fixed.map((p) => p.total.cap), [370.12345678, 240, 240, 260, 243, 0]);
+  assert.deepEqual(fixed.map((p) => p.company.cap), [100.12345678, 0, 0, 0, 0, 0]);
+});
+
+test("Top 10 reranks by window, leaving outside months and a custom comparison gap as reported", () => {
+  const data = rollingFixture([
+    [135], [110, ...Array(9).fill(200)], [150, 9], [5200],
+    [1200, ...Array(9).fill(500)], [120, 50], [1100],
+  ]);
+  const cut = { ...f, from: 4, to: 5, compareFrom: 1 };
+  const key = "company/co-0";
+  const projected = project(data, cut, "top10");
+  const points = marketHistory(projected, cut, "top10", key);
+  assert.deepEqual(points.map((p) => p.total.cap), [135, 110, 9, 5200, 0, 170, 1100]);
+  assert.deepEqual(points.map((p) => p.company.cap), [135, 110, 0, 5200, 0, 120, 1100]);
+  for (const period of [cut, prior(cut)]) {
+    assert.ok(matchesWindow(points, period, ledger(projected, period), key));
+  }
+  const moved = structuredClone(points);
+  [moved[4], moved[5]] = [moved[5], moved[4]];
+  assert.equal(matchesWindow(moved, cut, ledger(projected, cut), key), false);
+});
+
+test("highlights use in-scope IDs and distinguish unavailable rows, withheld months and zero", () => {
+  const input = fixture();
+  input.deals[0].companyId = input.deals[1].companyId = input.deals[2].companyId = "a";
+  const scoped = marketHistory(input, { ...software, geo: 0 }, "all", "company/a");
+  assert.deepEqual(scoped.map((p) => p.company), [{ n: 1, cap: 200 }, { n: 1, cap: 100 }]);
+  const fallback = marketHistory(input, f, "all", "deal/d3");
+  assert.deepEqual(fallback.map((p) => p.company), [{ n: 0, cap: 0 }, { n: 1, cap: 125 }]);
+  const unloaded = { ...input, deals: null };
+  for (const points of [
+    marketHistory(input, f, "all"),
+    marketHistory(unloaded, f, "all", "company/a"),
+    marketHistory(input, { ...f, band: 0 }, "all", "company/a"),
+  ]) assert.ok(points.every((p) => p.company === null && p.total.n > 0));
+  assert.throws(() => marketHistory(unloaded, f, "m100"));
+  assert.throws(() => marketHistory(input, { ...software, geo: 0, stage: 0 }, "all"));
+  input.deals[0].stage = null;
+  const stage = marketHistory(input, { ...f, stage: 0 }, "m100", "company/a");
+  assert.equal(stage[0].total, null);
+  assert.equal(stage[0].company, null);
+  assert.deepEqual(stage[1].total, { n: 2, cap: 100 });
+  assert.deepEqual(stage[1].company, { n: 0, cap: 0 });
+});
+
+test("preview history audit rejects offsetting one-cent shifts in chart or company values", () => {
+  const data = rollingFixture(Array.from({ length: 27 }, () => [200, 110, 25]));
+  const cut = { ...f, from: 15, to: 26 };
+  const audit = (field) => verifyMarketHistory(data, cut, data.meta.leaves[0], (scope, lens, key) => {
+    const points = marketHistory(data, scope, lens, key);
+    if (field && scope.compareFrom !== undefined && lens === "all") {
+      points[0][field].cap += 1e-8;
+      points[1][field].cap -= 1e-8;
+    }
+    return { points, fits: () => true };
+  });
+  assert.equal(audit().windows, 5 * 7 * 2);
+  for (const field of ["company", "total"]) assert.throws(() => audit(field), /Market history/);
+});
 
 test("every trailing month appears once, including all eleven overlapping windows", () => {
   const data = rollingFixture(

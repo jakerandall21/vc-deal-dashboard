@@ -9,6 +9,7 @@ import { scoped } from "./util";
 import { Icon, Picker, download, share, type Props } from "../Atlas";
 import { Watch, useLibrary } from "../Library";
 import s from "./Research.module.css";
+import interior from "./Interior.module.css";
 
 type Inputs = { p: Props; all: Deal[] };
 export function useInvestorSelection() {
@@ -16,6 +17,29 @@ export function useInvestorSelection() {
     [limit, more] = useState(15);
   return { q, search, limit, more };
 }
+export function InvestorControls({ p }: { p: Props }) {
+  const { role: by, investor: selected, fresh } = p.st;
+  return (
+    <div className={s.tools} data-no-export>
+      {p.previous && (
+        <button
+          className={s.watch}
+          aria-pressed={fresh}
+          onClick={() => p.set({ fresh: fresh ? null : 1, investor: null })}
+        >
+          New vs Prior
+        </button>
+      )}
+      <Picker
+        label="Investor Role"
+        choices={{ leads: "Lead Investors", rounds: "All Participants" }}
+        value={by}
+        onChange={(v) => p.set({ role: v, investor: selected })}
+      />
+    </div>
+  );
+}
+
 export function Investors({
   p,
   all,
@@ -53,37 +77,17 @@ export function Investors({
     .filter((x) => records(x).length && (!fresh || !old || !prior(x.name)))
     .sort((a, b) => records(b).length - records(a).length || a.name.localeCompare(b.name));
   const list = eligible.filter((x) => x.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const current = selected ? eligible.find((x) => x.name === selected) : eligible[0];
+  const current = selected ? eligible.find((x) => x.name === selected) : list[0];
   const shown = list.slice(0, limit);
   const rows = current ? investorHistory(all, current.name, leads) : [];
   const go = (name: string) => p.set({ investor: name, role: by });
-  const coverage = totalRows(all.filter((d) => (leads ? parties(d.leads).length : participants(d).length)));
+  const named = all.filter((d) => (leads ? parties(d.leads).length : participants(d).length)).length;
   const max = list[0] ? records(list[0]).length : 1;
   return (
-    <section className={s.section}>
-      <div className={s.flex}>
-        <h2>Investor Intelligence</h2>
-        <div className={s.tools}>
-          {old && (
-            <button
-              className={s.watch}
-              aria-pressed={fresh}
-              onClick={() => p.set({ fresh: fresh ? null : 1, investor: null })}
-            >
-              New vs Prior
-            </button>
-          )}
-          <Picker
-            label="Investor Role"
-            choices={{ leads: "Lead Investors", rounds: "All Participants" }}
-            value={by}
-            onChange={(v) => p.set({ role: v, investor: selected })}
-          />
-        </div>
-      </div>
+    <section className={`${s.section} ${interior.ranking}`}>
       <p>
-        {fmtN(coverage.n)} of {fmtN(all.length)} rounds have {leads ? "named leads" : "named investors"} ·{" "}
-        {share(coverage.n, all.length)} coverage. Investors may overlap. Each round counts once per name.
+        {leads ? "Lead names" : "Investor names"} recorded for {fmtN(named)} of {fmtN(all.length)} rounds
+        {all.length > 0 && ` (${share(named, all.length)})`}. Each round counts once per name.
       </p>
       <div className={s.investors} data-focused={selected ? "yes" : "no"}>
         <div ref={ranking}>
@@ -216,14 +220,16 @@ export function Investors({
             <p role="status">
               {selected
                 ? selected + " has no qualifying rounds in this ranking."
-                : "No investors in this selection."}
+                : q.trim()
+                  ? "Clear the search to see all investors."
+                  : "No investors in this selection."}
             </p>
           )}
         </div>
       </div>
       <p>
-        New vs Prior means no named appearance in the comparison period for the selected role. Names come from
-        the recorded investor fields. Spelling variants remain separate.
+        {old && "New vs Prior excludes names recorded in the same role in the prior period. "}
+        Spelling variants count as separate names.
       </p>
     </section>
   );
@@ -238,6 +244,7 @@ export function CompanyDesk({ p, all }: Inputs) {
     byID = new Map(choices.map((x) => [x.id, x]));
   const ids = watch ? watched : st.peers;
   const selected = ids.flatMap((id) => byID.get(id) ?? []);
+  const selectedTotal = totalRows(selected.flatMap((c) => c.rounds));
   const unavailable = ids.filter((id) => !byID.has(id));
   const results = choices.filter(
     (c) => !ids.includes(c.id) && c.latest.company.toLowerCase().includes(q.toLowerCase().trim()),
@@ -254,9 +261,15 @@ export function CompanyDesk({ p, all }: Inputs) {
     .sort((a, b) => b.owners.length - a.owners.length);
   const [limit, more] = useState(8);
   return (
-    <section className={s.section}>
+    <section
+      className={`${s.section} ${interior.desk}`}
+      aria-label={watch ? "Watchlist" : "Company Comparison"}
+    >
       <div className={s.flex}>
-        <h2>{watch ? "Watchlist" : "Company Comparison"}</h2>
+        <p>
+          {watch ? "Watchlist saved in this browser." : "Choose two to five companies to compare."} Search results
+          include only rounds in this selection.
+        </p>
         {watch && selected.length >= 2 && (
           <button
             className="txt"
@@ -273,10 +286,6 @@ export function CompanyDesk({ p, all }: Inputs) {
           </button>
         )}
       </div>
-      <p>
-        {watch ? "Follow companies in this browser." : "Select two to five companies."} Only companies with
-        recorded $100M+ rounds in this selection appear.
-      </p>
       {error && <p role="alert">{error}</p>}
       {unavailable.length > 0 && (
         <p>
@@ -324,7 +333,7 @@ export function CompanyDesk({ p, all }: Inputs) {
               }}
             >
               <span>+ {c.latest.company}</span>
-              <small>{fmtDate(c.latest.date)}</small>
+              <small>Latest · {fmtDate(c.latest.date)}</small>
               <b>{fmtCap(c.total.cap)}</b>
             </button>
           ))}
@@ -338,10 +347,9 @@ export function CompanyDesk({ p, all }: Inputs) {
       )}
       {selected.length > 0 && (
         <div data-chart={watch ? "Watchlist" : "Company Comparison"}>
-          <h3>Selected Rounds</h3>
+          <h2 className={interior.subhead}>Selected Rounds</h2>
           <p>
-            {fmtCap(totalRows(selected.flatMap((c) => c.rounds)).cap)} ·{" "}
-            {share(totalRows(selected.flatMap((c) => c.rounds)).cap, p.l.cur.total.cap)} of selected capital
+            {fmtCap(selectedTotal.cap)} · {share(selectedTotal.cap, p.l.cur.total.cap)} of selected capital
           </p>
           {selected.map((c) => (
             <button
@@ -438,6 +446,11 @@ export function ProfileTools({ p, deal }: { p: Props; deal: Deal }) {
       >
         {full ? "Manage Comparison (5/5)" : "Compare"} <Icon name="arrow" />
       </button>
+      {deal.companyId && (
+        <button className="txt" onClick={() => p.model("company/" + deal.companyId)}>
+          Exclude Company
+        </button>
+      )}
     </div>
   );
 }

@@ -25,6 +25,11 @@ with sync_playwright() as pw:
     page.route("**/api/data/**", mock)
     for view, query in [
         ("market", "v=overview"),
+        ("highlight", "v=overview&pin=d83-0"),
+        ("table", "v=overview&pin=d83-0"),
+        ("research", "v=overview"),
+        ("industry", "v=industries"),
+        ("company", "v=deals&deal=d83-0"),
         ("model", "v=overview"),
         ("receipt", "v=overview"),
         ("structure", "v=explore&chart=structure"),
@@ -39,6 +44,10 @@ with sync_playwright() as pw:
         expect(page.get_by_role("region", name="Data Scope")).to_contain_text("$5.70B")
         page.evaluate("document.fonts.ready")
         assert time.monotonic() - start < 6, "Warm local load exceeded 6 seconds"
+        if view in ("table", "research"):
+            label = "View Data Table" if view == "table" else "Research"
+            page.get_by_role("button", name=label, exact=True).click()
+            expect(page.get_by_role("dialog")).to_be_visible()
         if view in ("receipt", "model"):
             start = time.monotonic()
             label = "Model Scenario" if view == "model" else "Calculation"
@@ -52,14 +61,15 @@ with sync_playwright() as pw:
             assert page.evaluate("document.documentElement.scrollWidth") <= width, (view, width, "overflow")
             assert page.evaluate("""() => {
               const r = [...document.querySelectorAll('nav[aria-label=Views] button')].map(n=>n.getBoundingClientRect());
-              return r.length===5 && r.every((x,i)=>x.right<=innerWidth+1 && x.height>=24 && (!i || x.left>=r[i-1].right-1));
+              return r.length===4 && r.every((x,i)=>x.right<=innerWidth+1 && x.height>=24 && (!i || x.left>=r[i-1].right-1));
             }"""), (view, width, "navigation")
             if view == "market":
                 geometry = page.evaluate("""() => {
                   const box = sel => document.querySelector(sel).getBoundingClientRect();
-                  const amount=box('.fact .amount'), chart=box('.hero > :last-child');
-                  const concentration=box('[aria-label="Capital Concentration"]');
-                  return [chart.left>=amount.right-1, chart.top>=amount.bottom,concentration.top>=chart.bottom-1];
+                  const amount=box('[aria-label="Chart Measure"]'), chart=box('[aria-label="Inspect Monthly History"]');
+                  const split=box('[aria-label="Industry Breakdown"]'), deals=box('[aria-label="Largest Financings"]');
+                  return [deals.left>=split.right-1, deals.top>=split.bottom-1,chart.top>=amount.bottom-1 &&
+                     chart.width>=0.98*box('main').width && chart.height>=150 && split.top>=chart.bottom-1];
                 }""")
                 assert geometry[2] and (geometry[0] or geometry[1]), (width, geometry)
                 if width in (1280, 320):

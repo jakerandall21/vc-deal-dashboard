@@ -10,6 +10,7 @@ import type { Deal } from "@/lib/types";
 import { totalRows } from "@/lib/ledger";
 import { pages } from "../state";
 import { Icon, type Props } from "../Atlas";
+import interior from "./Interior.module.css";
 
 // Neutral geometric identifiers, never fetched company logos.
 export function Mark({ deal }: { deal: Deal }) {
@@ -139,11 +140,13 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           </button>
         </div>
       </div>
-      <section className="identity">
+      <section className={`identity ${interior.identity}`}>
         <Mark deal={deal} />
         <div>
-          <h1>{deal.company}</h1>
-          <ProfileTools p={props} deal={deal} />
+          <div className={interior.heading}>
+            <h1>{deal.company}</h1>
+            <ProfileTools p={props} deal={deal} />
+          </div>
           {new Set(history.map((d) => d.company)).size > 1 && (
             <p>
               Also recorded as{" "}
@@ -152,11 +155,6 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
                 .join(" · ")}{" "}
               · Same Company ID
             </p>
-          )}
-          {deal.companyId && (
-            <button className="txt" onClick={() => props.model("company/" + deal.companyId)}>
-              Exclude Company
-            </button>
           )}
           {deal.desc && <p>{deal.desc}</p>}
         </div>
@@ -206,7 +204,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           className="history"
           data-history="all"
           data-scope={
-            "All Recorded $100M+ Rounds · " +
+            `All Recorded ${fmtCap(meta.dealFloor)}+ Rounds · ` +
             monthLabel(meta.months[0]) +
             " to " +
             monthLabel(meta.dataEnd) +
@@ -219,8 +217,17 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
-            All recorded {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before filters
-            and exclusions
+            All {fmtCap(meta.dealFloor)}+ rounds since {monthLabel(meta.months[0])} · before filters and
+            exclusions
+            <span className={interior.selected} data-no-export>
+              <strong>
+                {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"}
+              </strong>{" "}
+              in selection
+              {st.desk === "investors" && st.investor
+                ? ` · ${st.role === "leads" ? "Led by" : "With"} ${st.investor}`
+                : ""}
+            </span>
           </p>
           <div className="events">
             {history.map((d) => (
@@ -236,10 +243,6 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
                 </strong>
               </button>
             ))}
-          </div>
-          <div className="historyfoot">
-            {fmtCap(selected.cap)} in {selected.n} {selected.n === 1 ? "round" : "rounds"} within the
-            selection
           </div>
         </section>
       </div>

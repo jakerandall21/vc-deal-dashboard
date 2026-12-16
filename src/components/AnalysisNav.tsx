@@ -3,7 +3,7 @@ import { Dialog, Icon, type Props } from "./Atlas";
 import { themes } from "@/lib/classification";
 import s from "./AnalysisNav.module.css";
 
-// The same directory drives the desktop shortcuts, mobile picker and Overview.
+// The same directory drives the header, desktop shortcuts and mobile picker.
 const groups = [
   {
     name: "Market",
@@ -52,13 +52,13 @@ export function analysisLocation(chart: string) {
   return { group, report };
 }
 
-export function AnalysisNav({ p, overview = false }: { p: Props; overview?: boolean }) {
+export function AnalysisNav({ p, launcher = false }: { p: Props; launcher?: boolean }) {
   const { st, set, data } = p;
   const [open, show] = useState(false);
   const { group, report } = analysisLocation(st.chart);
   function visit(chart: string) {
     show(false);
-    if (!overview && chart === st.chart) return;
+    if (!launcher && chart === st.chart) return;
     set({
       v: "explore",
       chart,
@@ -68,50 +68,49 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
       ...(chart === "themes" && st.theme ? { topic: st.theme, theme: null, without: null } : {}),
     });
   }
-  const shortcuts = overview
-    ? [groups[0].reports[1], groups[1].reports[0], groups[2].reports[0], groups[0].reports[2]]
-    : group.name === "Data"
-      ? []
-      : group.reports.filter(([id]) => id !== st.chart);
+  const shortcuts = group.name === "Data" ? [] : group.reports.filter(([id]) => id !== st.chart);
   const theme = themes.find((x) => x.id === st.topic);
   return (
-    <div className={overview ? s.quick : s.heading}>
-      {!overview && (
-        <div>
-          <h1>{report[1]}</h1>
-          <p>
-            {st.chart === "themes" && theme ? (st.without ? "Without " : "With ") + theme.name + " · " : ""}
-            {report[2]}
-          </p>
-        </div>
-      )}
-      <div className={s.actions}>
-        {overview && <strong>Research</strong>}
-        {shortcuts.map(([id, name]) => (
-          <button key={id} className="txt" onClick={() => visit(id)}>
-            {name}
-            {overview && <Icon name="arrow" />}
-          </button>
-        ))}
-        <button className={s.browse} aria-haspopup="dialog" onClick={() => show(true)}>
-          All Reports <Icon name="down" />
+    <>
+      {launcher ? (
+        <button className={s.launcher} aria-haspopup="dialog" title="Research" onClick={() => show(true)}>
+          <Icon name="reports" /> Research
         </button>
-      </div>
-      {!overview && (
-        <label className={s.choice}>
-          Switch Report <Icon name="down" />
-          <select aria-label="Research View" value={st.chart} onChange={(e) => visit(e.target.value)}>
-            {groups.map((g) => (
-              <optgroup key={g.name} label={g.name}>
-                {g.reports.map(([id, title]) => (
-                  <option key={id} value={id}>
-                    {title}
-                  </option>
-                ))}
-              </optgroup>
+      ) : (
+        <div className={s.heading}>
+          <div>
+            <h1>{report[1]}</h1>
+            <p>
+              {st.chart === "themes" && theme ? (st.without ? "Without " : "With ") + theme.name + " · " : ""}
+              {report[2]}
+            </p>
+          </div>
+          <div className={s.actions}>
+            {shortcuts.map(([id, name]) => (
+              <button key={id} className="txt" onClick={() => visit(id)}>
+                {name}
+              </button>
             ))}
-          </select>
-        </label>
+            <button className={s.browse} aria-haspopup="dialog" onClick={() => show(true)}>
+              All Reports <Icon name="down" />
+            </button>
+          </div>
+
+          <label className={s.choice}>
+            Switch Report <Icon name="down" />
+            <select aria-label="Research View" value={st.chart} onChange={(e) => visit(e.target.value)}>
+              {groups.map((g) => (
+                <optgroup key={g.name} label={g.name}>
+                  {g.reports.map(([id, title]) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </div>
       )}
       {open && (
         <Dialog title="Research" close={() => show(false)}>
@@ -122,7 +121,7 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
                 {g.reports.map(([id, title, detail]) => (
                   <button
                     key={id}
-                    aria-current={!overview && st.chart === id ? "page" : undefined}
+                    aria-current={st.view === "explore" && st.chart === id ? "page" : undefined}
                     onClick={() => visit(id)}
                   >
                     <b>
@@ -136,6 +135,6 @@ export function AnalysisNav({ p, overview = false }: { p: Props; overview?: bool
           </div>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

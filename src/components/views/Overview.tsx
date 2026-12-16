@@ -1,357 +1,678 @@
-import { Spotlight } from "./Structure";
-import { AnalysisNav } from "../AnalysisNav";
-import { Rolling } from "./Rolling";
-import type { ReactNode } from "react";
-import { fmtCap, fmtN, fmtMeasure } from "@/lib/format";
-import { rangeText } from "./util";
+import { useMemo, useState } from "react";
+import { fmtCap, fmtN, fmtMeasure, fmtMillions, fmtDate } from "@/lib/format";
+import { filterText, rangeText, scoped } from "./util";
 import {
   balanced,
-  unknownStage,
+  exact,
+  filterRows,
   partition,
   prior,
-  totalRows,
   rowScope,
+  splitLeaf,
+  totalRows,
   type Slice,
-  type Ledger,
 } from "@/lib/ledger";
+import { monthLabel, supported } from "@/lib/query";
+import { marketHistory, matchesWindow, selectPeriod, type HistoryPoint } from "@/lib/marketHistory";
+import { study, source } from "@/lib/intelligence";
+import { bySize, lensLabels, exclusionKeys } from "@/lib/surface";
+import { companyKey } from "@/lib/research";
 import { themes } from "@/lib/classification";
-import { Funding } from "../charts/Funding";
-import { supported } from "@/lib/query";
-import { mixKeys } from "../state";
-import { Icon, RowStatus, Picker, Change, ratio, share, colors, type Props } from "../Atlas";
-import { useHighlight } from "../useHighlight";
-import { DealPreview } from "./Deals";
+import type { Deal, Filters } from "@/lib/types";
+import { HistoryPlot } from "../charts/HistoryPlot";
+import { ScenarioLine } from "../Scenario";
+import { Scope } from "../Scope";
+import { clear, mixKeys } from "../state";
+import { Change, Dialog, Icon, RowStatus, download, share, type Props } from "../Atlas";
+import s from "./Market.module.css";
 
-function tiles(
-  parts: Slice[],
-  props: Props,
-  select: (id: string) => void,
-  highlight: ReturnType<typeof useHighlight>,
-  x = 0,
-  y = 0,
-  w = 100,
-  h = 100,
-): ReactNode {
-  if (!parts.length) return null;
-  const measure = props.st.f.measure;
-  const value = (d: Slice) => d.total[measure];
-  if (parts.length === 1) {
-    const r = parts[0],
-      i = paletteIndex(props, r.id),
-      q = share(value(r), props.l.cur.total[measure]);
-    // Tiny marks have the same action on their full-size adjacent list row.
-    if (w < 10 || h < 12)
-      return (
-        <div
-          key={r.id}
-          {...highlight(r.id)}
-          aria-hidden
-          className="tile"
-          style={{
-            left: x + "%",
-            top: y + "%",
-            width: w + "%",
-            height: h + "%",
-            padding: 0,
-            backgroundColor: colors[i],
-          }}
-        />
-      );
-    return (
-      <button
-        key={r.id}
-        {...highlight(r.id)}
-        style={{ left: x + "%", top: y + "%", width: w + "%", height: h + "%", backgroundColor: colors[i] }}
-        className={"tile " + (i === 0 ? "deep" : "")}
-        title={r.name + " · " + fmtMeasure(value(r), measure)}
-        onClick={() => select(r.id)}
-      >
-        <span>{r.name}</span>
-        <strong>{q}</strong>
-      </button>
-    );
-  }
-  const total = parts.reduce((a, b) => a + value(b), 0);
-  let j = 1,
-    v = value(parts[0]);
-  while (j < parts.length - 1 && v + value(parts[j]) / 2 < total / 2) v += value(parts[j++]);
-  const f = v / total,
-    a = parts.slice(0, j),
-    b = parts.slice(j);
-  return w * 1.8 >= h ? (
-    <>
-      {tiles(a, props, select, highlight, x, y, w * f, h)}
-      {tiles(b, props, select, highlight, x + w * f, y, w * (1 - f), h)}
-    </>
-  ) : (
-    <>
-      {tiles(a, props, select, highlight, x, y, w, h * f)}
-      {tiles(b, props, select, highlight, x, y + h * f, w, h * (1 - f))}
-    </>
+function period(p: Props, f: Filters) {
+  return rangeText(p.data.meta, f).replace(" to ", " – ");
+}
+function marketName(p: Props) {
+  const { meta } = p.data,
+    { f } = p.st;
+  return (
+    [
+      meta.branches.find((x) => x.id === f.branch)?.name,
+      meta.leaves.find((x) => x.id === f.leaf)?.name,
+      f.geo !== null && meta.geos[f.geo].name,
+      f.stage !== null && meta.stages[f.stage].name,
+      f.band !== null && meta.bands[f.band].name,
+    ]
+      .filter(Boolean)
+      .join(" / ") || "Global VC"
   );
 }
-function paletteIndex({ data: { meta }, st: { f, mix } }: Props, id: string) {
-  const list =
-    mix === "stage"
-      ? meta.stages
-      : mix === "geo"
-        ? meta.geos
-        : mix === "band"
-          ? meta.bands
-          : f.branch
-            ? meta.leaves.filter((l) => l.branch === f.branch)
-            : meta.branches;
-  return id === "U"
-    ? 7
-    : Math.max(
-        0,
-        list.findIndex((x) => x.id === id),
-      ) % 7;
-}
-function Allocation(props: Props) {
-  const { data, st, set, l } = props,
-    { mix: requested, f } = st,
-    m = f.measure;
-  const before = prior(f);
-  const controls = ["Industry", "Stage", "Geography", "Size", "Theme"];
-  const available = (k: typeof requested) => (k === "theme" ? !l.below : supported(f, k));
-  const mix = available(requested)
-    ? requested
-    : (mixKeys.find((k) => available(k) && k !== "theme" && (k === "leaf" ? !f.leaf : f[k] === null)) ??
-      "stage");
-  const effective = mix === requested ? props : { ...props, st: { ...st, mix } };
-  function select(id: string) {
-    if (mix === "leaf") {
-      props.inspect({ kind: f.branch ? "leaf" : "branch", id });
-    } else if (mix === "theme") set({ v: "explore", chart: "themes", topic: id, without: null, theme: null });
-    else
-      set({
-        [mix === "stage" ? "st" : mix]: f[mix] === null ? id : null,
-        theme: mix === "band" && id !== "ge100" ? null : st.theme,
-      });
-  }
-  const highlight = useHighlight();
-  function body() {
-    if (mix === "theme") {
-      if (l.below || !data.deals) return <RowStatus data={data} l={l} />;
-      const denominator = l.recorded[m];
-      if (!denominator) return <p>No eligible rounds.</p>;
-      return (
-        <>
-          <p>
-            {fmtCap(data.meta.dealFloor)}+ rounds · {fmtMeasure(denominator, m)}{" "}
-            {m === "n" ? "deals" : "invested"} · Themes may overlap
-          </p>
-          {themes.map((t) => {
-            const value = totalRows(rowScope(l.rows, t.id, null))[m],
-              q = share(value, denominator);
-            return (
-              <button className="band" key={t.id} onClick={() => select(t.id)}>
-                <span>{t.name}</span>
-                <i>
-                  <b style={{ width: (100 * value) / denominator + "%" }} />
-                </i>
-                <strong>{fmtMeasure(value, m)}</strong>
-                {q}
-              </button>
-            );
-          })}
-        </>
-      );
-    }
-
-    if (mix === "stage" && (unknownStage(data, f) || (before && unknownStage(data, before))))
-      return <p>An excluded round has no mapped stage. Restore All Rounds to compare stages.</p>;
-    const parts = partition(data, f, mix);
-    if (!parts)
-      return (
-        <p>
-          Choose one of geography, stage or size to see industries.{" "}
-          <button className="txt" onClick={props.editFilters}>
-            Edit Market Filters
+function MarketHeader({ p }: { p: Props }) {
+  const {
+    st: { f, theme, lens },
+    editFilters,
+    editPeriod,
+    set,
+  } = p;
+  const active = !!(
+    f.branch ||
+    f.geo !== null ||
+    f.stage !== null ||
+    f.band !== null ||
+    theme ||
+    lens !== "all"
+  );
+  return (
+    <div className={s.top}>
+      <div className={s.filter} role="region" aria-label="Market Filters" id="market-filters" tabIndex={-1}>
+        <h1>{marketName(p)}</h1>
+        <button onClick={editPeriod} aria-haspopup="dialog" aria-label={"Period · " + period(p, f)}>
+          {period(p, f)} <Icon name="down" />
+        </button>
+        <button onClick={editFilters} aria-haspopup="dialog">
+          <Icon name="filters" />
+          Filters
+        </button>
+        {active && (
+          <button aria-label="Clear All Filters" onClick={() => set({ ...clear, ex: null })}>
+            Clear
           </button>
-        </p>
-      );
-    if (!balanced(parts, l)) return <p role="alert">Breakdown differs from the cube. See Methods.</p>;
-    if (!l.cur.total[m]) return <p>No disclosed deals in this selection.</p>;
-    if (mix !== "band") parts.sort((a, b) => b.total[m] - a.total[m]);
-    const old = before ? partition(data, before, mix) : null;
-    return (
-      <>
-        {mix === "band" && st.theme && <p>Selecting a band under $100M clears the list theme.</p>}
-        <div className="split">
-          <div className="map">
-            {tiles(
-              parts.filter((r) => r.total[m] > 0),
-              effective,
-              select,
-              highlight,
-            )}
-          </div>
-          <div className="list">
-            <div className="item labels">
-              <span>Category</span>
-              <span>{m === "cap" ? "Capital" : "Deals"}</span>
-              <span>Share</span>
-              <span>Change</span>
-            </div>
-            {parts.map((r) => (
-              <button className="item" key={r.id} {...highlight(r.id)} onClick={() => select(r.id)}>
-                <span>
-                  <i style={{ background: colors[paletteIndex(effective, r.id)] }} />
-                  {r.name}
+        )}
+      </div>
+      <Scope p={p} edit={p.editFilters} />
+    </div>
+  );
+}
+function Headline({ p, select }: { p: Props; select: (a: number, b: number) => void }) {
+  const {
+    l,
+    previous,
+    st: { f },
+    data: { meta },
+    set,
+  } = p;
+  const last = meta.months.length - 1;
+  const ytd = last - Number(meta.dataEnd.slice(5)) + 1;
+  const presets: [string, number][] = [
+    ["1M", last],
+    ["3M", last - 2],
+    ["YTD", ytd],
+    ["12M", last - 11],
+    ["3Y", last - 35],
+    ["All", 0],
+  ];
+  const old = prior(f);
+  const chosen = presets.find(
+    ([k, i]) => i === f.from && f.to === last && (k !== "YTD" || i !== last - 11),
+  )?.[0];
+  return (
+    <div className={s.summary}>
+      <div className={s.values} role="group" aria-label="Chart Measure">
+        {(["cap", "n"] as const).map((m) => {
+          const title = m === "cap" ? "Capital Invested" : "Deal Count";
+          const now = l.cur.total[m],
+            before = previous?.cur.total[m];
+          return (
+            <div key={m} className={s.measure} data-active={f.measure === m}>
+              <button
+                className={s.metric}
+                title={"Chart " + title}
+                aria-pressed={f.measure === m}
+                onClick={() => set({ ms: m })}
+              >
+                <span>{title}</span>
+                <b>{fmtMeasure(now, m)}</b>
+              </button>
+              <button
+                className={s.delta}
+                onClick={() => p.explain(m)}
+                title={exact(l.cur.total) + (previous ? " vs " + exact(previous.cur.total) : "")}
+              >
+                <span className={s.sr}>
+                  Explain {title} · {exact(l.cur.total)} ·{" "}
                 </span>
-                <b>{fmtMeasure(r.total[m], m)}</b>
-                <span>{share(r.total[m], l.cur.total[m])}</span>
-                <Change value={r.total[m]} old={old?.find((x) => x.id === r.id)?.total[m]} />
+                {before !== undefined && before !== 0 ? (
+                  <Change value={now} old={before} />
+                ) : (
+                  <Icon name="info" />
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <div className={s.dates}>
+        <div role="group" aria-label="Period Presets" data-no-export>
+          {presets
+            .filter(([, i]) => i >= 0)
+            .map(([k, i]) => (
+              <button
+                key={k}
+                aria-pressed={k === chosen}
+                title={period(p, { ...f, from: i, to: last })}
+                onClick={() => select(i, last)}
+              >
+                {k}
               </button>
             ))}
-          </div>
         </div>
-      </>
-    );
+        <button className={s.against} onClick={p.editPeriod} aria-haspopup="dialog">
+          {old ? "Compare · " + period(p, old) : "No Earlier Period"} <Icon name="down" />
+        </button>
+      </div>
+    </div>
+  );
+}
+function Breakdown({ p }: { p: Props }) {
+  const {
+    l,
+    data,
+    st: { f },
+    set,
+  } = p;
+  const m = f.measure;
+  const mix = p.st.mix;
+  const labels = {
+    leaf: f.leaf ? "Round Coverage" : f.branch ? "Sub-Industries" : "Industry Breakdown",
+    stage: "Stage Breakdown",
+    geo: "Geography",
+    band: "Deal Size",
+    theme: "Themes",
+  };
+  const title = labels[mix];
+  const denominator = mix === "theme" ? l.recorded[m] : l.cur.total[m];
+  const caption =
+    mix === "theme"
+      ? "Share of Recorded $100M+ " + (m === "cap" ? "Capital" : "Deals") + " · Themes May Overlap"
+      : mix === "leaf" && f.leaf
+        ? "Recorded $100M+ Rounds and Remainder"
+        : "Share of " + (m === "cap" ? "Capital" : "Deals");
+  const parts =
+    mix === "theme"
+      ? l.below || !data.deals
+        ? null
+        : themes.map(
+            ({ id, name }) =>
+              ({ id, name, total: totalRows(rowScope(l.rows, id, null)), trend: [] }) as Slice,
+          )
+      : mix === "leaf" && f.leaf
+        ? splitLeaf(data, f, l)
+        : partition(data, f, mix);
+  function enter(row: Slice) {
+    if (mix === "theme")
+      return set({ v: "explore", chart: "themes", topic: row.id, theme: null, without: null });
+    if (mix !== "leaf")
+      return set({
+        [mix === "stage" ? "st" : mix]: f[mix] === null ? row.id : null,
+        theme: mix === "band" && row.id !== "ge100" ? null : p.st.theme,
+      });
+    if (f.leaf)
+      return set({ v: "deals", theme: null, backTheme: p.st.theme, seg: row.id === "all" ? null : row.id });
+    return set({ v: "industries", ...(f.branch ? { l: row.id } : { b: row.id }) });
   }
   return (
-    <section
-      className="section"
-      data-scope={mix === "theme" ? "All $100M+ Records · Themes May Overlap" : "Selected Market"}
-      data-chart={controls[mixKeys.indexOf(mix)] + (m === "cap" ? " · Capital Allocation" : " · Deal Mix")}
-    >
-      <div className="row">
-        <h2>{m === "cap" ? "Capital Allocation" : "Deal Mix"}</h2>
-        <div className="tabs">
-          {mixKeys.map((key, i) => (
-            <button
-              aria-pressed={mix === key}
-              disabled={!available(key)}
-              title={!available(key) ? "Unavailable with this market selection" : undefined}
-              key={key}
-              onClick={() => set({ mix: key })}
-            >
-              {controls[i]}
-            </button>
-          ))}
-        </div>
-      </div>
-      {mixKeys.some((k) => !available(k)) && (
-        <p className="small">
-          {l.below ? "Themes require $100M+ records. " : ""}
-          {mixKeys.some((k) => k !== "theme" && !available(k))
-            ? "Industry supports one additional filter. "
-            : ""}
-          <button className="txt" onClick={props.editFilters}>
-            Edit Market Filters
+    <section aria-label={title} data-chart={title} data-scope={caption}>
+      <div className={s.heading} data-no-export>
+        <h2 className={s.breakdown}>
+          {title} <Icon name="down" />
+          <select aria-label="Breakdown" value={mix} onChange={(e) => set({ mix: e.target.value })}>
+            {mixKeys.map((k) => (
+              <option key={k} value={k} disabled={k === "theme" ? l.below : !supported(f, k)}>
+                {labels[k]}
+              </option>
+            ))}
+          </select>
+        </h2>
+        {mix === "leaf" && (
+          <button onClick={() => set({ v: "industries" })} aria-label="Explore Industries" data-no-export>
+            Industries <Icon name="arrow" />
           </button>
-        </p>
+        )}
+      </div>
+      {!parts ? (
+        mix === "theme" || (mix === "leaf" && f.leaf) ? (
+          <RowStatus data={data} l={l} />
+        ) : (
+          <p>
+            {mix === "stage" && supported(f, "stage")
+              ? "An excluded round has no mapped stage. Restore All Rounds to see stages."
+              : "Industry supports one of stage, geography or size."}{" "}
+            <button className="txt" onClick={p.editFilters}>
+              Edit Filters
+            </button>
+          </p>
+        )
+      ) : mix !== "theme" && !balanced(parts, l) ? (
+        <p role="alert">Breakdown differs from the market. Check Methods.</p>
+      ) : !(mix === "theme" ? l.recorded.n : l.cur.total.n) ? (
+        <p>{mix === "theme" ? "No recorded $100M+ deals." : "No disclosed deals in this selection."}</p>
+      ) : (
+        <>
+          <div className={s.caption} data-no-export>{caption}</div>
+          {parts
+            .sort((a, b) => b.total[m] - a.total[m])
+            .map((row) => {
+              const fraction = share(row.total[m], denominator);
+              const content = (
+                <>
+                  <span>{row.name}</span>
+                  <i aria-hidden>
+                    <i style={{ width: (denominator ? (100 * row.total[m]) / denominator : 0) + "%" }} />
+                  </i>
+                  <b>{fmtMeasure(row.total[m], m)}</b>
+                  <span>{fraction}</span>
+                </>
+              );
+              return row.residual ? (
+                <div key={row.id} className={s.industry} title={exact(row.total)}>
+                  {content}
+                </div>
+              ) : (
+                <button
+                  key={row.id}
+                  className={s.industry}
+                  title={exact(row.total)}
+                  onClick={() => enter(row)}
+                >
+                  {content}
+                </button>
+              );
+            })}
+        </>
       )}
-      {body()}
     </section>
   );
 }
-export function Overview(props: Props) {
-  const { st, set, data, l, previous } = props,
-    { f } = st,
-    m = f.measure,
-    cur = l.cur.total,
-    old = previous?.cur.total;
+function companyLabel(d: Deal) {
+  return d.companyId ? d.company : d.company + " · " + fmtDate(d.date);
+}
+function Financings({ p, active, exclude }: { p: Props; active: Deal | undefined; exclude: () => void }) {
+  const { st, set, l, data } = p;
+  const rows = rowScope(l.rows, st.theme, st.segment).sort(bySize);
+  const theme = themes.find((x) => x.id === st.theme)?.name;
+  const cap = totalRows(rows);
+  const coverage =
+    fmtCap(data.meta.dealFloor) +
+    "+ · " +
+    fmtN(rows.length) +
+    (rows.length === 1 ? " Round" : " Rounds") +
+    " · " +
+    fmtCap(cap.cap) +
+    (theme ? " · " + theme : "");
+  return (
+    <section aria-label="Largest Financings" data-chart="Largest Financings" data-scope={coverage}>
+      <div className={s.heading} data-no-export>
+        <h2>Largest Financings</h2>
+        <button
+          aria-label="View All Companies"
+          data-no-export
+          onClick={() => set({ v: "deals", sort: null })}
+        >
+          Companies <Icon name="arrow" />
+        </button>
+      </div>
+      {l.below || !data.deals ? (
+        <RowStatus l={l} data={data} />
+      ) : (
+        <>
+          <div className={s.caption} data-no-export>
+            {coverage}
+            {rows.length > 0 && (
+              <span className={s.tip} data-no-export>
+                {active ? "Highlighted in Coral" : "Select to Highlight"}
+              </span>
+            )}
+          </div>
+          {!rows.length ? (
+            <p>No matching $100M+ rounds.</p>
+          ) : (
+            rows.slice(0, 7).map((d) => {
+              const selected = active && companyKey(active) === companyKey(d);
+              const label = selected
+                ? st.lens === "all" || st.lens === "custom"
+                  ? "Exclude "
+                  : "Model Exclusion for "
+                : "Highlight ";
+              return (
+                <div className={s.financing} key={d.id} data-selected={!!selected}>
+                  <button
+                    disabled={p.blocked}
+                    title={
+                      label +
+                      (d.companyId ? "Company’s $100M+ Rounds" : "This Round") +
+                      " · $" +
+                      fmtMillions(d.size) +
+                      "M"
+                    }
+                    onClick={() => {
+                      if (selected) return exclude();
+                      set({ pin: d.id });
+                      document.getElementById("monthly-history")?.scrollIntoView({ block: "nearest" });
+                    }}
+                  >
+                    <span>
+                      <span className={s.sr} data-no-export>
+                        {label}
+                      </span>
+                      {d.company}
+                    </span>
+                    <time dateTime={d.date}>{fmtDate(d.date)}</time>
+                    <b>
+                      {d.est ? "Est. " : ""}
+                      {fmtCap(d.size)}
+                    </b>
+                  </button>
+                  <button
+                    data-no-export
+                    aria-label={"Open " + d.company + " · " + fmtDate(d.date)}
+                    title="View Company and Round"
+                    onClick={() => set({ v: "deals", deal: d.id, origin: "overview" })}
+                  >
+                    <Icon name="right" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function MonthlyTable({
+  p,
+  points,
+  active,
+  close,
+}: {
+  p: Props;
+  points: HistoryPoint[];
+  active: Deal | undefined;
+  close: () => void;
+}) {
+  const {
+    st: { f, lens },
+    data: { meta },
+  } = p;
   const before = prior(f);
-  const avg = ratio(cur.cap, cur.n);
-  const big = (scope: Ledger | null) =>
-    scope?.eligible ? ratio(scope.eligible.cap, scope.cur.total.cap) : null;
-  const portion = big(l);
+  const ranked = lens === "top10" || lens === "top50";
+  function windowName(i: number) {
+    if (i >= f.from && i <= f.to) return "Selected";
+    if (before && i >= before.from && i <= before.to) return "Comparison";
+    return ranked ? "Unadjusted" : "History";
+  }
+  const name = active ? companyLabel(active) : "";
+  const fields = [
+    "Month",
+    "Period Role",
+    "Capital ($M)",
+    "Deals",
+    ...(active ? [name + " ($M)", name + " Rounds"] : []),
+    "Preliminary",
+  ];
+  return (
+    <Dialog title="Monthly History" close={close}>
+      <p>
+        {filterText(meta, f)} · {lensLabels[lens]} · {period(p, f)}
+        {before ? " vs " + period(p, before) : ""}
+      </p>
+      {active && <p>{name} · Matching $100M+ Records Only</p>}
+      <button
+        className="txt"
+        onClick={() =>
+          download(
+            scoped(
+              [
+                fields,
+                ...points.map(({ month, total, company, preliminary }, i) => [
+                  month,
+                  windowName(i),
+                  total?.cap ?? "Withheld",
+                  total?.n ?? "Withheld",
+                  ...(active ? [company?.cap ?? "Withheld", company?.n ?? "Withheld"] : []),
+                  preliminary ? "Yes" : "No",
+                ]),
+              ],
+              p,
+            ),
+            "atlas-monthly-history",
+          )
+        }
+      >
+        <Icon name="export" />
+        Export Monthly Data
+      </button>
+      <div className={s.table} tabIndex={0} role="region" aria-label="Monthly Values">
+        <table>
+          <thead>
+            <tr>
+              {fields.map((v) => (
+                <th key={v} scope="col">
+                  {v}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {points.map(({ month, total, company, preliminary }, i) => (
+              <tr key={month} data-current={windowName(i) === "Selected"}>
+                <th scope="row">{monthLabel(month)}</th>
+                <td>{windowName(i)}</td>
+                <td>{total ? fmtMillions(total.cap) : "Withheld"}</td>
+                <td>{total ? fmtN(total.n) : "Withheld"}</td>
+                {active && (
+                  <>
+                    <td>{company ? fmtMillions(company.cap) : "Withheld"}</td>
+                    <td>{company ? fmtN(company.n) : "Withheld"}</td>
+                  </>
+                )}
+                <td>{preliminary ? "Yes" : "No"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Dialog>
+  );
+}
+
+export function Overview(props: Props) {
+  const { data, st, set, gaps, blocked } = props;
+  const { f, lens } = st;
+  const { meta } = data;
+  const [draft, preview] = useState<Filters | null>(null);
+  const [open, table] = useState(false);
+  const [issue, report] = useState<{ scope: string; message: string } | null>(null);
+  const scope = JSON.stringify([f, lens, st.pin, st.theme]);
+  const warning = issue?.scope === scope ? issue.message : "";
+  function warn(message: string) {
+    report(message ? { scope, message } : null);
+  }
+  const canModel = !!data.deals && !blocked;
+  const projected = useMemo(
+    () => (draft && canModel ? study(data, draft, lens, gaps) : null),
+    [data, draft, lens, gaps, canModel],
+  );
+  const p: Props = projected?.current
+    ? {
+        ...props,
+        st: { ...st, f: projected.f },
+        l: projected.current,
+        previous: projected.previous,
+        data: projected.data,
+      }
+    : props;
+  const selection = p.st.f;
+  const old = prior(selection);
+  const active = useMemo(() => {
+    if (!st.pin || !canModel || props.l.below) return;
+    // A pinned series survives date changes. Only a record in this market
+    // can introduce a trace. List-only tags never shrink its market denominator.
+    const d = filterRows(source(data), { ...f, from: 0, to: meta.months.length - 1 }).find(
+      (d) => d.id === st.pin,
+    );
+    return d && rowScope([d], st.theme, st.segment)[0];
+  }, [st.pin, st.theme, st.segment, canModel, props.l.below, data, f, meta]);
+  const key = active ? companyKey(active) : null;
+  const history = useMemo(() => {
+    try {
+      return marketHistory(data, selection, lens, key);
+    } catch {
+      return null;
+    }
+  }, [data, selection, lens, key]);
+  const valid =
+    history &&
+    matchesWindow(history, selection, p.l, key) &&
+    (!old || (p.previous && matchesWindow(history, old, p.previous, key)));
+  const trace = key ? totalRows(p.l.rows.filter((d) => companyKey(d) === key)) : null;
+  const ranked = lens === "top10" || lens === "top50";
+  function cancel() {
+    preview(null);
+    warn("");
+  }
+  function select(a: number, b: number) {
+    cancel();
+    const next = selectPeriod(f, a, b);
+    if (lens !== "all") {
+      const check = study(data, next, lens, gaps);
+      if (check.error) return warn(check.error);
+    }
+    set({
+      from: meta.months[a],
+      to: meta.months[b],
+      compare: next.compareFrom === undefined ? null : meta.months[next.compareFrom],
+    });
+  }
+  function exclude() {
+    if (!key) return;
+    const keys = [...new Set([...(f.omit ?? []), key])].sort();
+    if ((lens !== "custom" && lens !== "all") || !exclusionKeys(keys)) return props.model(key);
+    const result = study(data, { ...f, omit: keys }, "custom", gaps);
+    if (result.error) return warn(result.error);
+    set({ ex: "custom", omit: JSON.stringify(keys) });
+    document.getElementById("market-filters")?.scrollIntoView({ block: "nearest" });
+  }
+  const note = ranked
+    ? "Only the selected and comparison periods exclude top rounds. Other months show all rounds."
+    : "";
+  const metaLabel = [
+    "Selected · " + exact(p.l.cur.total),
+    p.previous ? "Comparison · " + exact(p.previous.cur.total) : "",
+    note,
+    active && trace ? companyLabel(active) + " · $100M+ Only · " + exact(trace) : "",
+    meta.months[selection.to] < meta.preliminaryFrom ? "Preliminary from " + meta.preliminaryFrom : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
-      <section className="hero" data-chart={m === "cap" ? "Capital by Period" : "Deals by Period"}>
-        <div className="fact">
-          <h1>
-            <Picker
-              label="Primary Measure"
-              value={m}
-              choices={{ cap: "Capital Invested", n: "Deal Count" }}
-              onChange={(ms) => set({ ms })}
+      <MarketHeader p={p} />
+      {lens !== "all" && <ScenarioLine p={p} />}
+      <section id="monthly-history" aria-label="Monthly History">
+        <Headline p={p} select={select} />
+        {valid && history ? (
+          <div
+            data-chart={f.measure === "cap" ? "Monthly Capital" : "Monthly Deal Count"}
+            data-scope={metaLabel}
+          >
+            <HistoryPlot
+              points={history}
+              from={selection.from}
+              to={selection.to}
+              compare={old}
+              company={active ? companyLabel(active) : null}
+              measure={f.measure}
+              select={select}
+              preview={(a, b) => {
+                warn("");
+                preview(selectPeriod(f, a, b));
+              }}
+              table={() => table(true)}
+              cancel={cancel}
             />
-          </h1>
-          <div className="amount">
-            <button className="metricTap" title="Explain This Number" onClick={() => props.explain(m)}>
-              {fmtMeasure(cur[m], m)}
+          </div>
+        ) : (
+          <p role="alert">History withheld. Monthly values differ from the selection. Check Methods.</p>
+        )}
+        {note && <p className="small">{note}</p>}
+        {history?.some((x) => !x.total) && (
+          <p className="small">Months with an unmapped stage exclusion are withheld.</p>
+        )}
+        {st.pin && data.deals && !active && (
+          <p role="status">
+            Highlighted record unavailable for these filters.{" "}
+            <button className="txt" onClick={() => set({ pin: null })}>
+              Clear Highlight
+            </button>
+          </p>
+        )}
+        {active && trace && valid && (
+          <div className={s.trace} role="status" aria-label="Company Contribution">
+            <strong>{companyLabel(active)}</strong>
+            <span title={exact(trace)}>
+              {f.measure === "cap" ? (
+                <>
+                  {fmtCap(trace.cap)} · {share(trace.cap, p.l.cur.total.cap)} of Capital · {fmtN(trace.n)}{" "}
+                  Recorded $100M+ {trace.n === 1 ? "Round" : "Rounds"}
+                </>
+              ) : (
+                <>
+                  {fmtN(trace.n)} of {fmtN(p.l.cur.total.n)} Deals · {share(trace.n, p.l.cur.total.n)} ·{" "}
+                  {fmtCap(trace.cap)} Recorded at $100M+
+                </>
+              )}
+            </span>
+            <button onClick={exclude}>
+              {lens === "custom" || lens === "all"
+                ? active.companyId
+                  ? "Exclude Company"
+                  : "Exclude Round"
+                : "Model Exclusion"}{" "}
+              <Icon name="arrow" />
+            </button>
+            <button onClick={() => set({ pin: null })} aria-label="Clear Highlight">
+              ×
             </button>
           </div>
-          <div className="compare">
-            {before ? (
-              <>
-                <Change value={cur[m]} old={old?.[m]} />
-                <span>
-                  vs {old && <b>{fmtMeasure(old[m], m)}</b>}
-                  <small>{rangeText(data.meta, before)}</small>
-                </span>
-              </>
-            ) : (
-              "No prior period available"
-            )}
-          </div>
-          <div className="facts">
-            {m === "cap" ? (
-              <div>
-                <span>Deal Count</span>
-                <strong>
-                  <button className="metricTap" onClick={() => props.explain("n")}>
-                    {fmtN(cur.n)}
-                  </button>
-                </strong>
-                <Change value={cur.n} old={old?.n} />
-              </div>
-            ) : (
-              <div>
-                <span>Capital Invested</span>
-                <strong>
-                  <button className="metricTap" onClick={() => props.explain("cap")}>
-                    {fmtCap(cur.cap)}
-                  </button>
-                </strong>
-                <Change value={cur.cap} old={old?.cap} />
-              </div>
-            )}
-            <div>
-              <span>Average Deal Size</span>
-              <strong>
-                <button className="metricTap" onClick={() => props.explain("avg")}>
-                  {avg === null ? "—" : fmtCap(avg)}
-                </button>
-              </strong>
-              <Change value={avg} old={old ? ratio(old.cap, old.n) : null} />
-            </div>
-            <div>
-              <span>{fmtCap(data.meta.dealFloor)}+ Capital Share</span>
-              <strong>
-                <button className="metricTap" onClick={() => props.explain("share")}>
-                  {portion === null ? "—" : share(portion, 1)}
-                </button>
-              </strong>
-              <Change value={portion} old={big(previous)} points />
-            </div>
-            {!l.eligible && <small>Size split unavailable with these filters.</small>}
-          </div>
-          <div className="modelActions" data-no-export>
-            <button
-              className="btn primary"
-              disabled={props.blocked || !data.deals}
-              onClick={() => props.model()}
-            >
-              <Icon name="filters" />
-              {st.lens === "custom" ? "Edit Scenario" : "Model Scenario"}
-            </button>
-            <button className="txt" onClick={() => props.explain(m)}>
-              Calculation <Icon name="right" />
-            </button>
-          </div>
-        </div>
-        <Funding key={[f.from, f.to, f.gran].join("-")} {...props} />
+        )}
       </section>
-      <Spotlight p={props} key={JSON.stringify([st.lens, f])} />
-      <AnalysisNav p={props} overview />
-      <Rolling p={props} />
-      <Allocation {...props} />
-      <DealPreview {...props} />
+      {(warning || projected?.error) && <p role="alert">{warning || projected?.error}</p>}
+      <div className={s.actions}>
+        <div role="group" aria-label="Round Selection">
+          <button
+            aria-pressed={lens === "all"}
+            onClick={() => {
+              cancel();
+              set({ ex: null });
+            }}
+          >
+            All Rounds
+          </button>
+          <button
+            aria-pressed={lens === "b1"}
+            disabled={!canModel}
+            onClick={() => {
+              cancel();
+              const result = study(data, f, "b1", gaps);
+              if (result.error) return warn(result.error);
+              set({ ex: "b1" });
+            }}
+          >
+            Exclude $1B+
+          </button>
+          <button aria-pressed={lens === "custom"} disabled={!canModel} onClick={() => props.model()}>
+            {lens === "custom" ? "Edit Scenario" : "Model Scenario"}
+          </button>
+        </div>
+        <button onClick={() => props.explain(f.measure)}>
+          <Icon name="info" />
+          Calculation
+        </button>
+      </div>
+      <div className={s.bottom}>
+        <Breakdown p={p} />
+        <Financings p={p} active={active} exclude={exclude} />
+      </div>
+      {open && history && <MonthlyTable p={p} points={history} active={active} close={() => table(false)} />}
     </>
   );
 }

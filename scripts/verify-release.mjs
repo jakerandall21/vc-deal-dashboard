@@ -3,6 +3,101 @@ import { verifyCuts, verifyWindows } from "./reference.mjs";
 import { resolve } from "node:path";
 const require = createRequire(import.meta.url);
 
+// Rebuild the displayed months directly from raw pivot columns and deal IDs.
+// The observer supplies only the chart and its checks against the two ledgers.
+export function verifyMarketHistory({ meta, cubes, deals }, f, sw, observe) {
+  const insist = (ok) => {
+    if (!ok) throw Error("Market history differs from source");
+  };
+  const stats = { scenarios: 0, months: 0, companyMonths: 0, windows: 0, withheld: 0 };
+  const floor = meta.bands.findIndex((b) => b.id === "ge100");
+  const sorted = [...deals].sort(
+    (a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
+  );
+  const keyOf = (d) => (d.companyId ? "company/" + d.companyId : "deal/" + d.id);
+  const first = sorted.find((d) => d.companyId) ?? sorted[0];
+  const omit = first ? [...new Set([keyOf(first), "deal/" + first.id])] : [];
+  const other = sorted.find((d) => keyOf(d) !== keyOf(first));
+  if (other) omit.push("deal/" + other.id);
+  const custom = sorted.filter((d) => d === first || d === other || (first.companyId && d.companyId === first.companyId));
+  const lenses = ["all", "top10", "top50", "b1", "m500", "m100", ...(omit.length ? ["custom"] : [])];
+  const amounts = () => meta.months.map(() => ({ cap: 0, n: 0 }));
+  const cents = (x) => Math.round(x * 1e8);
+  const same = (a, b) => a?.n === b.n && Number.isSafeInteger(b.cap) && a.cap === b.cap / 1e8;
+  // A three-month year-over-year cut leaves months outside and between the windows.
+  const customDates = f.to >= 14 ? { from: f.to - 2, compareFrom: f.to - 14 } : {};
+  for (const [cube, dims] of [
+    [cubes.is, {}],
+    [cubes.ig, { leaf: sw.id, branch: sw.branch, geo: 0, ...customDates }],
+    [cubes.it, { branch: sw.branch, stage: 0 }],
+    [cubes.tgs, { geo: 0, band: floor }],
+    [cubes.is, { band: meta.bands.findIndex((b) => b.id !== "ge100") }],
+  ]) {
+    const scope = { ...f, ...dims };
+    const inside = (leaf, stage, geo, band) =>
+      (!scope.leaf || meta.leaves[leaf].id === scope.leaf) &&
+      (!scope.branch || meta.leaves[leaf].branch === scope.branch) &&
+      (scope.stage === null || stage === scope.stage) &&
+      (scope.geo === null || geo === scope.geo) &&
+      (scope.band === null || band === scope.band);
+    const gross = amounts();
+    for (let i = 0; i < cube.m.length; i++) {
+      if (!inside(cube.leaf?.[i], cube.stage?.[i], cube.geo?.[i], cube.band?.[i])) continue;
+      gross[cube.m[i]].n += cube.n[i];
+      gross[cube.m[i]].cap += cents(cube.cap[i]);
+    }
+    const rows = sorted.filter((d) => inside(d.leaf, d.stage, d.geo, floor));
+    const length = scope.to - scope.from + 1;
+    const starts = [scope.from, scope.compareFrom ?? scope.from - length].filter((m) => m >= 0);
+    for (const lens of lenses) {
+      const cut = lens === "custom" ? { ...scope, omit } : scope;
+      const limit = lens === "top10" ? 10 : lens === "top50" ? 50 : 0;
+      const threshold = { b1: 1000, m500: 500, m100: 100 }[lens] ?? Infinity;
+      // Rank worldwide once per window, before applying any dimension.
+      const removed = limit
+        ? starts.flatMap((m) => sorted.filter((d) => d.m >= m && d.m < m + length).slice(0, limit))
+        : lens === "custom" ? custom : sorted.filter((d) => d.size >= threshold);
+      const ids = new Set(removed.map((d) => d.id));
+      const gaps = new Set(removed.filter((d) => d.stage === null).map((d) => d.m));
+      const pick = rows.find((d) => !ids.has(d.id)) ?? first;
+      const key = pick ? keyOf(pick) : null;
+      const trace = key && (scope.band === null || scope.band === floor) ? amounts() : null;
+      const expected = gross.map((v) => ({ ...v }));
+      for (const d of rows) {
+        if (ids.has(d.id)) {
+          expected[d.m].n--;
+          expected[d.m].cap -= cents(d.size);
+        } else if (trace && keyOf(d) === key) {
+          trace[d.m].n++;
+          trace[d.m].cap += cents(d.size);
+        }
+      }
+      const { points, fits } = observe(cut, lens, key);
+      insist(points.length === meta.months.length);
+      meta.months.forEach((month, m) => {
+        const p = points[m];
+        insist(p?.month === month && p.preliminary === (month >= meta.preliminaryFrom));
+        if (scope.stage !== null && gaps.has(m)) {
+          insist(p.total === null && p.company === null);
+          stats.withheld++;
+        } else {
+          insist(same(p.total, expected[m]) && (trace ? same(p.company, trace[m]) : p.company === null));
+          if (trace) stats.companyMonths++;
+        }
+        stats.months++;
+      });
+      for (const from of starts) {
+        const to = from + length - 1;
+        if (points.slice(from, to + 1).some((p) => p.total === null)) continue;
+        insist(fits({ ...cut, from, to }, trace ? key : null));
+        stats.windows++;
+      }
+      stats.scenarios++;
+    }
+  }
+  return stats;
+}
+
 // Keep customer records, names and financial values out of errors and logs.
 export function verify(input, lib) {
   const { meta, deals } = input;
@@ -145,6 +240,15 @@ export function verify(input, lib) {
   const { lenses } = require(resolve(lib, "surface.js"));
   const { query } = require(resolve(lib, "query.js"));
   const { structure, acceleration } = require(resolve(lib, "structure.js"));
+  const { marketHistory, matchesWindow } = require(resolve(lib, "marketHistory.js"));
+  const history = verifyMarketHistory(input, f, sw, (cut, lens, key) => {
+    const data = project(input, cut, lens);
+    const points = marketHistory(data, cut, lens, key);
+    return {
+      points,
+      fits: (window, selected) => matchesWindow(points, window, ledger(data, window, gaps), selected),
+    };
+  });
   const reference = {
     ...verifyCuts(input, (cut) => query(input.cubes, meta, cut, "m")),
     ...verifyWindows(input, f, (lens, filter) => {
@@ -338,6 +442,7 @@ export function verify(input, lib) {
   }
   return {
     reference,
+    history,
     rolling,
     publicCoverage,
     sourcePassed: meta.checks.filter((c) => c.status === "pass").length,

@@ -3,6 +3,20 @@
 
 const int = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
+// Round at the display precision in decimal. Binary toFixed can round exact
+// half steps such as $1,575M down to $1.57B. Source cents stay unchanged.
+const twoDecimals = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  useGrouping: false,
+});
+const oneDecimal = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false,
+});
+const upToTwo = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2, useGrouping: false });
+
 const millions = new Intl.NumberFormat("en-US", { maximumFractionDigits: 9 });
 export function fmtMillions(m: number) {
   return millions.format(m);
@@ -22,10 +36,10 @@ export function fmtCap(m: number): string {
   const a = Math.abs(m);
   const sign = m < 0 && a >= 0.005 ? "−" : "";
   if (a > 0 && a < 0.005) return "<$0.01M";
-  if (a >= 1000) return `${sign}$${(a / 1000).toFixed(2)}B`;
-  if (a >= 100) return `${sign}$${+a.toFixed(2)}M`;
-  if (a >= 10) return `${sign}$${a.toFixed(1)}M`;
-  return `${sign}$${a.toFixed(2)}M`;
+  if (a >= 1000) return `${sign}$${twoDecimals.format(a / 1000)}B`;
+  if (a >= 100) return `${sign}$${upToTwo.format(a)}M`;
+  if (a >= 10) return `${sign}$${oneDecimal.format(a)}M`;
+  return `${sign}$${twoDecimals.format(a)}M`;
 }
 export function fmtCapAxis(m: number): string {
   if (m === 0) return "0";

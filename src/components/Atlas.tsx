@@ -6,6 +6,7 @@ import type { Setter, UrlState } from "./state";
 export type ResearchTarget = { kind: "company" | "investor" | "branch" | "leaf"; id: string };
 export type Props = {
   editFilters: () => void;
+  editPeriod: () => void;
   model:(key?:string)=>void;
   explain:(metric?:string)=>void;
   data: Data;
@@ -30,6 +31,7 @@ export const colors = [
   "#d8dcd5",
 ];
 const paths = {
+  reports: "M4 3h16v18H4zM8 8h8M8 12h8M8 16h4",
   bookmark: "M6 3H18V21L12 17L6 21Z",
   right: "M9 6l6 6-6 6",
   arrow: "M4 12h16m-6-6 6 6-6 6",

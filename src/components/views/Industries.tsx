@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { software, themes } from "@/lib/classification";
 import { fmtMillions, fmtCap, fmtN } from "@/lib/format";
 import s from "./Signals.module.css";
+import interior from "./Interior.module.css";
 import { balanced, rowScope, totalRows, partition, prior, splitLeaf, type Slice } from "@/lib/ledger";
 import { Icon, Change, Dialog, RowStatus, share, colors, Audit, type Props } from "../Atlas";
 import { useHighlight } from "../useHighlight";
@@ -83,6 +84,7 @@ export function Industries(props: Props) {
     const list = parts
       .map((r, i) => ({ ...r, color: colors[r.residual || r.id === "U" ? 7 : i % 7] }))
       .sort((a, b) => Number(!!a.residual) - Number(!!b.residual) || b.total[m] - a.total[m]);
+    const visible = list.filter((r) => r.total[m] > 0);
     return (
       <>
         {software(meta, f.leaf) && <Review {...props} />}
@@ -93,24 +95,22 @@ export function Industries(props: Props) {
           {leaf && overlay && (
             <p className="small">Full segment totals · {overlay.name} subsets are shown separately.</p>
           )}
-          {!taxonomy && (
-            <div className="stack" aria-hidden>
-              {list
-                .filter((r) => r.total[m] > 0)
-                .map((r) => (
-                  <div
-                    key={r.id}
-                    {...highlight(r.id)}
-                    className={r.residual ? "hatch" : ""}
-                    style={{ backgroundColor: r.color, flex: r.total[m] }}
-                    title={r.name + " · " + share(r.total[m], z[m])}
-                    onClick={() => choose(r)}
-                  >
-                    {r.total[m] / z[m] > 0.135 && (
-                      <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
-                    )}
-                  </div>
-                ))}
+          {!taxonomy && visible.length > 1 && (
+            <div className={`stack ${interior.stack}`} aria-hidden>
+              {visible.map((r) => (
+                <div
+                  key={r.id}
+                  {...highlight(r.id)}
+                  className={r.residual ? "hatch" : ""}
+                  style={{ backgroundColor: r.color, flex: r.total[m] }}
+                  title={r.name + " · " + share(r.total[m], z[m])}
+                  onClick={() => choose(r)}
+                >
+                  {r.total[m] / z[m] > 0.135 && (
+                    <span className={r.color === colors[0] ? "light" : ""}>{share(r.total[m], z[m])}</span>
+                  )}
+                </div>
+              ))}
             </div>
           )}
           <div className={(taxonomy ? s.segments + " " : "") + "ranks " + (m === "n" ? "count" : "cap")}>
@@ -252,9 +252,9 @@ export function Industries(props: Props) {
           )}
         </div>
       )}
-      <div className="row titleline">
+      <div className={interior.heading}>
         <h1>{leaf?.name ?? branch?.name ?? "Industries"}</h1>
-        <div className="tabs miniTabs">
+        <div className="tabs miniTabs" role="group" aria-label="Rank Industries By">
           {["cap", "n"].map((k) => (
             <button key={k} aria-pressed={m === k} onClick={() => set({ ms: k })}>
               {k === "cap" ? "Capital" : "Deals"}
@@ -262,47 +262,49 @@ export function Industries(props: Props) {
           ))}
         </div>
       </div>
-      <div className="summary">
-        <b>
-          <button className="metricTap" title="Explain Capital" onClick={() => props.explain("cap")}>
-            {fmtCap(z.cap)}
-          </button>
-        </b>{" "}
-        ·{" "}
-        <b>
-          <button className="metricTap" title="Explain Deals" onClick={() => props.explain("n")}>
-            {fmtN(z.n)} deals
-          </button>
-        </b>
-        {branch &&
-          " · " +
-            share(z[m], l.global[m]) +
-            (st.lens === "all" ? " of global " : " of adjusted global ") +
-            (m === "cap" ? "capital" : "deals")}
-      </div>
-      {!branch &&
-        meta.leaves
-          .filter((x) => software(meta, x.id))
-          .map((x) => (
-            <button
-              key={x.id}
-              className="txt"
-              onClick={() =>
-                set({
-                  b: x.branch,
-                  l: x.id,
-                  theme: null,
-                  ...([f.stage, f.geo, f.band].filter((x) => x !== null).length > 1
-                    ? { st: null, geo: null, band: null }
-                    : {}),
-                })
-              }
-            >
-              Software Taxonomy
-              {[f.stage, f.geo, f.band].filter((x) => x !== null).length > 1 ? " · Clear Filters" : ""}{" "}
-              <Icon name="arrow" />
+      <div className={interior.context}>
+        <div className={interior.coverage}>
+          <b>
+            <button className="metricTap" title="Explain Capital" onClick={() => props.explain("cap")}>
+              {fmtCap(z.cap)}
             </button>
-          ))}
+          </b>{" "}
+          ·{" "}
+          <b>
+            <button className="metricTap" title="Explain Deals" onClick={() => props.explain("n")}>
+              {fmtN(z.n)} deals
+            </button>
+          </b>
+          {branch &&
+            " · " +
+              share(z[m], l.global[m]) +
+              (st.lens === "all" ? " of global " : " of adjusted global ") +
+              (m === "cap" ? "capital" : "deals")}
+        </div>
+        {!branch &&
+          meta.leaves
+            .filter((x) => software(meta, x.id))
+            .map((x) => (
+              <button
+                key={x.id}
+                className="txt"
+                onClick={() =>
+                  set({
+                    b: x.branch,
+                    l: x.id,
+                    theme: null,
+                    ...([f.stage, f.geo, f.band].filter((x) => x !== null).length > 1
+                      ? { st: null, geo: null, band: null }
+                      : {}),
+                  })
+                }
+              >
+                Software Taxonomy
+                {[f.stage, f.geo, f.band].filter((x) => x !== null).length > 1 ? " · Clear Filters" : ""}{" "}
+                <Icon name="arrow" />
+              </button>
+            ))}
+      </div>
       {body()}
       {branch && <IndustryReport {...props} />}
       {branch && <DealPreview {...props} />}

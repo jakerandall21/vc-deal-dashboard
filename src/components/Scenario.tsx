@@ -118,7 +118,8 @@ export function Scenario({ p, initial, close }: Panel & { initial?: string }) {
     <Dialog title="Model Scenario" close={close}>
       <div className={s.model}>
         <p>
-          {rangeText(data.meta, f)} · {filterText(data.meta, f)} · Recorded $100M+ only
+          {rangeText(data.meta, f)} · {filterText(data.meta, f)} · Recorded $100M+ Only
+          {lens !== "all" && lens !== "custom" && <strong> · Replaces “{lensLabels[lens]}”</strong>}
         </p>
         <div className={s.split}>
           <div>
@@ -232,7 +233,7 @@ export function Scenario({ p, initial, close }: Panel & { initial?: string }) {
             {keys.length >= 50 && <small>Up to 50 selections.</small>}
             <p>
               Each Deal ID is removed once, across both periods and rolling history. Aggregates under $100M
-              stay intact.{lens !== "all" && lens !== "custom" ? " Replaces the current preset." : ""}
+              stay intact.
             </p>
             <div className={s.save}>
               <input
