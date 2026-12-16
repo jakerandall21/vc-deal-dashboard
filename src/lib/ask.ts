@@ -52,7 +52,8 @@ export function scopeName(meta: Meta, plan: Plan) {
     themes.find((t) => t.id === plan.theme)?.name,
     segments.find((t) => t.id === plan.segment)?.name,
     plan.topic ? (plan.similar ? "Similar to " : "") + plan.topic : null,
-    plan.min ? fmtCap(plan.min) + "+" : null,
+    plan.min ? (plan.strictMin ? "Above " + fmtCap(plan.min) : fmtCap(plan.min) + "+") : null,
+    plan.byLead ? "As Lead" : null,
     plan.repeat ? "Repeat Raises" : null,
     plan.age ? "Last Round " + plan.age.join("–") + " Months Ago" : null,
     plan.lens !== "all" ? lensLabels[plan.lens] : null,
@@ -139,7 +140,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
   if (new Set(namedCompany.map(companyKey)).size > 1)
     throw new AskError("Several company IDs share that name. Use Search to select a specific company.");
   const byQuery = (items: Deal[]) => {
-    let rows = rowScope(items, theme, segment).filter((d) => d.size >= min);
+    let rows = rowScope(items, theme, segment).filter((d) => (plan.strictMin ? d.size > min : d.size >= min));
     if (age)
       rows = rows.filter((d) => {
         const months = meta.months.length - 1 - allDates.get(companyKey(d))!;
@@ -155,7 +156,9 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     } else if (topic) {
       if (namedCompany.length) rows = rows.filter((d) => companyKey(d) === companyKey(namedCompany[0]));
       else if (namedInvestor)
-        rows = rows.filter((d) => participants(d).some((x) => normalize(x) === normalize(topic)));
+        rows = rows.filter((d) =>
+          (plan.byLead ? parties(d.leads) : participants(d)).some((x) => normalize(x) === normalize(topic)),
+        );
       else {
         const matches = retrieve(corpus, rows, topic, similar);
         for (const hit of matches) text.set(hit.deal.id, hit);
@@ -331,19 +334,31 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
           ...row,
           points: 100 * (row.now.cap / now.total.cap - row.was.cap / then.total.cap),
         }))
-        .filter((row) => !plan.divergence || (row.points > 0 && row.delta.n < 0))
-        .sort((a, b) => b.points - a.points);
+        .filter(
+          (row) =>
+            plan.share === "all" ||
+            (plan.share === "losers"
+              ? row.points < 0
+              : row.points > 0 && (plan.share === "gainers" || row.delta.n < 0)),
+        )
+        .sort((a, b) => (plan.share === "losers" ? a.points - b.points : b.points - a.points));
       const points = (n: number) =>
         (n > 0 ? "+" : n < 0 ? "−" : "") +
         (Math.abs(n) < 0.01 && n ? "<0.01" : Math.abs(n).toFixed(2)) +
         " pp";
       return {
-        headline: plan.divergence ? "Share Gains With Fewer Deals" : "Capital Share by Industry",
-        insight: plan.divergence
-          ? fmtN(results.length) +
-            (results.length === 1 ? " industry" : " industries") +
-            " gained capital share while deal count fell."
-          : "Shares use total selected capital in each period.",
+        headline: {
+          divergent: "Share Gains With Fewer Deals",
+          all: "Capital Share by Industry",
+          losers: "Industries Losing Capital Share",
+          gainers: "Industries Gaining Capital Share",
+        }[plan.share],
+        insight:
+          plan.share === "divergent"
+            ? fmtN(results.length) +
+              (results.length === 1 ? " industry" : " industries") +
+              " gained capital share while deal count fell."
+            : "Shares use total selected capital in each period.",
         label: "Share Change",
         lines: results.map((r) => ({
           name: r.name,
@@ -482,7 +497,10 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
       label: "Reported Round Size",
       lines: ranked.map((d) => ({
         name: d.company,
-        detail: fmtDate(d.date) + (d.est ? " · Estimated" : ""),
+        detail:
+          fmtDate(d.date) +
+          (d.est ? " · Estimated" : "") +
+          (parties(d.leads).length ? " · Led by " + parties(d.leads).join(", ") : " · Lead Unreported"),
         amount: fmtCap(d.size),
         value: d.size,
         link: round(d),
@@ -544,7 +562,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     repeat ||
     age ||
     topic ||
-    (kind === "industries" && plan.divergence) ||
+    (kind === "industries" && plan.share !== "all") ||
     kind === "pricing" ||
     ((theme || segment) && kind === "flags") ||
     (f.compareFrom !== undefined && f.compareFrom < 0)
@@ -584,7 +602,7 @@ export function answer(data: Data, gaps: Gaps, base: Plan, question: string, his
     suggestions:
       kind === "industries"
         ? [
-            plan.divergence ? "Show industry share" : "Which sectors gained share with fewer deals?",
+            plan.share !== "all" ? "Show industry share" : "Which sectors gained share with fewer deals?",
             "Show the largest rounds",
           ]
         : kind === "investors"

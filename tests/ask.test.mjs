@@ -185,3 +185,24 @@ test("Unsupported data combinations and incomplete evidence fail explicitly", ()
   assert.throws(() => answer(bad, [], base, "November funding"), /reconcile/);
   assert.throws(() => answer({ ...data, deals: undefined }, [], base, "November funding"), /loading/);
 });
+
+test("Screen direction, deal rank and investor role cannot silently change the question", () => {
+  assert.deepEqual(
+    ask("Which industries are losing share?").lines.map((x) => x.name),
+    ["Healthcare"],
+  );
+  assert.deepEqual(
+    ask("Which sectors gained share?").lines.map((x) => x.name),
+    ["Technology"],
+  );
+  assert.equal(ask("Which companies raised two or more rounds?").lines.length, 3);
+  assert.equal(ask("Show companies led by Oak Capital").lines.length, 1);
+  const rounds = ask("Show the top 5 deals in AI and the lead investors");
+  assert.equal(rounds.headline, "Largest Financings");
+  assert.match(rounds.lines[0].detail, /Led by Oak Capital/);
+  assert.equal(ask("What were the 10 largest deals?").plan.take, 10);
+  assert.equal(ask("How much did the market grow last year?").title, "Jan 2025 – Dec 2025");
+  assert.equal(ask("Show deals over $100M").now.n, 24);
+  assert.equal(ask("Show $100M+ deals").now.n, 36);
+  assert.equal(ask("Who are Arbor’s investors?").lines[0].value, 12);
+});

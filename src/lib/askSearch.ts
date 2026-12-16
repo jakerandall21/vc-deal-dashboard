@@ -181,6 +181,7 @@ export function entityName(corpus: Deal[], question: string) {
   const key = match[1].trim();
   if (
     key.length < 2 ||
+    /^(?:the )?(?:most|largest|biggest|top|these|those)\b/.test(key) ||
     /^(?:ai|climate|cybersecurity|crypto|seed|vc|us|europe|asia|companies|investors|software|technology|capital|funding|rounds|deals|the|this|these|those|it|them|most|all|total)$/.test(
       key,
     )
@@ -191,7 +192,7 @@ export function entityName(corpus: Deal[], question: string) {
     names = new Map();
     for (const deal of corpus) {
       for (const name of participants(deal)) names.set(normalize(name), name);
-      names.set(normalize(deal.company), deal.company);
+      if (deal.company) names.set(normalize(deal.company), deal.company);
     }
     entityCache.set(corpus, names);
   }

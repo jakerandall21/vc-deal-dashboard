@@ -729,5 +729,29 @@ export function verifyAsk(input, f, gaps, lib) {
     check(expected === flagged.has(d.id));
   }
   stats.flags = flagged.size;
+  const { tags } = require(resolve(lib, "classification.js"));
+  const { parties } = require(resolve(lib, "research.js"));
+  const byLead = new Map();
+  for (const d of deals) {
+    if (d.m < f.from || d.m > f.to || !tags(d).some((t) => t.id === "ai")) continue;
+    for (const name of parties(d.leads)) {
+      if (!byLead.has(name)) byLead.set(name, new Set());
+      byLead.get(name).add(d.id);
+    }
+  }
+  const leaders = ask("Who led the most AI rounds?");
+  check(leaders.lines.length === byLead.size);
+  for (const line of leaders.lines) {
+    const ids = byLead.get(line.name);
+    check(line.value === ids?.size && line.ids.every((id) => ids.has(id)));
+  }
+  const { retrieve, excerpt } = require(resolve(lib, "askSearch.js"));
+  // Check evidence against the original row. Never emit a query or source text.
+  const sample = deals.find((d) => /\b(?:software|insurance|payments|robotics)\b/i.test(d.desc ?? ""));
+  if (sample) {
+    const word = sample.desc.match(/\b(?:software|insurance|payments|robotics)\b/i)[0];
+    const match = retrieve(deals, deals, word).find((x) => x.deal.id === sample.id);
+    check(match && excerpt(match).length > 0);
+  }
   return stats;
 }

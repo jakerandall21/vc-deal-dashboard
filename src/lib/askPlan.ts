@@ -13,7 +13,9 @@ export type Plan = {
   kind: Kind;
   leads: boolean;
   repeat: boolean;
-  divergence: boolean;
+  share: "all" | "gainers" | "losers" | "divergent";
+  strictMin?: boolean;
+  byLead?: boolean;
   topic: string;
   similar: boolean;
   age?: [number, number];
@@ -35,7 +37,7 @@ export function startingPlan(
     kind: "market",
     leads: false,
     repeat: false,
-    divergence: false,
+    share: "all",
     topic: "",
     similar: false,
     take: 5,
@@ -46,7 +48,7 @@ export function startingPlan(
 const words = new Set(
   (
     "a an individually individual quarter until ending ended can break breakdown per picture drive drives due the did is are have was were who what which how when where why any has that those these show me find give list tell total totals difference changed moved caused change changes more less only all in on for by from during since between across with within to through and or of up down it same again now about this as at please there does do would if look like happened occurred affect impact results first most recent last latest over months month years year period end prior previous past time new reset question full history ever compared compare against vs versus q1 q2 q3 q4 ttm ltm ytd trailing rolling yoy mom twelve six three since ago " +
-    "vc venture capital dollars activity invested investment investments investing deployed raised raise raising value growth trend trends funding funded deal deals round rounds volume amount size count number many much market markets financing financings money increase increased decrease decreased decline drop jump spike grew contributed contributors contribution driver drivers behind drove driving explain attribution top largest biggest names company companies firms repeat multiple twice several startup startups building based industries industry sector sectors gained gain gaining share lost losing fewer while shrinking falling declining active investor investors participants led lead leads leading backed backers post median valuation valuations price pricing flags mismatch mismatches gap discrepancies include exclude excluding without remove take out above least globally global worldwide regions geographies sizes stages themes"
+    "vc venture capital dollars activity invested investment investments investing deployed raised raise raising value growth grow trend trends funding funded deal deals round rounds volume amount size count number many much market markets financing financings money increase increased decrease decreased decline drop jump spike grew contributed contributors contribution driver drivers behind drove driving explain attribution top largest biggest names company companies firms repeat multiple twice several startup startups building based industries industry sector sectors gained gain gaining share lost losing fewer while shrinking falling declining active investor investors participants led lead leads leading backed backers post median valuation valuations price pricing flags mismatch mismatches gap discrepancies include exclude excluding without remove take out above least globally global worldwide regions geographies sizes stages themes"
   ).split(" "),
 );
 const months =
@@ -62,6 +64,16 @@ export function interpret(
     .trim()
     .toLowerCase()
     .replace(/u\.s\.?/g, "us")
+    .replace(/['’]s\b/g, "")
+    .replace(/\b(?:two or more|2 or more|at least two|at least 2|more than once)\b/g, "multiple")
+    .replace(/\b(?:selling|sell|sells|catering|caters|serving|serve|serves) (?:to )?/g, "")
+    .replace(
+      /\b(one|two|three|four|five|ten) (?=largest|biggest)/g,
+      (word) =>
+        (({ one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10 }) as Record<string, number>)[word.trim()] +
+        " ",
+    )
+    .replace(/\b(\d{1,2}) (largest|biggest)\b/g, "$2 $1")
     .replace(/year-over-year/g, "year over year")
     .replace(/month-over-month/g, "month over month")
     .replace(/\bwhat about\b/g, "about")
@@ -80,6 +92,14 @@ export function interpret(
   const ref = raw.match(
     /\b(?:similar to|peers of|like)\s+(.+?)(?=\s+(?:that|who|since|in|with|from|last raised)\b|[?]|$)/,
   );
+  if (
+    /\b(?:raised|raising|had|with) (?:at least )?(?:three|four|five|[3-9]|\d{2}) (?:or more )?(?:rounds|financings)\b/.test(
+      raw,
+    )
+  )
+    throw new AskError(
+      "The repeat screen covers two or more matching financings. Try “Which companies raised multiple rounds?”",
+    );
   const age = raw.match(/(\d+)\s*(?:–|—|-|to)\s*(\d+)\s*months? ago/);
   const dollars = /\$\s*(\d+(?:\.\d+)?)\s*(million|billion|mm|mn|bn|m|b)\b/i;
   const cleaned = normalize(
@@ -110,6 +130,7 @@ export function interpret(
   if (/\ball (?:rounds|sizes)\b/.test(q)) {
     f.band = null;
     plan.min = 0;
+    plan.strictMin = false;
     plan.drop = 0;
     plan.lens = "all";
     delete f.omit;
@@ -204,7 +225,9 @@ export function interpret(
       throw new AskError(
         "Individual financings start at $100M. For smaller rounds use a published size band in Market. Exact sub-$100M rows cannot be retrieved.",
       );
-    if (!/(?:\+|\bat least\b|\bor more\b|\band above\b)/.test(raw))
+    plan.strictMin = /\b(?:over|more than|greater than|above|exceeding)\s*\$/.test(raw);
+    remainder = remainder.replace(/\b(?:more than|greater than|exceeding)\b/, "");
+    if (!plan.strictMin && !/(?:\+|\bat least\b|\bor more\b|\band above\b)/.test(raw))
       throw new AskError("Use an inclusive threshold, such as $100M+ or $1B+.");
     plan.min = threshold;
   } else if (/\$|\b\d+\s*(?:m|b|million|billion)\b/.test(raw))
@@ -226,27 +249,45 @@ export function interpret(
     /\b(?:investment|deals?|financings?|capital|vc|total|how much|how many|funding|volume|raised|growth|amount|market|trend|activity)\b/.test(
       q,
     );
+  const rankedDeals =
+    /\b(?:biggest|largest|top) (?:\d+ )?(?:\w+ )?(?:deals|financings|rounds)\b/.test(q) &&
+    !/\b(?:who|which investors)\b/.test(q);
+  const byInvestor = !!identified && /\b(?:led by|backed by)\b/.test(q);
   const explicit = /\b(?:gap|flags?|mismatch|mismatches|discrepanc\w*)\b/.test(q)
     ? "flags"
     : /\b(?:valuations?|pricing)\b/.test(q)
       ? "pricing"
       : sectors
         ? "industries"
-        : investors && !(identified && companies && /\b(?:led|backed) by\b/.test(q))
-          ? "investors"
-          : drivers
-            ? "drivers"
-            : companies || ref || age || (identified && !rounds && !financial)
-              ? "companies"
-              : rounds && !drop
-                ? "rounds"
-                : financial && !drop
-                  ? "market"
-                  : undefined;
+        : (rankedDeals || (byInvestor && !companies)) && !drop
+          ? "rounds"
+          : investors && !byInvestor
+            ? "investors"
+            : drivers
+              ? "drivers"
+              : companies || ref || age || (identified && !rounds && !financial)
+                ? "companies"
+                : rounds && !drop
+                  ? "rounds"
+                  : financial && !drop
+                    ? "market"
+                    : undefined;
   if (explicit) plan.kind = explicit;
-  if (sectors) plan.divergence = /\b(fewer|lost|losing|down|declining|falling|shrinking|less)\b/.test(q);
+  if (sectors) {
+    if (
+      /\b(fewer|less|declining|falling|losing|shrinking) (?:deal|deals|rounds|volume|financings)\b/.test(q)
+    ) {
+      if (!/\b(gain|gained|gaining)\b/.test(q))
+        throw new AskError("For a volume screen, try “Which industries gained share with fewer deals?”");
+      plan.share = "divergent";
+    } else if (/\b(lost|losing|declining|falling|shrinking|down)\b/.test(q)) plan.share = "losers";
+    else if (/\b(gain|gained|gaining)\b/.test(q)) plan.share = "gainers";
+    else plan.share = "all";
+  }
+  if (identified) plan.byLead = byInvestor && /\bled by\b/.test(q);
   if (investors) plan.leads = /\b(?:led|leads?|leading|lead)\b/.test(q);
-  if (companies) plan.repeat = /\b(?:repeat|multiple|twice|several)\b/.test(q);
+  if (companies && !/\bthese companies\b/.test(q))
+    plan.repeat = /\b(?:repeat|multiple|twice|several)\b/.test(q);
   if (
     /\b(?:how many deals|deal count|number of deals|deal volume|how many rounds|how many financings)\b/.test(
       q,
