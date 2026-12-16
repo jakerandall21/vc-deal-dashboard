@@ -549,7 +549,9 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const related = a.related ?? [];
   const hasSelection = !!a.plan.selected;
   const ranking = a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
-  const listFirst = ranking || !!a.plan.investorView || !!a.plan.field;
+  const discovery = a.plan.kind === "companies" && !!a.plan.topic && !a.plan.entity;
+  const listFirst =
+    ranking || !!a.plan.investorView || discovery || (!!a.plan.field && a.plan.kind === "rounds");
   const isList = a.plan.kind !== "market";
   function entry(row: Answer["lines"][number], i: number, near = false) {
     const width = (100 * Math.abs(row.value)) / max / (signed ? 2 : 1);
@@ -603,7 +605,22 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
           apply={apply}
           disabled={disabled}
         />
-        {ranking ? (
+        {discovery ? (
+          <>
+            <h4 className={s.sr}>{a.headline}</h4>
+            {a.now.n > 0 ? (
+              <>
+                <div className={s.ranked}>
+                  <strong>{fmtCap(a.now.cap)}</strong>
+                  <span>Recorded Capital</span>
+                </div>
+                <p className={s.insight}>{a.insight}</p>
+              </>
+            ) : (
+              <h4>No Confirmed Matches</h4>
+            )}
+          </>
+        ) : ranking ? (
           <>
             <h4 className={s.sr}>{a.headline}</h4>
             <div className={s.ranked}>
@@ -634,7 +651,7 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
         <div className={s.list}>
           {rows.length > 0 && (
             <>
-              <h5>{a.label}</h5>
+              <h5>{a.plan.field ? "Source Matches" : a.label}</h5>
               {a.plan.investorView === "comparison" && (
                 <div className={s.legend}>
                   <span>{a.title}</span>
@@ -649,7 +666,7 @@ function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
               )}
             </>
           )}
-          {!rows.length && !related.length && (
+          {!rows.length && !related.length && !discovery && (
             <p className={s.empty}>No matching records in this selection.</p>
           )}
           {related.length > 0 && (

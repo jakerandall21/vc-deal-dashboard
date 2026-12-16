@@ -73,6 +73,11 @@ with sync_playwright() as pw:
     ask("Show me companies building vertical software for insurance")
     expect(box).to_contain_text("Arbor")
     expect(box).to_contain_text("Description")
+    expect(box).to_contain_text("Keyword + Concept Search")
+    layouts("discovery")
+    page.set_viewport_size(dict(width=320,height=875))
+    assert box.get_by_text("Arbor",exact=True).first.bounding_box()["y"] < box.get_by_label("Ask a Question").bounding_box()["y"]-70
+    page.set_viewport_size(dict(width=1350,height=875))
     ask("Who led these rounds?")
     expect(box).to_contain_text("Most Active Lead Investors")
     button("New Chat").click()

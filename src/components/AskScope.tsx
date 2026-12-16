@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Meta } from "@/lib/types";
 import type { Plan } from "@/lib/askPlan";
 import type { Answer } from "@/lib/ask";
+import { retrievalMode } from "@/lib/answerWithSearch";
 import type { Planner } from "@/lib/assisted";
 import { AskError } from "@/lib/askPeriod";
 import { adjustQuestion, adjustable } from "@/lib/adjustQuestion";
@@ -41,6 +42,7 @@ export function AskScope({
   disabled: boolean;
 }) {
   const { plan } = a;
+  const retrieval = retrievalMode(a);
   const [open, edit] = useState(false);
   const [error, warn] = useState("");
   const canEdit = !!apply && adjustable(plan);
@@ -73,10 +75,16 @@ export function AskScope({
         <span>{a.title}</span>
         <span>{a.coverage}</span>
         {a.preliminary && <b>Preliminary</b>}
-        {planner && (
-          <span className={s.planner} title={help[planner]}>
-            {labels[planner]}
+        {retrieval !== "exact" ? (
+          <span className={s.search}>
+            {retrieval === "hybrid" ? "Semantic + Keyword Search" : "Keyword + Concept Search"}
           </span>
+        ) : (
+          planner && (
+            <span className={s.planner} title={help[planner]}>
+              {labels[planner]}
+            </span>
+          )
         )}
       </div>
       {open && canEdit && (

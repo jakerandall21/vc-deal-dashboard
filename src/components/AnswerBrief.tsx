@@ -69,9 +69,8 @@ export function AnswerBrief({ a, p, close }: { a: Answer; p: Props; close: () =>
     <>
       {mode !== "exact" && (
         <p className={s.note}>
-          <strong>{mode === "hybrid" ? "Semantic + Keyword Search" : "Keyword + Concept Search"}</strong>
-          {mode === "local" && " · Full-text embeddings unavailable."} Product matches use current
-          descriptions and tags. They do not establish past capabilities or a customer relationship.
+          {mode === "local" && "Full-text embeddings unavailable. "}Product matches use current descriptions
+          and tags. They do not establish past capabilities or a customer relationship.
         </p>
       )}
       {!!rows.length && (
