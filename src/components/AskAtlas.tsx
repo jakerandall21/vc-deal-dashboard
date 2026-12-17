@@ -71,19 +71,47 @@ function domainKey() {
   const key = process.env.NEXT_PUBLIC_ATLAS_CHATKIT_DOMAIN_KEY;
   if (host === "atlas-vc-research.vercel.app" && key && /^domain_pk_[a-zA-Z0-9_-]+$/.test(key)) return key;
 }
+export function FollowSwitch({
+  on,
+  toggle,
+  busy,
+}: {
+  on: boolean;
+  toggle: (v: boolean) => void;
+  busy: boolean;
+}) {
+  return (
+    <button
+      className={s.followSwitch}
+      type="button"
+      aria-pressed={on}
+      disabled={busy}
+      onClick={() => toggle(!on)}
+      title="Apply the last verified answer to the next question only"
+    >
+      {on ? "Using Last Answer ×" : "Use Last Answer"}
+    </button>
+  );
+}
+
 export function AskAtlas(props: PropsAsk) {
-  const [fallback, recover] = useState<{ question: string; failed: boolean }>();
+  const [fallback, recover] = useState<{ question: string; failed: boolean; follow?: boolean }>();
   const key = domainKey();
   if (key && !fallback)
     return (
       <ChatResearch
         {...props}
         domainKey={key}
-        fallback={(question, failed) => recover({ question, failed })}
+        fallback={(question, failed, follow) => recover({ question, failed, follow })}
       />
     );
   return (
-    <StandardSearch {...props} initial={fallback?.question ?? props.initial} offline={fallback?.failed} />
+    <StandardSearch
+      {...props}
+      initial={fallback?.question ?? props.initial}
+      offline={fallback?.failed}
+      resumeFollow={fallback?.follow}
+    />
   );
 }
 
@@ -96,7 +124,8 @@ function StandardSearch({
   assisted,
   assist,
   offline,
-}: PropsAsk & { offline?: boolean }) {
+  resumeFollow,
+}: PropsAsk & { offline?: boolean; resumeFollow?: boolean }) {
   const { meta } = p.data;
   const base = baseFor(p);
   const available = process.env.NEXT_PUBLIC_ATLAS_PLANNER === "1" && meta.runId !== "SYNTHETIC";
@@ -114,7 +143,8 @@ function StandardSearch({
   const history = editing ? chat.slice(0, -1) : chat;
   const prior = latestAnswer(history);
   const last = chat.at(-1);
-  const current = prior?.plan ?? base;
+  const [follow, setFollow] = useState(!!resumeFollow);
+  const current = prior && follow ? prior.plan : base;
   const latest = monthLabel(meta.dataEnd);
   const examples = [
     ["What drove the change in funding?", "Market"],
@@ -124,7 +154,7 @@ function StandardSearch({
     ["Top 10 rounds then which investors appeared multiple times?", "Repeat Investors"],
     ["Find companies building insurance software", "Companies"],
   ];
-  function ask(value: string, adjustment?: Plan) {
+  function ask(value: string, adjustment?: Plan, usePrior = follow) {
     const question = value.trim();
     if (!question || busy) return;
     wait(true);
@@ -133,7 +163,17 @@ function StandardSearch({
     requestAnimationFrame(() =>
       setTimeout(async () => {
         if (!dialog.current?.open) return;
-        const additions = await runTurn(p.data, p.gaps, base, history, question, assisted, adjustment);
+        const additions = await runTurn(
+          p.data,
+          p.gaps,
+          base,
+          history,
+          question,
+          assisted,
+          adjustment,
+          usePrior,
+        );
+        setFollow(false);
         if (!dialog.current?.open) return;
         update([...history, ...additions].slice(-12));
         revise(false);
@@ -167,10 +207,15 @@ function StandardSearch({
     ask(draft);
   };
 
-  const context = [scopeName(meta, current), periodLabel(meta, current.f)].join(" · ");
+  const context = [
+    follow ? "Last Answer" : "Dashboard",
+    scopeName(meta, current),
+    periodLabel(meta, current.f),
+  ].join(" · ");
   const hints = last?.result && last.result.now.n > 0 ? last.result.suggestions.slice(0, 2) : [];
   const cancelEdit = () => {
     revise(false);
+    setFollow(false);
     type("");
     field.current?.focus();
   };
@@ -278,7 +323,7 @@ function StandardSearch({
             <p>Market totals follow the selected filters. Company and investor records start at $100M.</p>
           </section>
         )}
-        {chat.map(({ question, result, error, planner, supported }, i) => {
+        {chat.map(({ question, result, error, planner, supported, scope }, i) => {
           const latestTurn = i === chat.length - 1;
           return (
             <section className={s.turn} key={i + question} data-latest={latestTurn || undefined}>
@@ -307,6 +352,7 @@ function StandardSearch({
                         type="button"
                         onClick={() => {
                           type(question);
+                          setFollow(false);
                           revise(true);
                           field.current?.focus();
                         }}
@@ -342,12 +388,14 @@ function StandardSearch({
                         className="btn primary"
                         type="button"
                         disabled={busy}
-                        onClick={() => ask(supported)}
+                        onClick={() => ask(supported, undefined, false)}
                       >
                         Run This Search <Icon name="arrow" />
                       </button>
                     </div>
                   )}
+                  {scope === "follow" && <small className={s.origin}>Follow-Up</small>}
+                  {scope === "repeat" && <small className={s.origin}>Recalculated</small>}
                   {result && (
                     <Result
                       p={p}
@@ -396,7 +444,7 @@ function StandardSearch({
           hints.length > 0 && (
             <div className={s.hints}>
               {hints.map((t) => (
-                <button type="button" disabled={busy} key={t} onClick={() => ask(t)}>
+                <button type="button" disabled={busy} key={t} onClick={() => ask(t, undefined, true)}>
                   {t}
                 </button>
               ))}
@@ -413,8 +461,8 @@ function StandardSearch({
             placeholder={
               editing
                 ? "Revise the question…"
-                : chat.length
-                  ? "Ask a follow-up…"
+                : follow
+                  ? "Ask about the last answer…"
                   : "Ask about venture activity…"
             }
             maxLength={360}
@@ -428,25 +476,26 @@ function StandardSearch({
             <Icon name="arrow" />
           </button>
         </div>
-        <small title={prior ? context : undefined} data-opt-in={(available && !prior) || undefined}>
+        <small title={prior ? context : undefined} data-opt-in={!!prior || available || undefined}>
           <span>
             {prior
               ? context
               : (meta.runId === "SYNTHETIC" ? "Synthetic Demo" : "PitchBook") + " · Through " + latest}
           </span>
-          {available && !prior ? (
+          {prior && <FollowSwitch on={follow} toggle={setFollow} busy={busy} />}
+          {available ? (
             <button
               className={s.ai}
               disabled={busy}
               type="button"
               aria-pressed={assisted}
-              title="OpenAI can interpret the first question via Vercel. Atlas calculates all figures. Disable to keep interpretation local."
+              title="OpenAI can interpret eligible new questions via Vercel. Atlas calculates all figures. Disable to keep interpretation local."
               onClick={() => assist(!assisted)}
             >
-              {assisted ? "OpenAI On" : "OpenAI Off"}
+              {assisted ? "AI Parsing On" : "AI Parsing Off"}
             </button>
           ) : (
-            <span>{available ? "Atlas Follow-Up" : "Private Search"}</span>
+            !prior && <span>Private Search</span>
           )}
         </small>
       </form>

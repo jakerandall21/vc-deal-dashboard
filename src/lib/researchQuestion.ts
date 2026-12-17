@@ -6,8 +6,9 @@ import { source, type Gaps } from "./intelligence";
 import { planQuestion, type Planner } from "./assisted";
 import { executePlan } from "./answerWithSearch";
 import type { Answer } from "./ask";
+import { questionScope, type Scope } from "./questionScope";
 
-export type Step = { question: string; result: Answer; planner: Planner };
+export type Step = { question: string; result: Answer; planner: Planner; scope: Scope };
 export class MissingEvidence extends AskError {
   constructor(
     message: string,
@@ -232,6 +233,7 @@ export async function researchQuestion(
   question: string,
   history?: Plan,
   enabled = false,
+  follow = false,
 ) {
   if (!question.trim() || question.length > 360) throw new AskError("Ask in up to 360 characters.");
   limits(question);
@@ -239,9 +241,23 @@ export async function researchQuestion(
   if (pieces.length > 5 || pieces.some((q) => !q)) throw new AskError("Use one to five complete steps.");
   const steps: Step[] = [];
   for (const part of pieces) {
-    const { plan, planner } = await nextPlan(data, base, part, steps.at(-1)?.result.plan ?? history, enabled);
+    const previous = steps.at(-1)?.result.plan ?? history;
+    const context = questionScope(part, base, previous, !steps.length && follow);
+    const { plan, planner } = await nextPlan(data, base, context.question, context.prior, enabled);
+    if (context.scope === "repeat" && previous) {
+      if (plan.topic !== previous.topic || plan.kind !== previous.kind)
+        throw new AskError("Choose a period, region, stage or series to repeat this question.");
+      if (previous.selected) {
+        if (!["rounds", "companies", "investors"].includes(plan.kind))
+          throw new AskError("Start from the original ranking to repeat it for a different period.");
+        plan.requestTop = previous.selected.limit;
+        plan.selectionKind = previous.selected.by;
+      }
+    }
+    if (context.scope === "follow" && previous?.selected && plan.requestTop)
+      throw new AskError("To change a fixed ranking, use Adjust Filters or ask a new ranking question.");
     const result = await executePlan(data, gaps, plan);
-    steps.push({ question: part, planner, result });
+    steps.push({ question: part, planner, result, scope: context.scope });
   }
   return steps;
 }

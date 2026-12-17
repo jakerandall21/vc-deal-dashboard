@@ -99,6 +99,9 @@ if (process.env.VERCEL_ENV === "preview") {
       "all",
     );
     const { gaps } = auditCoverage(input);
+    const { evaluateConversation } = await import("./evaluate-conversation.mjs");
+    const conversations = await evaluateConversation(input, resolve(dir, "lib"), gaps);
+    console.log("Atlas conversation scope verified", JSON.stringify(conversations));
     if (process.env.NEXT_PUBLIC_ATLAS_CHATKIT_DOMAIN_KEY) {
       const { verifyChatkit } = await import("./verify-chatkit.mjs");
       const checks = await verifyChatkit(input, resolve(dir, "lib"), gaps).catch(() => {

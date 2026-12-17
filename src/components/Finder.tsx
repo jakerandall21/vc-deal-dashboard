@@ -283,7 +283,7 @@ export function Finder({ p, target, change }: FinderProps) {
       )}
       {(visible || target) && (
         <Overlay
-          assisted={assisted && !chat.some((t) => t.result)}
+          assisted={assisted}
           ask={(q) => {
             show(false);
             change(null);
@@ -331,7 +331,7 @@ function Overlay({
     return name === query ? 3 : name.startsWith(query) ? 2 : name.includes(query) ? 1 : 0;
   }
   const analyze =
-    /^(who|what|which|how|why|show|explain|find|only|exclude|compare|list|identify|where|rank|top|largest|median|capital|funding|investment|valuation|those|these|outside|in)\b/i.test(
+    /^(who|what|which|how|why|show|explain|find|only|exclude|compare|list|identify|where|rank|top|largest|median|capital|funding|investment|valuation|those|these|outside|in|same|and in|now in|just|filter to|new question)\b/i.test(
       query,
     ) ||
     q.includes("?") ||

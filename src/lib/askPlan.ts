@@ -119,6 +119,14 @@ export function interpret(
     .replace(/\bu\.s\.(?:a\.)?|\bu\.s\b/g, "us")
     .replace(/\byear[- ]to[- ]date\b/g, "ytd")
     .replace(/\bhow many funding rounds\b/g, "how many rounds")
+    .replace(/\b(deals|rounds|financings) (?:were )?(?:closed|completed|done)\b/g, "$1")
+    .replace(/\b(?:went|flowed) into\b/g, "in")
+    .replace(/^(?:just|only) (?=show|tell|give|find|list|rank|how|what|who)/, "")
+    .replace(/\b(?:raises)\b(?= (?:in|of|last|this|during|from|for|by)\b|[?.!]*$)/g, "rounds")
+    .replace(
+      /\b(?:show|give|tell) me (?:the )?(?=(?:total|how much|how many|number of|deal count|funding|capital|vc funding|vc investment|q[1-4]\b))/g,
+      "",
+    )
     .replace(/\bquarter-over-quarter\b/g, "quarter over quarter")
     .replace(/\bq([1-4])['’ ]?((?:19|20)\d{2})\b/g, "q$1 $2")
     .replace(
@@ -153,6 +161,8 @@ export function interpret(
     );
   if (/\bmedian\b/.test(raw) && !raw.includes("valuation"))
     throw new AskError("Median is available for reported post-money valuations on $100M+ rounds.");
+  if (/\b(?:by (?:month|quarter|year|stage|region|geography)|monthly|quarterly|annually|yearly)\b/.test(raw))
+    throw new AskError("Choose one period or compare two periods. Use Explore to see the full breakdown.");
   const ref = raw.match(
     /\b(?:similar to|peers of|like)\s+(.+?)(?=\s+(?:that|who|since|in|with|from|last raised)\b|[?]|$)/,
   );
@@ -425,25 +435,31 @@ export function interpret(
   const byInvestor = !!identified && investorRequest;
   if (take && /\b(?:valuation|valuations|discrepancies|flags)\b/.test(q) && /\b(?:deals|rounds)\b/.test(q))
     throw new AskError("Choose a ranked financing list first, then ask for the valuation in those rounds.");
+  const aggregate =
+    /\b(?:how much|how many|number of|deal count|deal volume|total (?:vc |venture )?(?:capital|funding|amount|invested|investment|deals|rounds))\b/.test(
+      q,
+    );
   const explicit = /\b(?:gap|flags?|mismatch|mismatches|discrepanc\w*)\b/.test(q)
     ? "flags"
     : /\b(?:valuations?|pricing)\b/.test(q)
       ? "pricing"
       : sectors
         ? "industries"
-        : (rankedDeals || (byInvestor && !companies)) && !drop
-          ? "rounds"
-          : investors && !byInvestor
-            ? "investors"
-            : drivers
-              ? "drivers"
-              : companies || ref || age || (identified && !rounds && !financial)
-                ? "companies"
-                : rounds && !drop
-                  ? "rounds"
-                  : financial && !drop
-                    ? "market"
-                    : undefined;
+        : aggregate && !companies && !drivers && !drop && (!investors || byInvestor) && !rankedDeals
+          ? "market"
+          : (rankedDeals || (byInvestor && !companies)) && !drop
+            ? "rounds"
+            : investors && !byInvestor
+              ? "investors"
+              : drivers
+                ? "drivers"
+                : companies || ref || age || (identified && !rounds && !financial)
+                  ? "companies"
+                  : rounds && !drop
+                    ? "rounds"
+                    : financial && !drop
+                      ? "market"
+                      : undefined;
   if (explicit) plan.kind = explicit;
   else if (requested.label && !prev) plan.kind = "rounds";
   const rankRounds =

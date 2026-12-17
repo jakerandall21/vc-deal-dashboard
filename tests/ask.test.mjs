@@ -664,3 +664,137 @@ test("ChatKit cards, rankings and follow-ups reconcile to the release and preser
     refused: 2,
   });
 });
+
+import { evaluateConversation } from "../scripts/evaluate-conversation.mjs";
+import { runTurn } from "../work/atlas-test/atlasConversation.js";
+
+test("Independent prompts are identical after 12 different selections, including zero-result screens", async () => {
+  assert.deepEqual(await evaluateConversation(annotated(), "work/atlas-test", []), {
+    histories: 12,
+    standalone: 16,
+    identical: 192,
+    different: 0,
+    changedTotals: 0,
+    refused: 0,
+    contextual: 7,
+    afterRefusal: 2,
+  });
+});
+
+test("The last answer is a one-turn choice. Edited, saved, failed and compound turns cannot contaminate a new market", async () => {
+  const b = annotated();
+  const ask = async (q, history = [], follow = false) =>
+    (await runTurn(b, [], base, history, q, false, undefined, follow)).at(-1);
+  const first = await ask("Top 5 Seed deals in 2025");
+  const saved = { ...first, question: "Saved Answer · Seed" };
+  const selected = await ask("How many deals were there?", [saved], true);
+  assert.equal(selected.scope, "follow");
+  assert.equal(selected.result.now.n, 5);
+  const again = await ask("How many deals were there?", [saved, selected]);
+  assert.equal(again.scope, "dashboard");
+  assert.equal(again.result.now.n, 59);
+  const changed = adjustQuestion(b.meta, first.result.plan, {
+    stage: null,
+    geo: 0,
+    period: "2024",
+    limit: 3,
+  });
+  const [adjusted] = await runTurn(b, [], base, [first], "Top 3", false, changed);
+  assert.equal(adjusted.result.now.n, 3);
+  const error = await ask("Show rounds under $25M", [first, adjusted], true);
+  assert.ok(error.error);
+  const history = [saved, selected, adjusted, error];
+  assert.deepEqual((await ask("How many of those?", history)).result.now, adjusted.result.now);
+  assert.deepEqual((await ask("Who led them?", history)).result.selection.ids, adjusted.result.selection.ids);
+  for (const q of [
+    "Just show me the total VC funding in 2026",
+    "How much did Arbor raise?",
+    "How many deals did Oak Capital lead in 2025?",
+    "What about the top 10 rounds in 2025?",
+    "What were the largest deals in Europe last year?",
+    "How much was invested in the US in Q2 2025?",
+    "Show companies that used their funding for acquisitions",
+    "Find companies building insurance software",
+    "Top 3 deals this year then who led these rounds?",
+  ]) {
+    const clean = await ask(q);
+    assert.ok(clean.result, q + " " + clean.error);
+    assert.deepEqual((await ask(q, history)).result, clean.result, q);
+  }
+  const chain = await runTurn(
+    b,
+    [],
+    base,
+    history,
+    "Top 5 Seed rounds last year then how many deals were there?",
+    false,
+  );
+  assert.equal(chain[1].result.now.n, 59);
+  assert.deepEqual(first.result.selection.ids, saved.result.selection.ids);
+});
+test("A rerun changes the requested dimension while a refinement intersects exact IDs", async () => {
+  const b = annotated();
+  const ask = async (q, parent) => (await runTurn(b, [], base, parent ? [parent] : [], q, false))[0];
+  const selection = await ask("Top 10 Series A rounds last year");
+  const ids = [...selection.result.selection.ids];
+  const inside = await ask("Only US", selection);
+  const rerun = await ask("What about the US?", selection);
+  assert.equal(inside.scope, "follow");
+  assert.equal(rerun.scope, "repeat");
+  assert.equal(inside.result.now.n, 0);
+  assert.equal(rerun.result.now.n, 6);
+  const seed = await ask("What about Seed?", selection);
+  assert.equal(seed.result.plan.series, undefined);
+  assert.equal(seed.result.plan.f.stage, 1);
+  const series = await ask("Same for Series B", seed);
+  assert.equal(series.result.plan.f.stage, null);
+  assert.equal(series.result.plan.series, "Series B");
+  assert.equal(series.result.now.n, 6);
+  assert.deepEqual(selection.result.selection.ids, ids);
+  for (const q of ["Who led those rounds?", "Same for 2025", "How many of them?"])
+    assert.ok((await ask(q)).error, q);
+  for (const q of ["Top 3 of those rounds", "Who led those rounds in 2026?", "Same for Germany"])
+    assert.ok((await ask(q, selection)).error, q);
+});
+test("Natural aggregation phrases preserve the full market and honor role and period", async () => {
+  const b = annotated();
+  const ask = async (q) => (await runTurn(b, [], base, [], q, false))[0];
+  for (const [q, measure] of [
+    ["Show me the total capital invested last year", "cap"],
+    ["How many deals closed last year?", "n"],
+    ["How many rounds were completed in 2025?", "n"],
+    ["Show me the deal count in 2025", "n"],
+    ["How many deals were done in 2025?", "n"],
+  ]) {
+    const t = await ask(q);
+    assert.equal(t.result?.plan.kind, "market", q);
+    assert.equal(t.result.plan.f.measure, measure);
+    assert.equal(t.result.now.n, 60);
+    assert.equal(t.result.coverage, "All Sizes");
+  }
+  const count = await ask("How many deals did Oak Capital lead in 2025?");
+  assert.equal(count.result.plan.kind, "market");
+  assert.equal(count.result.plan.byLead, true);
+  assert.equal(count.result.now.n, 12);
+  assert.equal(count.result.coverage, "$100M+ Records");
+  assert.equal((await ask("How much funding went into AI last year?")).result.now.n, 12);
+  assert.equal((await ask("Show the 10 biggest raises in 2025")).result.now.n, 10);
+  assert.match((await ask("Show me funding in the US by quarter")).error, /breakdown/);
+});
+test("After a filtered turn only an independent, eligible paraphrase can call the planner, without history", async (t) => {
+  const b = annotated();
+  const [previous] = await runTurn(b, [], base, [], "Top 10 Series A rounds last year", false);
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "/api/plan");
+    calls.push(JSON.parse(init.body));
+    return Response.json({ release: b.meta.runId, intent: good });
+  });
+  const [follow] = await runTurn(b, [], base, [previous], "Who led them?", true);
+  assert.deepEqual(follow.result.selection.ids, previous.result.selection.ids);
+  const [fresh] = await runTurn(b, [], base, [previous, follow], flexible, true);
+  assert.equal(fresh.planner, "assisted");
+  assert.equal(fresh.result.plan.series, undefined);
+  assert.equal(fresh.result.plan.f.stage, 1);
+  assert.deepEqual(calls, [{ release: b.meta.runId, question: flexible }]);
+});

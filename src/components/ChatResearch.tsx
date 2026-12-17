@@ -8,10 +8,13 @@ import { periodLabel } from "@/lib/askPeriod";
 import type { Plan } from "@/lib/askPlan";
 import { latestAnswer, runTurn, type Turn } from "@/lib/atlasConversation";
 import { chatTransport } from "@/lib/chatkit";
-import { AskMark, baseFor, Result, type PropsAsk } from "./AskAtlas";
+import { AskMark, baseFor, FollowSwitch, Result, type PropsAsk } from "./AskAtlas";
 import s from "./AskAtlas.module.css";
 
-type Props = PropsAsk & { domainKey: string; fallback: (question: string, failed: boolean) => void };
+type Props = PropsAsk & {
+  domainKey: string;
+  fallback: (question: string, failed: boolean, follow?: boolean) => void;
+};
 const prompts = [
   {
     label: "Largest Series A Rounds Last Year",
@@ -37,7 +40,9 @@ export default function ChatResearch(props: Props) {
   const [shown, show] = useState<Turn>();
   const answer = shown?.result;
   const latest = history.at(-1);
-  const current = latestAnswer(history)?.plan ?? baseFor(p);
+  const prior = latestAnswer(history);
+  const [follow, setFollow] = useState(false);
+  const current = follow && prior ? prior.plan : baseFor(p);
   const { meta } = p.data;
   const editable =
     latest &&
@@ -69,6 +74,7 @@ export default function ChatResearch(props: Props) {
   function reset(next: Turn[], revise = false) {
     if (pending) return;
     show(undefined);
+    setFollow(false);
     edit(revise);
     if (!revise) update(next);
     reload((n) => n + 1);
@@ -142,9 +148,12 @@ export default function ChatResearch(props: Props) {
         <section className={s.conversation} aria-label="Conversation">
           <div className={s.cut}>
             <div>
-              <strong>{scopeName(meta, current)}</strong>
+              <strong>
+                {follow ? "Last Answer" : "Dashboard"} · {scopeName(meta, current)}
+              </strong>
               <small>{periodLabel(meta, current.f)} · USD</small>
             </div>
+            {prior && <FollowSwitch on={follow} toggle={setFollow} busy={pending} />}
             {latest?.result && (
               <button ref={sourceButton} type="button" className="txt" onClick={() => show(latest)}>
                 Sources
@@ -156,13 +165,15 @@ export default function ChatResearch(props: Props) {
             {...props}
             initial={epoch === 0 ? initial : ""}
             chat={history}
+            follow={follow}
             update={(next) => {
+              setFollow(false);
               edit(false);
               update(next);
             }}
-            fallback={(q, failed) => {
+            fallback={(q, failed, requested) => {
               if (editing && q) update(history);
-              props.fallback(q, failed);
+              props.fallback(q, failed, requested);
             }}
             draft={editing ? (chat.at(-1)?.question ?? "") : ""}
             open={show}
@@ -176,18 +187,16 @@ export default function ChatResearch(props: Props) {
               </button>
             )}
             {!chat.length && <span>Individual rounds start at $100M</span>}
-            {process.env.NEXT_PUBLIC_ATLAS_PLANNER === "1" &&
-              meta.runId !== "SYNTHETIC" &&
-              !latestAnswer(chat) && (
-                <button
-                  disabled={pending}
-                  aria-pressed={assisted}
-                  onClick={() => assist(!assisted)}
-                  title="Allow OpenAI to interpret eligible financial questions. Atlas verifies the numbers."
-                >
-                  {assisted ? "AI Parsing On" : "AI Parsing Off"}
-                </button>
-              )}
+            {process.env.NEXT_PUBLIC_ATLAS_PLANNER === "1" && meta.runId !== "SYNTHETIC" && (
+              <button
+                disabled={pending}
+                aria-pressed={assisted}
+                onClick={() => assist(!assisted)}
+                title="Allow OpenAI to interpret eligible financial questions. Atlas verifies the numbers."
+              >
+                {assisted ? "AI Parsing On" : "AI Parsing Off"}
+              </button>
+            )}
             <button disabled={pending} onClick={() => props.fallback("", false)}>
               Standard View
             </button>
@@ -223,24 +232,27 @@ function Conversation({
   p,
   initial,
   draft,
+  follow,
   domainKey,
   assisted,
   update,
   fallback,
   open,
   busy,
-}: Props & { draft: string; open: (turn?: Turn) => void; busy: (value: boolean) => void }) {
+}: Props & { draft: string; follow: boolean; open: (turn?: Turn) => void; busy: (value: boolean) => void }) {
   const [url] = useState(() => window.location.origin + "/api/chatkit");
   const [session] = useState(() => chatTransport(url, chat));
   const [connected, ready] = useState(false);
   const start = useRef(false);
   const pending = useRef(initial);
+  const shortcut = useRef<{ question: string; follow: boolean } | null>(null);
+  const pendingFollow = useRef(false);
   const live = useRef(true);
   const fail = () => {
     if (!live.current) return;
     live.current = false;
     session.cancel();
-    fallback(pending.current, true);
+    fallback(pending.current, true, pendingFollow.current);
   };
   const kit = useChatKit({
     api: {
@@ -252,13 +264,26 @@ function Conversation({
           init,
           async (question, history) => {
             pending.current = question;
+            pendingFollow.current =
+              shortcut.current?.question === question ? shortcut.current.follow : follow;
+            shortcut.current = null;
             busy(true);
             open(undefined);
-            return runTurn(p.data, p.gaps, baseFor(p), history, question, assisted);
+            return runTurn(
+              p.data,
+              p.gaps,
+              baseFor(p),
+              history,
+              question,
+              assisted,
+              undefined,
+              pendingFollow.current,
+            );
           },
           (turns) => {
             if (!live.current) return;
             pending.current = "";
+            pendingFollow.current = false;
             update(turns);
             busy(false);
           },
@@ -294,7 +319,15 @@ function Conversation({
               ? turn.result?.suggestions[0]
               : undefined;
         if (!question) return;
-        if (turn === chat.at(-1)) await kit.sendUserMessage({ text: question });
+        if (turn === chat.at(-1)) {
+          shortcut.current = { question, follow: action.type === "atlas.follow" };
+          try {
+            await kit.sendUserMessage({ text: question });
+          } catch {
+            shortcut.current = null;
+            fail();
+          }
+        }
       },
     },
     onReady: () => {

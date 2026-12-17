@@ -4,11 +4,23 @@ See [Team Pilot](pilot.md) for shared workspaces, access controls and protected 
 
 ## Ask Atlas
 
-Open **Search or Ask** with ⌘K or Ctrl K. Select a named profile, type a product phrase to discover companies, or ask a question. The action shown above the list tells you how Atlas will use the text. Start with the displayed market and dates. Each follow-up keeps the last successful selection until you change it. **New Chat** returns to the dashboard selection. Check the dates and coverage on each answer, especially when moving from the full market to individual financings.
+Open **Search or Ask** with ⌘K or Ctrl K. Select a named profile, type a product phrase to discover companies, or ask a question. The action shown above the list tells you how Atlas will use the text. Standalone questions start from the dashboard filters and dates. A question about Seed deals leaves the next question about total VC free of the Seed filter. **New Chat** clears the transcript.
 
-On the [research preview](https://atlas-vc-research.vercel.app), **Ask Atlas** opens a ChatKit conversation. The strip above it shows the active selection and dates. Every answer keeps its own scope, period and coverage. **Full Answer & Sources** opens the entire ranking alongside the conversation on desktop and in place of it on mobile. Expand **Sources & Calculation** to check the selected IDs. Earlier answers remain inspectable. Only the latest answer offers follow-ups and filter changes.
+After “Top 10 Series A rounds last year”, try any of these as the next question.
 
-**Undo** removes one step. **Edit Last Question** uses the preceding selection. **Cancel Edit** restores the original answer. **New Chat** starts again from the dashboard filters. Closing and reopening retains up to twelve steps in the current tab while the dashboard context stays the same. **Standard View** keeps the thread in the original Atlas interface. Use **Save Team View** in the full answer for a reproducible team handoff.
+| Question | Scope |
+| --- | --- |
+| How many deals were there? | Dashboard market and dates, including aggregate-only rounds where applicable. |
+| Who led those rounds? | **Follow-Up** uses the same financing IDs. |
+| Only US | **Follow-Up** keeps the US subset of those ten. |
+| What about the US? | **Recalculated** ranks all eligible US Series A rounds for that year. |
+| Same for 2026 | **Recalculated** repeats the ranking in the available 2026 months. |
+
+Choose **Use Last Answer** to apply the most recent verified selection to one question. The button resets after submission, including a refusal. Suggested follow-up buttons use their answer’s context. A refusal never becomes the target of a reference.
+
+On the [research preview](https://atlas-vc-research.vercel.app), **Ask Atlas** opens a ChatKit conversation. The strip above it shows the starting market for new questions. The selection can differ from the period and filters of a prior answer. Every answer keeps its own scope, period and coverage. **Full Answer & Sources** opens the entire ranking alongside the conversation on desktop and in place of it on mobile. Expand **Sources & Calculation** to check the selected IDs. Earlier answers remain inspectable. Only the latest answer offers follow-ups and filter changes.
+
+**Undo** removes one step. **Edit Last Question** reinterprets the edited wording. References point to the answer before the edit. **Cancel Edit** restores the original answer. **New Chat** starts again from the dashboard filters. Closing and reopening retains up to twelve steps in the current tab while the dashboard context stays the same. **Standard View** keeps the thread in the original Atlas interface. Use **Save Team View** in the full answer for a reproducible team handoff.
 
 | Try This | What to Check |
 | --- | --- |
@@ -32,7 +44,7 @@ For buyers, ask “Find companies selling to hospitals”. For financing purpose
 
 **Question Interpretation**
 
-The research preview can use OpenAI to interpret a first-turn financing question. **OpenAI On** in Ask Atlas turns this off for the current dashboard session. Atlas resolves supported financial questions locally first. When enabled, only eligible first-turn financial paraphrases that need interpretation go to OpenAI through Vercel AI Gateway. Atlas requests a single structured tool call with storage disabled. The provider receives no release ID, records, source passages, selected IDs, dashboard state or previous turns. Avoid putting confidential details into the question itself. Provider retention policies still apply.
+The research preview can use OpenAI to interpret a standalone financing question. **AI Parsing On** in Ask Atlas turns this off for the current dashboard session. Atlas resolves supported financial questions locally first. When enabled, only eligible standalone financial paraphrases that need interpretation go to OpenAI through Vercel AI Gateway. Atlas requests a single structured tool call with storage disabled. The planner request contains no release ID, records, source passages, selected IDs, dashboard state or previous turns. The hosted ChatKit interface separately receives the questions and display summaries described in [Team Pilot](pilot.md#chatkit-on-the-research-preview). Avoid putting confidential details into the question itself. Provider retention policies still apply.
 
 Atlas checks the proposed operation, stage, region, date phrase and ranking limit against the question before calculating. Unsupported filters stay on the existing Atlas path. **Atlas Rules** indicates local interpretation. The fallback label indicates that the service was unavailable or the proposed plan failed checks. If there is no verified interpretation, revise the question. Company and investor lookups, product retrieval, follow-ups and saved views use their existing paths.
 

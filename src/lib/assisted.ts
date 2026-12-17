@@ -174,7 +174,7 @@ export async function planQuestion(
     if (
       !p.topic &&
       (!facts.limit || p.requestTop === facts.limit || (p.kind === "investors" && p.take === facts.limit)) &&
-      !/\b(?:leaderboard|raises|cash|tally|closed)\b/.test(facts.q)
+      !/\b(?:leaderboard|cash|tally)\b/.test(facts.q)
     )
       exact = p;
   } catch (error) {

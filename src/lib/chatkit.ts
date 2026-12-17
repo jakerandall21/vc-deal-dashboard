@@ -64,7 +64,10 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
   }
   const mode = retrievalMode(a);
   children.push(
-    text(a.scope, green),
+    text(
+      (turn.scope === "follow" ? "Follow-Up · " : turn.scope === "repeat" ? "Recalculated · " : "") + a.scope,
+      green,
+    ),
     text(
       [
         a.title,
