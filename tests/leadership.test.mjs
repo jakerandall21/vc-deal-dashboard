@@ -140,3 +140,61 @@ test("A shared company article can support several roles without becoming anyone
     assert.equal(valid(bad), false);
   }
 });
+
+test("Company membership survives a later winner. Activity, period ranking and pinned IDs remain distinct", async () => {
+  const { leadershipCohort, pinnedRows, screen } = await import("../work/atlas-test/leadership.js");
+  const round = (id, companyId, size) => ({ id, companyId, size, date: "2025-01-01", company: companyId });
+  const early = [round("first", "a", 130), round("second", "a", 220), round("another", "b", 190)];
+  const latest = round("later", "a", 1000);
+  const person = {
+    name: "Alex",
+    role: "Founder & CEO",
+    previous: [{ employer: "Google Brain" }, { employer: "Google" }],
+  };
+  const book = { ids: ["later"], companies: [{ companyId: "a", people: [person] }] };
+  const all = [latest, ...early];
+  const tracked = leadershipCohort(book, all, early, "tracked");
+  assert.deepEqual(
+    tracked.rows.map((r) => r.d.id),
+    ["second"],
+  );
+  assert.deepEqual(
+    tracked.activity.map((r) => r.id),
+    ["first", "second"],
+  );
+  assert.deepEqual(
+    leadershipCohort(book, all, early, "period").rows.map((r) => r.d.id),
+    ["second", "another"],
+  );
+  assert.deepEqual(screen(tracked.rows, "Network: Google")[0].people, [person]);
+  assert.deepEqual(screen(tracked.rows, "CEO From: Google Brain")[0].people, [person]);
+  assert.equal(screen(tracked.rows, "From: DeepMind").length, 0);
+  assert.equal(pinnedRows(early, ["later"]), null);
+  assert.equal(pinnedRows(all, ["first", "first"]), null);
+  assert.deepEqual(pinnedRows(early, ["another", "first"]), [early[2], early[0]]);
+});
+
+test("Public career additions require a reviewed biography and an unambiguous subject", async () => {
+  const { attachCareers } = await import("../scripts/career-sources.mjs");
+  const person = {
+    name: "Alex Wells",
+    wikipedia: { url: "https://en.wikipedia.org/wiki/Alex_Wells" },
+    previous: [],
+  };
+  const src = { companies: [{ people: [person] }] };
+  const claims = {
+    Alex_Wells: { subject: "Alex Wells", Founded: ["Arbor"], Worked: ["Birch"], Internship: ["Elm"] },
+  };
+  const result = attachCareers(src, claims);
+  assert.deepEqual(
+    result.companies[0].people[0].previous.map((x) => x.kind),
+    ["Founded", "Worked", "Internship"],
+  );
+  assert.equal(person.previous.length, 0);
+  assert.throws(() => attachCareers(result, claims), /Repeated/);
+  assert.throws(() => attachCareers(src, { Wrong: claims.Alex_Wells }), /subject/);
+  assert.throws(
+    () => attachCareers({ companies: [...src.companies, ...src.companies] }, claims),
+    /ambiguous/,
+  );
+});

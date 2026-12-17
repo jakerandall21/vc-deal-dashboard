@@ -846,3 +846,66 @@ test("Leadership answers pin the largest financing once, verify roles and start 
   await assert.rejects(ask("Who founded Arbor in London?"), /exact company/);
   await assert.rejects(ask("Which founders worked at Ced?"), /No unique match/);
 });
+
+test("Leadership keeps the selected financing and role across wording, sources, prior organizations, investor follow-ups and replay", async () => {
+  const { researchQuestion } = await import("../work/atlas-test/researchQuestion.js");
+  const { topCompanies } = await import("../work/atlas-test/leadership.js");
+  const b = fixture();
+  const person = (name, role, employer) => ({
+    name,
+    role,
+    url: "https://example.org/team",
+    previous: [{ employer, url: "https://example.org/bio" }],
+  });
+  b.leadership = {
+    ids: topCompanies(b.deals).map((d) => d.id),
+    release: b.meta.runId,
+    checked: "2026-12-17",
+    companies: [
+      {
+        companyId: "c0",
+        people: [
+          person("Taylor One", "Founder & CEO", "Social Capital"),
+          person("Alex Two", "Founder", "Google Brain"),
+        ],
+      },
+      {
+        companyId: "c1",
+        people: [person("Sam Three", "CEO", "Goldman Sachs"), person("Lee Four", "Founder", "Google")],
+      },
+    ],
+  };
+  const ask = async (q, prev) => (await researchQuestion(b, [], base, q, prev?.plan)).at(-1).result;
+  const direct = await ask("Who are Arbor’s co-founders?");
+  assert.deepEqual(direct.selection.ids, ["34-0"]);
+  const refined = await ask("Which of them previously worked at Social Capital?", direct);
+  assert.deepEqual(
+    refined.lines[0].people.map((p) => p.name),
+    ["Taylor One"],
+  );
+  const ceos = await ask("Which CEOs previously worked at Social Capital?", direct);
+  assert.equal(new URL(ceos.href, "https://local.test").searchParams.get("find"), "CEO From: Social Capital");
+  assert.equal(ceos.selection.ids.length, 1);
+  assert.equal(auditAnswer(b, { ...ceos, href: ceos.href.replace("CEO+From", "From") }).valid, false);
+  assert.equal(auditAnswer(b, { ...ceos, href: ceos.href.replace("34-0", "34-1") }).valid, false);
+  const leads = await ask("Who led those rounds?", ceos);
+  assert.equal(leads.plan.kind, "investors");
+  assert.deepEqual(leads.selection.ids, ceos.selection.ids);
+  assert.deepEqual(
+    leads.lines.map((l) => l.name),
+    ["Oak Capital"],
+  );
+  const view = await fixedAnswer(b, leads, "Leads");
+  assert.deepEqual((await replay(b, [], view.snapshot)).selection.ids, leads.selection.ids);
+  const network = await ask("Which founders worked at Google Network?");
+  assert.equal(network.now.n, 2);
+  assert.equal((await ask("Which founders worked at Google?")).now.n, 1);
+  const past = await ask("Who founded the companies behind the three largest rounds of 2025?");
+  assert.deepEqual(past.selection.ids, ["23-0"]);
+  assert.equal(past.now.cap, 200.01);
+  assert.equal(new URL(past.href, "https://local.test").searchParams.get("pool"), "23-0");
+  assert.deepEqual(
+    (await ask("Show the top 3 rounds", past)).selection.ids,
+    (await ask("Show the top 3 rounds")).selection.ids,
+  );
+});

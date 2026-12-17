@@ -317,3 +317,158 @@
   height: 16px;
   vertical-align: -3px;
 }
+.talent {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+  margin-bottom: 20px;
+}
+.talent label {
+  font-size: 19px;
+  letter-spacing: -0.04em;
+  font-weight: 550;
+}
+.talent select {
+  background: var(--paper);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 12px;
+  max-width: 100%;
+}
+.root {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 22px;
+}
+.root strong {
+  color: var(--evergreen);
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  font-weight: 550;
+}
+.root span,
+.paths small,
+.activity,
+.talent p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.activity,
+.paths small {
+  display: block;
+  margin-top: 4px;
+}
+.root button {
+  margin-left: auto;
+}
+.root svg,
+.paths svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+  color: var(--evergreen);
+}
+.paths {
+  margin: 6px 0 12px 7px;
+  padding: 0;
+  list-style: none;
+}
+.paths li {
+  position: relative;
+  padding-left: 30px;
+}
+.paths li:before,
+.paths li:after {
+  content: "";
+  position: absolute;
+  left: 0;
+  border-left: 1px solid var(--control);
+}
+.paths li:before {
+  top: 0;
+  bottom: 50%;
+  width: 21px;
+  border-bottom: 1px solid var(--control);
+  border-bottom-left-radius: 8px;
+}
+.paths li:not(:last-child):after {
+  top: 50%;
+  bottom: 0;
+}
+.paths button {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.1fr) 18px;
+  gap: 10px;
+  padding: 15px 8px;
+  font-size: 14px;
+  line-height: 1.42;
+}
+.paths li + li button {
+  border-top: 1px solid var(--line);
+}
+.paths button:hover {
+  background: var(--soft);
+}
+.paths button:before {
+  position: absolute;
+  left: 17px;
+  top: calc(50% - 4px);
+  content: "";
+  background: var(--coral);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.paths button b,
+.paths button span:nth-child(3) {
+  color: var(--evergreen);
+  font-size: 16px;
+  font-weight: 550;
+}
+.paths button span:nth-child(3) {
+  text-align: right;
+}
+@media (max-width: 660px) {
+  .talent select {
+    font-size: 16px;
+    width: 100%;
+  }
+  .root button {
+    margin: 0;
+  }
+  .paths button {
+    grid-template-columns: 1fr 16px;
+    gap: 6px;
+  }
+  .paths button span {
+    grid-column: 1;
+  }
+  .paths button span:nth-child(3) {
+    text-align: left;
+  }
+  .paths button svg {
+    grid-row: 1/4;
+    grid-column: 2;
+  }
+}
+.shortcut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 6px;
+}
+.shortcut svg {
+  width: 13px;
+  height: 13px;
+  vertical-align: middle;
+}

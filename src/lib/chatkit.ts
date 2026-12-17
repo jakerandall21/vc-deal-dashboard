@@ -28,7 +28,7 @@ const action = (label: string, type: string): Widgets.Button => {
   };
 };
 function primary(a: Answer) {
-  if (a.plan.people)
+  if (a.plan.people && a.plan.kind === "rounds")
     return a.lines.length === 1
       ? fmtN(a.lines[0].people?.length ?? 0) +
           (a.lines[0].people?.length === 1 ? " Sourced Role" : " Sourced Roles")
@@ -94,7 +94,7 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
       : a.headline;
   children.push({ type: "Title", value: title, size: "lg", color: ink });
   if (metric) children.push({ type: "Title", value: metric, size: "3xl", weight: "medium", color: green });
-  if (a.plan.selected) {
+  if (a.plan.selected && !a.plan.people) {
     children.push(
       text(
         fmtN(a.now.n) +

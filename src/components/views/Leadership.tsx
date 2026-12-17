@@ -1,9 +1,20 @@
 import { PersonalLinks, LeadershipSources } from "../LeadershipLinks";
-import { Icon, type Props } from "../Atlas";
-import { directory, keyOf, type Entry, type LeadershipBook, type Person } from "@/lib/leadership";
+import { download, Icon, type Props } from "../Atlas";
+import {
+  affiliationLabel,
+  leadershipCohort,
+  screen,
+  networks,
+  originFilter,
+  keyOf,
+  type Entry,
+  type Person,
+} from "@/lib/leadership";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
 import { exact, totalRows } from "@/lib/ledger";
 import type { Deal } from "@/lib/types";
+import { parties } from "@/lib/research";
+import { scoped } from "./util";
 import { clear } from "../state";
 import s from "./Leadership.module.css";
 
@@ -14,39 +25,12 @@ function affiliations(row: Entry) {
   return [...new Set(row.people.filter(isFounder).flatMap((p) => p.previous.map((x) => x.employer)))];
 }
 const modes = ["All", "Founders", "CEOs", "Prior Affiliations", "Unverified"];
-export function screen(book: LeadershipBook, all: Deal[], find: string) {
-  const rows = directory(book, all),
-    q = keyOf(find);
-  if (find.startsWith("Company: ")) return rows.filter((r) => r.d.company === find.slice(9));
-  if (find.startsWith("Person: ")) return rows.filter((r) => r.people.some((p) => p.name === find.slice(8)));
-  if (find.startsWith("From: ")) return rows.filter((r) => affiliations(r).includes(find.slice(6)));
-  switch (find) {
-    case "Founders":
-      return rows.filter((r) => r.people.some(isFounder));
-    case "CEOs":
-      return rows.filter((r) => r.people.some((p) => p.role.includes("CEO")));
-    case "Prior Affiliations":
-      return rows.filter((r) => affiliations(r).length);
-    case "Unverified":
-      return rows.filter((r) => !r.people.length);
-    default:
-      return q
-        ? rows.filter(({ d, people }) =>
-            [d.company, ...people.flatMap((p) => [p.name, ...p.previous.map((x) => x.employer)])].some((x) =>
-              keyOf(x).includes(q),
-            ),
-          )
-        : rows;
-  }
-}
-
 export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
   const book = p.data.leadership;
   if (!book) return null;
-  const entry = directory(book, p.data.history ?? p.data.deals ?? []).find(
-    (r) => r.d.companyId === d.companyId,
-  );
-  if (!entry) return null;
+  const entry = book.companies.find((c) => c.companyId === d.companyId);
+  if (!entry && p.st.desk !== "leadership" && !book.ids.includes(d.id)) return null;
+  const people = entry?.people ?? [];
   return (
     <section className={s.profile} aria-label="Company Leadership">
       <div className={s.heading}>
@@ -60,6 +44,8 @@ export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
               deal: null,
               round: null,
               origin: null,
+              cohort: p.st.desk === "leadership" ? p.st.cohort : null,
+              pool: p.st.desk === "leadership" ? p.st.pool?.join(",") : null,
               find: p.st.desk === "leadership" ? p.st.find : null,
             })
           }
@@ -70,8 +56,8 @@ export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
       <p>
         Company-wide · Public sources checked {fmtDate(book.checked)}. Roles may differ at the financing date.
       </p>
-      {!entry.people.length && <p>No verified leadership source for this company yet.</p>}
-      {entry.people.map((person) => (
+      {!people.length && <p>No verified leadership source for this company yet.</p>}
+      {people.map((person) => (
         <div className={s.bio} key={person.name}>
           <div>
             <strong>{person.name}</strong>
@@ -81,14 +67,14 @@ export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
             {person.previous.length > 0 && (
               <>
                 <small>Earlier Affiliations</small>
-                <span>{person.previous.map((x) => x.employer).join(" · ")}</span>
+                <span>{person.previous.map(affiliationLabel).join(" · ")}</span>
               </>
             )}
           </div>
           <PersonalLinks person={person} />
         </div>
       ))}
-      <LeadershipSources people={entry.people} />
+      <LeadershipSources people={people} />
     </section>
   );
 }
@@ -138,16 +124,73 @@ export function LeadershipDesk({
     return (
       <p role="status">Leadership sources unavailable. The financing records remain accessible in Rounds.</p>
     );
-  const rows = directory(book, all),
-    shown = screen(book, all, find),
-    total = totalRows(shown.map((x) => x.d));
+  const { rows, activity } = leadershipCohort(
+    book,
+    p.data.history ?? p.data.deals ?? [],
+    all,
+    p.st.cohort,
+    !!p.st.pool,
+  );
+  const shown = screen(rows, find);
+  const ids = new Set(shown.map((r) => r.d.companyId));
+  const selected = shown.map((x) => x.d);
+  const total = totalRows(selected);
+  const full = totalRows(activity.filter((d) => ids.has(d.companyId)));
+  const origin = originFilter(find);
+  const track = p.st.cohort === "tracked";
+  const selection = p.st.pool ? "Selected Rounds" : track ? "All-Time Top 250" : "Period Top 250";
+  const resetSelection = () => p.set({ find: null, pool: null, page: null });
+  function exportSelection() {
+    download(
+      scoped(
+        [
+          [
+            "Ranking",
+            "Filter",
+            "Rank",
+            "Company",
+            "PitchBook Company ID",
+            "PitchBook Deal ID",
+            "Date",
+            "Largest Round ($M)",
+            "Estimated",
+            "Sourced Roles",
+            "Earlier Affiliations",
+            "Lead Investors",
+            "Role Sources",
+            "Affiliation Sources",
+            "Sources Checked",
+          ],
+          ...shown.map(({ d, rank, people }) => [
+            selection,
+            find,
+            rank,
+            d.company,
+            d.companyId,
+            d.id,
+            d.date,
+            d.size,
+            d.est ? "yes" : "no",
+            people.map((x) => x.name + " · " + x.role).join(" | "),
+            people.flatMap((x) => x.previous.map((y) => x.name + " · " + affiliationLabel(y))).join(" | "),
+            d.leads ?? "",
+            people.map((x) => x.name + " · " + x.url).join(" | "),
+            people.flatMap((x) => x.previous.map((y) => y.employer + " · " + y.url)).join(" | "),
+            book!.checked,
+          ]),
+        ],
+        p,
+      ),
+      "atlas-leadership-" + p.data.meta.runId,
+    );
+  }
   const sourced = rows.filter((r) => r.people.length).length,
     career = rows.filter((r) => affiliations(r).length);
   const counts = new Map<string, number>();
   for (const r of career) for (const e of affiliations(r)) counts.set(e, (counts.get(e) ?? 0) + 1);
   const leading = [...counts].sort(([a, n], [b, m]) => m - n || a.localeCompare(b)).slice(0, 4);
   const names = rows.flatMap((r) => r.people.filter(isFounder)).length;
-  const active = /^(From|Person|Company): /.test(find),
+  const active = !!origin || /^(Person|Company): /.test(find) || find === "Sourced Roles",
     mode = modes.includes(find) || active;
   const month = p.data.meta.months;
   function allTime() {
@@ -164,18 +207,56 @@ export function LeadershipDesk({
     });
   }
   const reset = () => change("");
+  const options = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+  const explore = (value: string) => p.set({ find: value || null, page: null });
+  const shortcuts = [...counts]
+    .filter(([name, n]) => n > 1 && !leading.some(([v]) => v === name))
+    .map(([name]) => ({
+      name,
+      cap: totalRows(rows.filter((r) => affiliations(r).includes(name)).map((r) => r.d)).cap,
+    }))
+    .sort((a, b) => b.cap - a.cap || a.name.localeCompare(b.name))
+    .slice(0, 3);
+  const investorDesk = () =>
+    p.set({
+      v: "deals",
+      desk: "investors",
+      role: "leads",
+      pool: selected.map((d) => d.id).join(","),
+      asof: p.data.meta.runId,
+    });
+
   return (
     <section className={s.desk} aria-label="Leadership">
       <div className={s.heading}>
         <h2>Leadership</h2>
-        {rows.length < book.ids.length && (
-          <button className="txt" onClick={allTime}>
-            View All {book.ids.length} · Clear Market Filters <Icon name="arrow" />
+        {p.st.pool ? (
+          <button className="txt" onClick={resetSelection}>
+            View Full Directory <Icon name="arrow" />
           </button>
+        ) : (
+          <div className="tabs miniTabs" role="group" aria-label="Leadership Ranking">
+            <button aria-pressed={track} onClick={() => p.set({ cohort: null, find: null })}>
+              Track All-Time Top 250
+            </button>
+            <button aria-pressed={!track} onClick={() => p.set({ cohort: "period", find: null })}>
+              Top 250 in Period
+            </button>
+          </div>
         )}
       </div>
       <p>
-        Top {book.ids.length} by largest round per company · Ranked across the full release, then filtered.
+        {p.st.pool
+          ? "Ranked within the selected financings."
+          : track
+            ? "All-time leaders active in this market."
+            : "Companies ranked within this market."}{" "}
+        One largest $100M+ round per company.
+        {!p.st.pool && rows.length < book.ids.length && (
+          <button className="txt" onClick={allTime}>
+            Clear Market Filters
+          </button>
+        )}
       </p>
       <div className={s.panel}>
         <div className={s.summary}>
@@ -200,7 +281,7 @@ export function LeadershipDesk({
             <button
               key={e}
               aria-pressed={find === "From: " + e}
-              onClick={() => change(find === "From: " + e ? "" : "From: " + e)}
+              onClick={() => explore(find === "From: " + e ? "" : "From: " + e)}
             >
               <span>{e}</span>
               <i aria-hidden style={{ width: (100 * n) / leading[0][1] + "%" }} />
@@ -209,18 +290,116 @@ export function LeadershipDesk({
           ))}
           {!leading.length && <span>No sourced founder history in this selection.</span>}
           <small>
-            Earlier affiliations for {career.length} {career.length === 1 ? "company" : "companies"}. Counts
-            can overlap.
+            Earlier affiliations for {career.length} of {rows.length} companies. Counts can overlap.
           </small>
         </div>
       </div>
+      {(options.length > 0 || origin) && (
+        <div className={s.talent}>
+          <div className={s.heading}>
+            <label htmlFor="atlas-lineage">Follow the Talent</label>
+            <select id="atlas-lineage" value={origin ? find : ""} onChange={(e) => explore(e.target.value)}>
+              <option value="">Choose a Prior Organization</option>
+              {origin?.role === "ceo" && (
+                <option value={find}>
+                  CEOs · {origin.employer}
+                  {origin.network ? " Network" : ""}
+                </option>
+              )}
+              <optgroup label="Founder Affiliations">
+                {options.map((o) => (
+                  <option key={o} value={"From: " + o}>
+                    {o} ({counts.get(o)})
+                  </option>
+                ))}
+              </optgroup>
+              {Object.entries(networks).map(
+                ([name, labels]) =>
+                  labels.some((x) => counts.has(x)) && (
+                    <option key={name} value={"Network: " + name}>
+                      {name} Network · Combined
+                    </option>
+                  ),
+              )}
+            </select>
+          </div>
+          {!origin && !!shortcuts.length && (
+            <div className={s.shortcut}>
+              <span>Explore Founder Origins</span>
+              {shortcuts.map((x) => (
+                <button className="txt" key={x.name} onClick={() => explore("From: " + x.name)}>
+                  {x.name} <Icon name="arrow" />
+                </button>
+              ))}
+            </div>
+          )}
+          {origin && shown.length > 0 && (
+            <>
+              <div className={s.root}>
+                <strong>
+                  {origin.employer}
+                  {origin.network ? " Network" : ""}
+                </strong>
+                <span>
+                  {origin.role === "ceo" ? "CEOs" : "Founders"} · {shown.length}{" "}
+                  {shown.length === 1 ? "Company" : "Companies"} · {fmtCap(total.cap)}
+                </span>
+                <button className="txt" onClick={investorDesk}>
+                  View Lead Investors <Icon name="arrow" />
+                </button>
+              </div>
+              {origin.network && (
+                <p>
+                  Includes {networks[origin.employer!].join(", ")}. Historical names retained. Each company
+                  counts once.
+                </p>
+              )}
+              <ol className={s.paths}>
+                {shown.map(({ d, people }) => (
+                  <li key={d.id}>
+                    <button onClick={() => p.set({ deal: d.id })}>
+                      <span>
+                        {people.map((x) => x.name).join(" · ")}
+                        {origin.network && (
+                          <small>
+                            {[...new Set(people.flatMap((x) => x.previous.map((y) => y.employer)))]
+                              .filter((x) => networks[origin.employer!].includes(x))
+                              .join(" · ")}
+                          </small>
+                        )}
+                      </span>
+                      <span>
+                        <b>{d.company}</b>
+                        <small>{fmtDate(d.date)}</small>
+                      </span>
+                      <span>
+                        {d.est ? "Est. " : ""}
+                        {fmtCap(d.size)}
+                        <small>
+                          {parties(d.leads).length
+                            ? "Led by " + parties(d.leads).join(" · ")
+                            : "Lead Unreported"}
+                        </small>
+                      </span>
+                      <Icon name="right" />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <p>
+                Earlier affiliations include previous ventures. Open a company for the underlying sources.
+              </p>
+            </>
+          )}
+        </div>
+      )}
       <div className={s.controls}>
         <div role="group" aria-label="Filter Leadership">
           {modes.map((v, i) => (
             <button
               key={v}
               aria-pressed={i === 0 ? !find : find === v}
-              onClick={() => change(i === 0 || find === v ? "" : v)}
+              onClick={() => explore(i === 0 || find === v ? "" : v)}
             >
               {v}
             </button>
@@ -240,10 +419,29 @@ export function LeadershipDesk({
             {shown.length} {shown.length === 1 ? "Company" : "Companies"}
           </b>{" "}
           · {fmtCap(total.cap)} in selected rounds
+          {full.n > total.n && (
+            <small className={s.activity}>
+              All $100M+ activity for these companies · {fmtN(full.n)} rounds · {fmtCap(full.cap)}
+            </small>
+          )}
         </span>
+        {!!shown.length && (
+          <button className="txt" onClick={exportSelection}>
+            Export Selection
+          </button>
+        )}
         {find && (
           <button className="txt" onClick={reset}>
-            {active ? find.split(": ").slice(1).join(": ") + " · " : ""}Clear Filter ×
+            {origin
+              ? (origin.role === "ceo" ? "CEOs" : "Founders") +
+                " · " +
+                origin.employer +
+                (origin.network ? " Network" : "") +
+                " · "
+              : active
+                ? find.split(": ").slice(1).join(": ") + " · "
+                : ""}
+            Clear Filter ×
           </button>
         )}
       </div>
@@ -260,13 +458,16 @@ export function LeadershipDesk({
             <span>Rank</span>
             <span>Company</span>
             <span>Leadership</span>
-            <span>Founder Backgrounds</span>
+            <span>Earlier Affiliations</span>
             <span>Largest Round</span>
             <span />
           </div>
           {shown.map((r) => {
             const { d, rank, people } = r,
-              prior = affiliations(r);
+              prior =
+                origin?.role === "ceo" || find === "CEOs"
+                  ? [...new Set(people.flatMap((x) => x.previous.map((a) => a.employer)))]
+                  : affiliations(r);
             return (
               <button key={d.id} className={s.line} data-deal={d.id} onClick={() => p.set({ deal: d.id })}>
                 <span className={s.rank}>{String(rank).padStart(2, "0")}</span>
@@ -302,14 +503,15 @@ export function LeadershipDesk({
       <details className={s.notes}>
         <summary>Sources & Calculation · {fmtDate(book.checked)}</summary>
         <p>
-          Sorted by reported size, then latest deal date and Deal ID. Only the largest financing for each
-          PitchBook Company ID qualifies. The selection includes estimates. Other financings remain in the
-          market totals.
+          All-time membership uses each company’s largest round across the release. Period ranking applies
+          market filters first. Only the largest eligible financing for each PitchBook Company ID qualifies,
+          ordered by size, then latest deal date and Deal ID. Pinned answers retain their order. The selection
+          includes estimates. Other financings remain in the market totals.
         </p>
         <p>
-          Public sources cover a subset of roles, including former ventures. Unverified means there is no
-          cited role here. It says nothing about whether a founder or CEO exists. Open a company for
-          citations.
+          Leadership research covers the all-time top 250. Period rankings can include companies outside this
+          research. Current roles may differ from roles at closing. Unverified means there is no cited role
+          here. It says nothing about whether a founder or CEO exists. Open a company for citations.
         </p>
       </details>
     </section>

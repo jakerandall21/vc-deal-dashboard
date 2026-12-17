@@ -1,3 +1,5 @@
+import { verifyTalent } from "./verify-talent.mjs";
+import { attachCareers } from "./career-sources.mjs";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -23,7 +25,8 @@ export async function verifyLeadership(input, lib, read) {
       throw Error("Invalid public references");
   }
   const seed = await retrieve(receipt, ranked, validate);
-  const book = decorate(seed);
+  const book = decorate(attachCareers(seed));
+  validate(book);
   writeFileSync("data-enc/leadership.json.enc", seal(book));
   input.leadership = await read("leadership");
   if (JSON.stringify(input.leadership) !== JSON.stringify(book)) throw Error("Leadership route mismatch");
@@ -79,6 +82,7 @@ export async function verifyLeadership(input, lib, read) {
   )
     throw Error("Leadership ledger mismatch");
   const base = startingPlan(cut, "all");
+  await verifyTalent(input, lib, gaps, base);
   let checks = 0;
   for (const [q, filter] of [
     ["Show founders in the top 250", { role: "founder" }],

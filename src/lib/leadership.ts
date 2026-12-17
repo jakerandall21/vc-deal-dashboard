@@ -8,7 +8,7 @@ export type Person = {
   url: string;
   // Only an independently checked, canonical personal article can be a profile.
   wikipedia?: { url: string; listedAs?: string };
-  previous: { employer: string; url: string }[];
+  previous: { employer: string; url: string; kind?: "Worked" | "Founded" | "Internship" }[];
   linkedin?: string;
 };
 export type LeadershipBook = {
@@ -22,6 +22,7 @@ export type PeopleFilter = {
   role: "founder" | "ceo" | "all";
   companyId?: string;
   employer?: string;
+  network?: boolean;
   name?: string;
 };
 export const keyOf = (s: string) =>
@@ -51,6 +52,15 @@ export function biography(p: Person) {
     ? bio.url
     : null;
 }
+export function affiliationLabel(x: Person["previous"][number]) {
+  return x.kind === "Worked"
+    ? "Worked at " + x.employer
+    : x.kind === "Founded"
+      ? "Founded " + x.employer
+      : x.kind === "Internship"
+        ? "Interned at " + x.employer
+        : x.employer;
+}
 export function leadershipSources(people: Person[]) {
   const sources = new Map<string, Set<string>>();
   function add(url: string, claim: string) {
@@ -60,7 +70,7 @@ export function leadershipSources(people: Person[]) {
   }
   for (const p of people) {
     add(p.url, p.name + " · " + p.role);
-    for (const e of p.previous) add(e.url, p.name + " · " + e.employer);
+    for (const e of p.previous) add(e.url, p.name + " · " + affiliationLabel(e));
   }
   return [...sources].map(([url, claims]) => {
     const title = articleTitle(url);
@@ -142,7 +152,13 @@ export function validBook(book: LeadershipBook, release: string, ranked: Deal[])
           names.add(keyOf(p.name));
           return (
             new Set(p.previous.map((x) => keyOf(x.employer))).size === p.previous.length &&
-            p.previous.every((x) => label(x.employer) && link(x.url))
+            p.previous.every(
+              (x) =>
+                label(x.employer) &&
+                link(x.url) &&
+                (x.kind === undefined ||
+                  (["Worked", "Founded", "Internship"].includes(x.kind) && x.url === biography(p))),
+            )
           );
         });
       })
@@ -175,7 +191,124 @@ export function roleDetail(people: Person[]) {
         p.name +
         " · " +
         p.role +
-        (p.previous.length ? " · " + p.previous.map((x) => x.employer).join(", ") : ""),
+        (p.previous.length ? " · " + p.previous.map(affiliationLabel).join(", ") : ""),
     )
     .join(" / ");
+}
+
+// Membership is fixed by the original release. Financing selection is local
+// to the active market, even for a member whose largest raise was years later.
+export type Cohort = "tracked" | "period";
+export function leadershipCohort(
+  book: LeadershipBook,
+  history: Deal[],
+  scope: Deal[],
+  cohort: Cohort,
+  pinned = false,
+) {
+  const winners = new Set(book.ids);
+  const tracked = new Set(history.filter((d) => winners.has(d.id)).map((d) => d.companyId));
+  const candidates = cohort === "tracked" ? scope.filter((d) => tracked.has(d.companyId)) : scope;
+  const ranked = topCompanies(candidates);
+  const members = new Set(ranked.map((d) => d.companyId));
+  const activity = candidates.filter((d) => members.has(d.companyId));
+  const index = new Map(book.companies.map((c) => [c.companyId, c.people]));
+  const order = new Map(scope.map((d, i) => [d.id, i]));
+  if (pinned) ranked.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+  const rows = ranked.map((d, i) => ({ d, rank: i + 1, people: index.get(d.companyId) ?? [] }));
+  return { rows, activity };
+}
+
+// This is an opt-in research grouping, never a claim about ownership at
+// the time someone held a position. Preserve each original source label.
+export const networks: Record<string, string[]> = {
+  Google: [
+    "Google",
+    "Google Brain",
+    "DeepMind",
+    "Google DeepMind",
+    "Google Cloud",
+    "Google Life Sciences",
+    "Google Flights",
+  ],
+};
+export function priorMatch(p: Person, label: string, network = false) {
+  const names = network ? (Object.hasOwn(networks, label) ? networks[label] : []) : [label];
+  return p.previous.some((x) => names.some((name) => keyOf(x.employer) === keyOf(name)));
+}
+export function peopleOnly(rows: Entry[], filter: PeopleFilter): Entry[] {
+  return rows.flatMap((row) => {
+    if (filter.companyId && filter.companyId !== row.d.companyId) return [];
+    const people = row.people.filter(
+      (p) =>
+        (filter.role === "all" || p.role.toLowerCase().includes(filter.role)) &&
+        (!filter.name || p.name === filter.name) &&
+        (!filter.employer || priorMatch(p, filter.employer, filter.network)),
+    );
+    return people.length ? [{ ...row, people }] : [];
+  });
+}
+export function leadershipMatches(
+  book: LeadershipBook,
+  history: Deal[],
+  scope: Deal[],
+  filter: PeopleFilter,
+  ids?: string[],
+) {
+  const selection = new Set(ids);
+  const { rows } = leadershipCohort(
+    book,
+    history,
+    ids ? scope.filter((d) => selection.has(d.id)) : scope,
+    "tracked",
+  );
+  return peopleOnly(rows, filter);
+}
+
+export function peopleQuery(filter: PeopleFilter) {
+  if (filter.employer)
+    return (
+      (filter.role === "ceo" ? "CEO " : "") + (filter.network ? "Network: " : "From: ") + filter.employer
+    );
+  if (filter.name) return "Person: " + filter.name;
+  return filter.role === "ceo" ? "CEOs" : filter.role === "founder" ? "Founders" : "Sourced Roles";
+}
+export function originFilter(find: string): PeopleFilter | undefined {
+  const m = /^(CEO )?(From|Network): (.+)$/.exec(find);
+  if (m) return { role: m[1] ? "ceo" : "founder", employer: m[3], network: m[2] === "Network" };
+}
+export function screen(rows: Entry[], find: string) {
+  const origin = originFilter(find);
+  if (origin) return peopleOnly(rows, origin);
+  if (find.startsWith("Company: ")) return rows.filter((r) => r.d.company === find.slice(9));
+  if (find.startsWith("Person: ")) return peopleOnly(rows, { role: "founder", name: find.slice(8) });
+  switch (find) {
+    case "Founders":
+      return peopleOnly(rows, { role: "founder" });
+    case "CEOs":
+      return peopleOnly(rows, { role: "ceo" });
+    case "Sourced Roles":
+      return peopleOnly(rows, { role: "all" });
+    case "Prior Affiliations":
+      return rows.filter((r) => r.people.some((p) => p.role.includes("Founder") && p.previous.length));
+    case "Unverified":
+      return rows.filter((r) => !r.people.length);
+    default: {
+      const q = keyOf(find);
+      return q
+        ? rows.filter(({ d, people }) =>
+            [d.company, ...people.flatMap((p) => [p.name, ...p.previous.map((x) => x.employer)])].some((x) =>
+              keyOf(x).includes(q),
+            ),
+          )
+        : rows;
+    }
+  }
+}
+
+// Resolve the entire saved selection or withhold it. Never substitute all deals.
+export function pinnedRows(scope: Deal[], ids: string[]) {
+  const byId = new Map(scope.map((d) => [d.id, d]));
+  if (!ids.length || new Set(ids).size !== ids.length || ids.some((id) => !byId.has(id))) return null;
+  return ids.map((id) => byId.get(id)!);
 }

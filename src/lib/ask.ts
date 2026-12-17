@@ -1,4 +1,4 @@
-import { directory, roleDetail, type Person } from "./leadership";
+import { peopleQuery, peopleOnly, leadershipMatches, roleDetail, type Person } from "./leadership";
 import { describePlan, validResearchFilters } from "./queryCatalog";
 import { validSeries } from "./roundSeries";
 import type { Deal, Filters, Meta } from "./types";
@@ -49,7 +49,11 @@ const count = (n: number, s: string) => fmtN(n) + " " + s + (n === 1 ? "" : "s")
 export function scopeName(meta: Meta, plan: Plan) {
   const { f } = plan;
   const labels = [
-    plan.people ? "Top 250 · Public Sources" : null,
+    plan.people ? "All-Time Top 250 · Public Sources" : null,
+    plan.people && plan.kind === "investors"
+      ? (plan.people.role === "ceo" ? "CEOs" : plan.people.role === "founder" ? "Founders" : "Leadership") +
+        (plan.people.employer ? " · " + plan.people.employer + (plan.people.network ? " Network" : "") : "")
+      : null,
     f.leaf
       ? meta.leaves.find((x) => x.id === f.leaf)?.name
       : meta.branches.find((x) => x.id === f.branch)?.name,
@@ -133,7 +137,8 @@ function validate(meta: Meta, corpus: Deal[], plan: Plan) {
     plan.people !== undefined &&
     (!plan.people ||
       !["ceo", "founder", "all"].includes(plan.people.role) ||
-      plan.kind !== "rounds" ||
+      !["rounds", "investors"].includes(plan.kind) ||
+      (plan.people.network !== undefined && (plan.people.network !== true || !plan.people.employer)) ||
       plan.topic ||
       plan.age ||
       plan.drop ||
@@ -319,10 +324,6 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     throw new AskError("This name is unavailable in this release. Search for its current identity.");
   const byQuery = (items: Deal[], earlier = false) => {
     let rows = rowScope(items, theme, segment).filter((d) => (plan.strictMin ? d.size > min : d.size >= min));
-    if (plan.people) {
-      if (!data.leadership || kind !== "rounds") throw new AskError("Leadership sources are unavailable.");
-      rows = directory(data.leadership, rows, plan.people).map((x) => x.d);
-    }
     if (plan.excludeCode) rows = rows.filter((d) => d.code !== plan.excludeCode);
     if (plan.field)
       rows = rows.filter((d) => {
@@ -331,6 +332,11 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
         return !!hit;
       });
     if (plan.series) rows = rows.filter((d) => d.series === plan.series);
+    if (plan.people) {
+      if (!data.leadership) throw new AskError("Leadership sources are unavailable.");
+      const ids = earlier ? plan.selected?.priorIds : plan.selected?.ids;
+      rows = leadershipMatches(data.leadership, corpus, rows, plan.people, ids).map((x) => x.d);
+    }
     if (age)
       rows = rows.filter((d) => {
         const months = meta.months.length - 1 - allDates.get(companyKey(d))!;
@@ -450,6 +456,14 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   const open = (route: Record<string, string>) => path(meta, plan, f, lens, route);
   const round = (d: Deal) => {
     const cut = d.m < f.from && before ? { ...before, compareFrom: undefined, omit: f.omit } : f;
+    if (plan.people && kind === "rounds")
+      return path(meta, plan, cut, lens, {
+        v: "deals",
+        deal: d.id,
+        desk: "leadership",
+        find: peopleQuery(plan.people),
+        pool: idsOf(now.rows).join(","),
+      });
     return path(meta, plan, cut, lens, { v: "deals", deal: d.id });
   };
   const related: Line[] = [];
@@ -494,8 +508,12 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
       }
     | undefined;
   function build(): Display {
-    if (plan.people && data.leadership) {
-      const matches = directory(data.leadership, now.rows, plan.people);
+    if (plan.people && data.leadership && kind === "rounds") {
+      const profiles = new Map(data.leadership.companies.map((c) => [c.companyId, c.people]));
+      const matches = peopleOnly(
+        now.rows.map((d, i) => ({ d, rank: i + 1, people: profiles.get(d.companyId) ?? [] })),
+        plan.people,
+      );
       if (!matches.length)
         throw new AskError(
           "No sourced role matches the selected rounds. Try adding “across all years” or check coverage in Companies → Leadership.",
@@ -508,14 +526,20 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
             : "Leadership";
       const label =
         plan.people.employer || plan.people.name || (plan.people.companyId ? matches[0].d.company : "");
+      const pinned = new Set(plan.selected?.ids);
+      const requested = new Set(corpus!.filter((d) => pinned.has(d.id)).map(companyKey)).size;
+      const origin = plan.people.employer;
       return {
-        headline: title + (label ? " · " + label : ""),
+        headline: title + (label ? " · " + label : "") + (plan.people.network ? " Network" : ""),
         label: "Company & Selected Round",
         insight:
           count(matches.flatMap((x) => x.people).length, "sourced role") +
           " · " +
           fmtCap(now.total.cap) +
-          " in selected rounds. Public coverage is partial.",
+          " in selected rounds. " +
+          (requested ? matches.length + " of " + requested + " ranked companies matched. " : "") +
+          (origin ? "Earlier affiliations include prior ventures. " : "") +
+          "Public coverage is partial.",
         lines: matches.map(({ d, people }) => ({
           name: d.company,
           detail: roleDetail(people),
@@ -528,20 +552,11 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
         route: {
           v: "deals",
           desk: "leadership",
-          find: plan.people.companyId
-            ? "Company: " + label
-            : plan.people.name
-              ? "Person: " + label
-              : plan.people.employer && plan.people.role === "founder"
-                ? "From: " + label
-                : plan.people.role === "founder"
-                  ? "Founders"
-                  : plan.people.role === "ceo"
-                    ? "CEOs"
-                    : "",
+          find: peopleQuery(plan.people),
+          pool: idsOf(now.rows).join(","),
         },
         basis:
-          "Largest reported round per company in the full release, then limited to the top 250 and filtered. Each round counts once. Public roles checked " +
+          "Companies belong to the all-time top 250. Only the largest eligible financing per company in this selection counts. Public roles checked " +
           data.leadership.checked +
           " may differ from roles at closing. Previous affiliations include companies founded.",
       };
@@ -713,7 +728,12 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
         .filter((x) => x.rows.length >= (view ? 2 : 1))
         .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name));
       const names = now.rows.filter((d) => (leads ? parties(d.leads).length : participants(d).length)).length;
-      const route = { v: "deals", desk: "investors", role: leads ? "leads" : "rounds" };
+      const route: Record<string, string> = {
+        v: "deals",
+        desk: "investors",
+        role: leads ? "leads" : "rounds",
+      };
+      if (plan.people && now.rows.length) route.pool = idsOf(now.rows).join(",");
       return {
         headline:
           view === "companies"
@@ -1056,7 +1076,9 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
         ? " Exclusions retain the IDs of the original " + drop + " largest matching rounds per period."
         : ""),
     suggestions: plan.people
-      ? []
+      ? kind === "rounds"
+        ? ["Who led those rounds?", "Who invested in those rounds?"]
+        : []
       : plan.investorView
         ? plan.investorView === "repeat" && then
           ? ["Compare their activity with the prior period", "Show me the underlying companies"]

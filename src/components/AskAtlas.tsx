@@ -601,7 +601,13 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const outbound = () => close(true);
   const go = (
     <Link className="btn primary" prefetch={false} onClick={outbound} href={link(a.href)}>
-      {a.plan.people ? "Open Leadership" : a.limited ? "Open Source Market" : "Open Analysis"}
+      {a.plan.people
+        ? a.plan.kind === "investors"
+          ? "Open Investors"
+          : "Open Leadership"
+        : a.limited
+          ? "Open Source Market"
+          : "Open Analysis"}
       <Icon name="arrow" />
     </Link>
   );
@@ -622,7 +628,7 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   );
   const related = a.related ?? [];
   const hasSelection = !!a.plan.selected;
-  const ranking = a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
+  const ranking = !a.plan.people && a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
   const discovery = a.plan.kind === "companies" && !!a.plan.topic && !a.plan.entity;
   const listFirst =
     !!a.plan.people ||
@@ -720,7 +726,7 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
           </>
         ) : (
           <>
-            {hasSelection && !a.plan.investorView && (
+            {hasSelection && !a.plan.people && !a.plan.investorView && (
               <div className={s.selection}>
                 {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)}{" "}
                 matching

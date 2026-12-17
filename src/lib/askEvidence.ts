@@ -1,4 +1,4 @@
-import { directory, roleDetail } from "./leadership";
+import { peopleQuery, leadershipMatches, roleDetail } from "./leadership";
 import { scopeName, type Answer, type Line } from "./ask";
 import { describePlan, validResearchFilters } from "./queryCatalog";
 import { excerpt, roleMatch, normalize } from "./askSearch";
@@ -159,20 +159,39 @@ function buildBook(data: Data, a: Answer) {
     if (a.plan.excludeCode) check(matched.every((d) => d.code !== a.plan.excludeCode));
     if (a.plan.field) check(matched.every((d) => !!roleMatch(d, a.plan.field!, a.plan.topic)));
     if (a.plan.people) {
-      if (!data.leadership || a.plan.kind !== "rounds") throw Error("Missing leadership sources");
-      const expected = directory(
-        data.leadership,
-        rowScope(eligible, a.plan.theme, a.plan.segment),
-        a.plan.people,
-      ).filter(
-        ({ d }) =>
+      if (!data.leadership || !["rounds", "investors"].includes(a.plan.kind))
+        throw Error("Missing leadership sources");
+      const candidates = rowScope(eligible, a.plan.theme, a.plan.segment).filter(
+        (d) =>
           (!a.plan.series || d.series === a.plan.series) &&
           (!a.plan.excludeCode || d.code !== a.plan.excludeCode) &&
           (a.plan.strictMin ? d.size > a.plan.min : d.size >= a.plan.min),
       );
+      const expected = leadershipMatches(
+        data.leadership,
+        history ?? [],
+        candidates,
+        a.plan.people,
+        old ? a.plan.selected?.priorIds : a.plan.selected?.ids,
+      );
+      if (!old && selected.length) {
+        const destination = new URL(a.href, "https://atlas.local");
+        const query = destination.searchParams;
+        check(query.get("pool") === idsOf(selected).join(",") && query.get("asof") === meta.runId);
+        check(
+          query.get("v") === "deals" &&
+            query.get("from") === meta.months[cut.from] &&
+            query.get("to") === meta.months[cut.to],
+        );
+        check(
+          a.plan.kind === "rounds"
+            ? query.get("desk") === "leadership" && query.get("find") === peopleQuery(a.plan.people)
+            : query.get("desk") === "investors" && query.get("role") === (a.plan.leads ? "leads" : "rounds"),
+        );
+      }
       const members = new Set(matched.map((d) => d.id));
       check(expected.length === members.size && expected.every((x) => members.has(x.d.id)));
-      if (!old) {
+      if (!old && a.plan.kind === "rounds") {
         const ref = new Map(expected.map((x) => [x.d.id, x.people]));
         for (const line of a.lines) {
           const people = ref.get(line.ids?.[0] ?? "");

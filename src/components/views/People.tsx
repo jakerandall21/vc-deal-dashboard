@@ -23,7 +23,7 @@ export function InvestorControls({ p }: { p: Props }) {
   const { role: by, investor: selected, fresh } = p.st;
   return (
     <div className={s.tools} data-no-export>
-      {p.previous && (
+      {p.previous && !p.st.pool && (
         <button
           className={s.watch}
           aria-pressed={fresh}
@@ -68,7 +68,7 @@ export function Investors({
   }, [selected]);
   const index = useMemo(() => investorIndex(all), [all]);
   const old = useMemo(
-    () => (previous ? investorIndex(rowScope(previous.rows, st.theme, st.segment)) : null),
+    () => (previous && !st.pool ? investorIndex(rowScope(previous.rows, st.theme, st.segment)) : null),
     [previous, st],
   );
   const comparison = previousPeriod(st.f);

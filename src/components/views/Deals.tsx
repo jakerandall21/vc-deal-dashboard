@@ -1,7 +1,7 @@
 import { investorHistory } from "@/lib/signals";
 import { companyKey, participants } from "@/lib/research";
 import { InvestorControls, Investors, CompanyDesk, useInvestorSelection } from "./People";
-import { useEffect, useRef, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useRef } from "react";
 import { fmtCap, fmtN } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { rowScope, totalRows } from "@/lib/ledger";
@@ -10,7 +10,8 @@ import { segments, themes } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
 import { scoped } from "./util";
-import { LeadershipDesk, screen } from "./Leadership";
+import { LeadershipDesk } from "./Leadership";
+import { leadershipCohort, pinnedRows, screen } from "@/lib/leadership";
 import { Company, Mark } from "./Company";
 import { CompanyGroups, groupMatches, companyOrder, exportGroups } from "./CompanyGroups";
 import interior from "./Interior.module.css";
@@ -198,15 +199,17 @@ export function DealPreview(props: Props) {
 export function Deals(props: Props) {
   // Market changes clear URL search. Clear the corresponding local input too.
   const { desk, f, theme, segment } = props.st;
-  return <Desk key={JSON.stringify([desk, f, theme, segment])} {...props} />;
+  return <Desk key={JSON.stringify([desk, f, theme, segment, props.st.pool])} {...props} />;
 }
 function Desk(props: Props) {
   const { data, l, set, st } = props,
     { meta } = data;
-  const [search, type] = useState(st.find);
+  const [search, previewSearch] = useOptimistic(st.find);
   const setSearch = (find: string) => {
-    type(find);
-    set({ find, page: null }, true);
+    startTransition(() => {
+      previewSearch(find);
+      set({ find, page: null }, true);
+    });
   };
   const investors = useInvestorSelection();
   const quick = st.quick,
@@ -227,7 +230,18 @@ function Desk(props: Props) {
       lastDeal.current = null;
     }
   }, [st.deal]);
-  const all = rows(props),
+  const market = rows(props);
+  const pool = st.pool && data.deals ? pinnedRows(market, st.pool) : market;
+  if (!pool)
+    return (
+      <p role="alert">
+        The saved rounds are outside this market.{" "}
+        <button className="txt" onClick={() => set({ pool: null, find: null, deal: null })}>
+          Clear Selection
+        </button>
+      </p>
+    );
+  const all = pool,
     companyCount = new Set(all.map((d) => d.companyId).filter(Boolean)).size,
     total = totalRows(all);
   const needle = search.trim().toLowerCase();
@@ -283,7 +297,16 @@ function Desk(props: Props) {
           grouped
             ? grouped.groups.map((g) => g.latest)
             : st.desk === "leadership" && data.leadership
-              ? screen(data.leadership, all, search).map((row) => row.d)
+              ? screen(
+                  leadershipCohort(
+                    data.leadership,
+                    data.history ?? data.deals ?? [],
+                    all,
+                    st.cohort,
+                    !!st.pool,
+                  ).rows,
+                  search,
+                ).map((row) => row.d)
               : (portfolio ?? (st.desk === "rounds" ? matches : all))
         }
         all={scope}
@@ -298,6 +321,16 @@ function Desk(props: Props) {
     );
   return (
     <>
+      {st.pool && st.desk !== "leadership" && (
+        <div className="row small">
+          <span>
+            {fmtN(all.length)} Selected {all.length === 1 ? "Round" : "Rounds"} · {fmtCap(total.cap)}
+          </span>
+          <button className="txt" onClick={() => set({ pool: null, find: null, investor: null, page: null })}>
+            Clear Selection ×
+          </button>
+        </div>
+      )}
       {branch && (
         <div className="trail">
           <button onClick={() => set({ v: "industries", b: null, l: null })}>Industries</button>

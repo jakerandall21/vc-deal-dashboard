@@ -53,6 +53,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     "stat",
     "returnView",
     "find",
+    "cohort",
+    "pool",
     "quick",
     "field",
     "missing",
@@ -198,6 +200,18 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     } catch {
       errors.push("Invalid company comparison.");
     }
+  const pool = sp.get("pool")?.split(",") ?? null;
+  if (
+    pool &&
+    (view !== "deals" ||
+      sp.get("asof") !== meta.runId ||
+      pool.length > 250 ||
+      new Set(pool).size !== pool.length ||
+      pool.some((id) => !/^[-.:_a-zA-Z0-9]{1,100}$/.test(id)))
+  )
+    errors.push("Invalid or outdated financing selection. Open the current release.");
+  if (!["tracked", "period"].includes(sp.get("cohort") ?? "tracked"))
+    errors.push("Unknown leadership ranking.");
   const queue = sp.get("queue") ?? "all";
   const proof = sp.get("proof") ?? "all";
   if (!Object.hasOwn(evidenceLevels, proof) && !["all", "public", "debt", "split", "gap"].includes(proof))
@@ -211,6 +225,8 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     view,
     lens: ex as Lens,
     quick: sp.get("quick") === "1",
+    pool,
+    cohort: sp.get("cohort") === "period" ? ("period" as const) : ("tracked" as const),
     find: sp.get("find") ?? "",
     returnView: sp.get("returnView"),
     inspected,
@@ -367,8 +383,11 @@ export function useUrlState(meta: Meta | undefined) {
         "seg" in patch
       ) {
         p.delete("find");
+        p.delete("pool");
         p.delete("quick");
       }
+      if ("v" in patch || "desk" in patch) p.delete("cohort");
+      if ("ex" in patch || "omit" in patch || "cohort" in patch) p.delete("pool");
       // Upgrade older theme links before applying the user's new selection.
       if (p.get("v") === "explore" && p.get("chart") === "themes" && p.has("theme")) {
         if (!p.has("topic")) p.set("topic", p.get("theme")!);

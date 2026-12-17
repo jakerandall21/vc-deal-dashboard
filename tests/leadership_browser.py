@@ -1,4 +1,5 @@
 """Run against a build with NEXT_PUBLIC_ATLAS_LEADERSHIP=1. Synthetic data only."""
+import csv
 import os
 import re
 from pathlib import Path
@@ -82,6 +83,35 @@ with sync_playwright() as pw:
     layouts("answer")
     page.set_viewport_size(dict(width=320,height=975))
     destination(box)
+    # Same desk, different URL. The old Unverified input must never win.
+    box.get_by_role("link",name="Open Leadership").last.click()
+    status=region.get_by_role("status")
+    expect(status).to_contain_text("2 Companies")
+    expect(status).to_contain_text("$1.60B")
+    expect(region.get_by_label("Follow the Talent")).to_have_value("From: Broadleaf")
+    layouts("talent")
+    with page.expect_download() as event:
+        region.get_by_role("button",name="Export Selection").click()
+    with event.value.path().open(encoding="utf-8-sig") as file:
+        selected=list(csv.DictReader(file))
+        assert [x["PitchBook Deal ID"] for x in selected]==["d82-0","d83-1"]
+        assert sum(float(x["Largest Round ($M)"]) for x in selected)==1600
+    page.reload()
+    expect(status).to_contain_text("2 Companies")
+    region.get_by_role("button",name="View Lead Investors").click()
+    expect(page.get_by_text(re.compile("2 Selected Rounds"))).to_be_visible()
+    page.go_back()
+    expect(status).to_contain_text("2 Companies")
+    region.get_by_role("button",name="View Full Directory").click()
+    expect(status).to_contain_text("3 Companies")
+    region.get_by_role("button",name="Top 250 in Period").click()
+    page.goto("http://127.0.0.1:"+os.getenv("PORT","3000")+"/?v=deals&desk=leadership&from=2024-01&to=2024-12")
+    expect(status).to_contain_text("3 Companies")
+    expect(status).to_contain_text("$475M")
+    expect(status).to_contain_text("36 rounds")
+    region.get_by_role("searchbox").press_sequentially("Casey")
+    expect(status).to_contain_text("1 Company")
+    expect(region.get_by_role("searchbox")).to_have_value("Casey")
     assert not errors,errors
     browser.close()
     print("Leadership desktop, mobile, keyboard, filters, history, citations, Ask Atlas and axe passed.")

@@ -49,7 +49,7 @@ export function initialWorkspace(): Workspace {
 const fields = new Set(
   (
     "v ms g from to b l st geo band theme seg deal round ex compare chart flow omit quality driver issuers expand asof end depth stat " +
-    "find quick field missing queue gapOrder proof issuer backer breakdowns reviewList focusRound pin cell first100 take desk peers " +
+    "find pool cohort quick field missing queue gapOrder proof issuer backer breakdowns reviewList focusRound pin cell first100 take desk peers " +
     "axis vs investor role panel invMix fresh backTheme topic without detail trend benchmark trail unit relative mix n page sort origin"
   ).split(" "),
 );
@@ -61,7 +61,7 @@ export function sharedQuery(raw: string) {
 }
 export function liveAllowed(params: URLSearchParams) {
   return (
-    !["deal", "round", "end", "focusRound", "driver", "expand", "page"].some((k) => params.has(k)) &&
+    !["pool", "deal", "round", "end", "focusRound", "driver", "expand", "page"].some((k) => params.has(k)) &&
     !(params.get("axis") === "period" && params.has("vs"))
   );
 }

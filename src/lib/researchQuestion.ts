@@ -27,7 +27,10 @@ function limits(question: string) {
   const newLead =
     /\b(?:first(?:[- ]time)?|new|institutional)\s+(?:institutional\s+)?(?:lead|investor|backer)s?\b/i;
   const reasons = [];
-  if (priorMoney.test(question))
+  // The word Capital can be part of an organization name (e.g. Social Capital).
+  // Affiliation clauses are parsed against the complete sourced organization.
+  const financialText = question.replace(/\bpreviously worked (?:at|for)\b/gi, "worked at");
+  if (priorMoney.test(financialText))
     reasons.push("Prior funding can include rounds below $100M. The full history is unavailable.");
   if (newLead.test(question))
     reasons.push(
@@ -89,6 +92,14 @@ async function nextPlan(
   const local = (plan: Plan) => ({ plan, planner: "rules" as const });
   const leadership = leadershipQuestion(q, data.leadership, rows, base, data.meta.months.length, history);
   if (leadership) return local(leadership);
+  if (
+    history?.people &&
+    /^(?:who (?:led|backed|invested in)|which investors (?:led|backed|invested in))(?: (?:those|these|the|their) (?:rounds|deals|financings|companies))?$/.test(
+      q,
+    )
+  ) {
+    return local({ ...history, kind: "investors", leads: /\bled\b/.test(q), take: 10 });
+  }
   if (history?.people) throw new AskError("Ask a new question or open Leadership to refine these matches.");
   // An exclusion in the initial ranking is applied before ranking. As a
   // follow-up, it instead intersects the already pinned set on each side.
@@ -241,7 +252,11 @@ export async function researchQuestion(
 ) {
   if (!question.trim() || question.length > 360) throw new AskError("Ask in up to 360 characters.");
   limits(question);
-  const pieces = question.split(/\s*(?:[;→]|(?:,\s*)?\b(?:and )?then\b)\s*/i).map((q) => q.trim());
+  const expanded = question.replace(
+    /^(?:who (?:co-?)?founded|who (?:are|were) the (?:co-?)?founders of) (?:the companies (?:behind|in) )?(?:the )?((?:top (?:\d+|one|two|three|four|five|ten)|(?:\d+|one|two|three|four|five|ten) (?:largest|biggest)) (?:rounds|deals|financings) (?:in |of )?(?:20\d\d|last year|this year))\??$/i,
+    "Show the $1 then who founded those companies?",
+  );
+  const pieces = expanded.split(/\s*(?:[;→]|(?:,\s*)?\b(?:and )?then\b)\s*/i).map((q) => q.trim());
   if (pieces.length > 5 || pieces.some((q) => !q)) throw new AskError("Use one to five complete steps.");
   const steps: Step[] = [];
   for (const part of pieces) {

@@ -49,8 +49,9 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
     return false;
   if (
     p.people !== undefined &&
-    (!only(p.people, "role companyId employer name") ||
-      p.kind !== "rounds" ||
+    (!only(p.people, "role companyId employer name network") ||
+      !["rounds", "investors"].includes(p.kind) ||
+      (p.people.network !== undefined && (p.people.network !== true || !p.people.employer)) ||
       !["founder", "ceo", "all"].includes(p.people.role) ||
       (p.people.companyId !== undefined && !token(p.people.companyId)) ||
       [p.people.employer, p.people.name].some((v) => v !== undefined && (!v || !text(v))))

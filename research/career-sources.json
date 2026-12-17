@@ -1,0 +1,408 @@
+{
+  "Hal_V._Barron": {
+    "subject": "Hal Barron",
+    "Worked": [
+      "Calico",
+      "Genentech"
+    ]
+  },
+  "Jack_Clark_(AI)": {
+    "subject": "Jack Clark",
+    "Worked": [
+      "OpenAI"
+    ]
+  },
+  "Vishal_Garg_(businessman)": {
+    "subject": "Vishal Garg",
+    "Founded": [
+      "MyRichUncle"
+    ]
+  },
+  "Dave_Limp": {
+    "subject": "Dave Limp",
+    "Worked": [
+      "Amazon",
+      "Apple"
+    ]
+  },
+  "Zhang_Yiming": {
+    "subject": "Zhang Yiming",
+    "Worked": [
+      "Kuxun",
+      "Microsoft"
+    ]
+  },
+  "Alex_Mashinsky": {
+    "subject": "Alex Mashinsky",
+    "Founded": [
+      "VoiceSmart"
+    ]
+  },
+  "Zhu_Yiming": {
+    "subject": "Zhu Yiming",
+    "Worked": [
+      "iPolicy Networks",
+      "MoSys"
+    ]
+  },
+  "Guillaume_Pousaz": {
+    "subject": "Guillaume Pousaz",
+    "Worked": [
+      "International Payments Consultants"
+    ],
+    "Founded": [
+      "NetMerchant"
+    ]
+  },
+  "Ken_Griffin": {
+    "subject": "Kenneth C. Griffin",
+    "Founded": [
+      "Citadel LLC"
+    ]
+  },
+  "Scott_Wu": {
+    "subject": "Scott Wu",
+    "Founded": [
+      "Lunchclub"
+    ]
+  },
+  "Michael_Intrator": {
+    "subject": "Michael Intrator",
+    "Worked": [
+      "Natsource Asset Management"
+    ],
+    "Founded": [
+      "Hudson Ridge Asset Management"
+    ]
+  },
+  "Ali_Ghodsi": {
+    "subject": "Ali Ghodsi",
+    "Founded": [
+      "Peerialism AB"
+    ],
+    "Worked": [
+      "UC Berkeley"
+    ]
+  },
+  "Ion_Stoica": {
+    "subject": "Ion Stoica",
+    "Founded": [
+      "Conviva"
+    ]
+  },
+  "Cheng_Wei": {
+    "subject": "Cheng Wei",
+    "Worked": [
+      "Alibaba Group",
+      "Alipay"
+    ]
+  },
+  "Gary_Wang_(American_businessman)": {
+    "subject": "Gary Wang",
+    "Worked": [
+      "Google Flights"
+    ]
+  },
+  "Richard_Li": {
+    "subject": "Richard Li",
+    "Founded": [
+      "Pacific Century Group"
+    ]
+  },
+  "Jia_Yueting": {
+    "subject": "Jia Yueting",
+    "Founded": [
+      "LeEco"
+    ]
+  },
+  "Brett_Adcock": {
+    "subject": "Brett Adcock",
+    "Founded": [
+      "Vettery",
+      "Archer Aviation"
+    ]
+  },
+  "Ryan_Petersen_(businessman)": {
+    "subject": "Ryan Petersen",
+    "Founded": [
+      "ImportGenius"
+    ]
+  },
+  "Kevin_Aluwi": {
+    "subject": "Kevin Aluwi",
+    "Worked": [
+      "Zalora Indonesia"
+    ]
+  },
+  "Tan_Hooi_Ling": {
+    "subject": "Tan Hooi Ling",
+    "Worked": [
+      "McKinsey"
+    ]
+  },
+  "Tarek_Mansour": {
+    "subject": "Tarek Mansour",
+    "Worked": [
+      "Citadel"
+    ],
+    "Internship": [
+      "Goldman Sachs"
+    ]
+  },
+  "Luana_Lopes_Lara": {
+    "subject": "Luana Lopes Lara",
+    "Internship": [
+      "Bridgewater Associates",
+      "Citadel Securities"
+    ]
+  },
+  "Arjun_Sethi_(entrepreneur)": {
+    "subject": "Arjun Sethi",
+    "Worked": [
+      "Social Capital",
+      "Yahoo",
+      "Lolapps"
+    ],
+    "Founded": [
+      "MessageMe"
+    ]
+  },
+  "Alex_Israel_(businessman)": {
+    "subject": "Alexander Israel",
+    "Founded": [
+      "ParkMe"
+    ]
+  },
+  "Valentin_Stalf": {
+    "subject": "Valentin Stalf",
+    "Worked": [
+      "Deutsche Bank",
+      "Roland Berger",
+      "Rocket Internet"
+    ]
+  },
+  "William_Li": {
+    "subject": "William Li",
+    "Founded": [
+      "Bitauto"
+    ]
+  },
+  "Cristina_Junqueira": {
+    "subject": "Cristina Junqueira",
+    "Worked": [
+      "Unibanco"
+    ]
+  },
+  "Eric_Lander": {
+    "subject": "Eric Lander",
+    "Worked": [
+      "Whitehead Institute",
+      "MIT"
+    ]
+  },
+  "Terry_Rudolph": {
+    "subject": "Terry Rudolph",
+    "Worked": [
+      "Bell Labs",
+      "Imperial College London"
+    ]
+  },
+  "J._B._Straubel": {
+    "subject": "J. B. Straubel",
+    "Worked": [
+      "Tesla"
+    ]
+  },
+  "Tim_Ellis_(engineer)": {
+    "subject": "Tim Ellis",
+    "Worked": [
+      "Blue Origin"
+    ]
+  },
+  "Jordan_Noone": {
+    "subject": "Jordan Noone",
+    "Internship": [
+      "Blue Origin"
+    ],
+    "Worked": [
+      "SpaceX"
+    ]
+  },
+  "Eric_Schmidt": {
+    "subject": "Eric Schmidt",
+    "Worked": [
+      "Google",
+      "Novell",
+      "Sun Microsystems"
+    ]
+  },
+  "Nik_Storonsky": {
+    "subject": "Nik Storonsky",
+    "Worked": [
+      "Lehman Brothers",
+      "Credit Suisse"
+    ]
+  },
+  "Vlad_Yatsenko": {
+    "subject": "Vlad Yatsenko",
+    "Worked": [
+      "Deutsche Bank",
+      "Credit Suisse"
+    ]
+  },
+  "Vlad_Tenev": {
+    "subject": "Vladimir Tenev",
+    "Founded": [
+      "Celeris",
+      "Chronos Research"
+    ]
+  },
+  "Kunle_Olukotun": {
+    "subject": "Kunle Olukotun",
+    "Founded": [
+      "Afara Websystems"
+    ],
+    "Worked": [
+      "Stanford"
+    ]
+  },
+  "Eytan_Elbaz": {
+    "subject": "Eytan Elbaz",
+    "Worked": [
+      "Google"
+    ]
+  },
+  "Tang_Xiao%27ou": {
+    "subject": "Tang Xiao'ou",
+    "Worked": [
+      "Microsoft Research Asia"
+    ]
+  },
+  "Xu_Li_(computer_scientist)": {
+    "subject": "Xu Li",
+    "Worked": [
+      "Lenovo"
+    ]
+  },
+  "Mike_Cagney": {
+    "subject": "Mike Cagney",
+    "Worked": [
+      "Wells Fargo"
+    ],
+    "Founded": [
+      "Finaplex"
+    ]
+  },
+  "Anthony_Noto": {
+    "subject": "Anthony Noto",
+    "Worked": [
+      "Goldman Sachs",
+      "National Football League",
+      "Twitter"
+    ]
+  },
+  "Patrick_Collison": {
+    "subject": "Patrick Collison",
+    "Founded": [
+      "Shuppa"
+    ]
+  },
+  "John_Collison": {
+    "subject": "John Collison",
+    "Founded": [
+      "Shuppa"
+    ]
+  },
+  "Bill_Gates": {
+    "subject": "Bill Gates",
+    "Founded": [
+      "Microsoft"
+    ]
+  },
+  "Steve_Davis_(executive)": {
+    "subject": "Steve Davis",
+    "Worked": [
+      "SpaceX"
+    ]
+  },
+  "Garrett_Camp": {
+    "subject": "Garrett Camp",
+    "Founded": [
+      "StumbleUpon"
+    ]
+  },
+  "Travis_Kalanick": {
+    "subject": "Travis Kalanick",
+    "Worked": [
+      "Scour"
+    ],
+    "Founded": [
+      "Red Swoosh"
+    ]
+  },
+  "Dara_Khosrowshahi": {
+    "subject": "Dara Khosrowshahi",
+    "Worked": [
+      "Expedia Group"
+    ]
+  },
+  "Dmitri_Dolgov": {
+    "subject": "Dmitri Dolgov",
+    "Worked": [
+      "Toyota",
+      "Stanford University"
+    ]
+  },
+  "Tekedra_Mawakana": {
+    "subject": "Tekedra Mawakana",
+    "Worked": [
+      "Steptoe & Johnson",
+      "AOL",
+      "Yahoo",
+      "eBay"
+    ]
+  },
+  "Jim_Keller_(engineer)": {
+    "subject": "Jim Keller",
+    "Worked": [
+      "AMD",
+      "Apple",
+      "Tesla"
+    ]
+  },
+  "Vipul_Ved_Prakash": {
+    "subject": "Vipul Ved Prakash",
+    "Founded": [
+      "Cloudmark",
+      "Topsy"
+    ],
+    "Worked": [
+      "Napster"
+    ]
+  },
+  "Michel_Combes": {
+    "subject": "Michel Combes",
+    "Worked": [
+      "SoftBank Group International",
+      "Sprint",
+      "Vodafone Europe",
+      "Alcatel-Lucent"
+    ]
+  },
+  "Sergey_Levine": {
+    "subject": "Sergey Levine",
+    "Worked": [
+      "Google",
+      "UC Berkeley"
+    ]
+  },
+  "Joe_Betts-LaCroix": {
+    "subject": "Joe Betts-LaCroix",
+    "Founded": [
+      "OQO"
+    ],
+    "Worked": [
+      "Halcyon Molecular"
+    ]
+  }
+}
