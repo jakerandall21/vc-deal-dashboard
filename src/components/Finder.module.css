@@ -1,3 +1,6 @@
+.mobileLabel {
+  display: none;
+}
 .trigger {
   color: var(--evergreen);
   font-size: 13px;
@@ -296,7 +299,7 @@
   padding-block: 8px;
 }
 @media (max-width: 740px) {
-  .trigger span {
+  .trigger .label span {
     display: none;
   }
 }
@@ -345,4 +348,66 @@
 }
 .history small {
   line-height: 1.45;
+}
+
+@media (max-width: 640px) {
+  .trigger .label,
+  .trigger kbd {
+    display: none;
+  }
+  .trigger .mobileLabel {
+    display: inline;
+    font-size: 14px;
+    font-weight: 580;
+    margin: 0 9px 0 7px;
+  }
+  dialog.finder[open] {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    height: var(--visible-height, 100dvh);
+    max-height: none;
+    margin: var(--visible-top, 0px) 0 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .finder .bar,
+  .finder .query,
+  .finder .foot {
+    padding: 8px 16px;
+    flex-shrink: 0;
+  }
+  .finder .list {
+    max-height: none;
+    min-height: 44px;
+    flex: 1;
+  }
+  .finder .list > div {
+    min-height: 48px;
+  }
+  .foot small {
+    display: none;
+  }
+  .foot button {
+    min-height: 44px;
+    margin-left: auto;
+  }
+  .foot {
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
+@media (max-width: 336px) {
+  .trigger .mobileLabel {
+    font-size: 13px;
+    margin-inline: 5px;
+  }
+}
+
+@media (max-width: 640px) {
+  dialog.drawer {
+    margin-top: var(--visible-top, 0px);
+    height: var(--visible-height, 100dvh);
+    max-height: var(--visible-height, 100dvh);
+  }
 }

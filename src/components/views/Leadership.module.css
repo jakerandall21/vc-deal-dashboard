@@ -257,13 +257,31 @@
 @media (max-width: 660px) {
   .panel {
     grid-template-columns: minmax(0, 1fr);
+    margin-block: 14px 20px;
+  }
+  .desk {
+    margin-top: 8px;
+  }
+  .desk .heading :global(.tabs) {
+    max-width: 100%;
+  }
+  .desk .heading :global(.tabs) button {
+    min-height: 44px;
+    line-height: 1.25;
+    padding-inline: 8px;
+    text-wrap: balance;
+    font-size: 13px;
+  }
+  .desk .controls button,
+  .desk .controls input {
+    min-height: 44px;
   }
   .dna {
     border-top: 1px solid #456259;
     padding-top: 14px;
   }
   .dna button {
-    min-height: 36px;
+    min-height: 44px;
   }
   .controls input {
     width: 100%;

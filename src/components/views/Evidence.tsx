@@ -57,7 +57,9 @@ export function RoundEvidence({ p, d }: { p: Props; d: Deal }) {
   return (
     <section className={s.profile} aria-label="Round Evidence">
       <div className={s.line}>
-        <h2>Round Evidence</h2>
+        <h2 tabIndex={-1} id="company-evidence">
+          Round Evidence
+        </h2>
         <span>
           {fmtDate(d.date)} · {fmtCap(d.size)}
           {d.est ? " Estimated" : ""}

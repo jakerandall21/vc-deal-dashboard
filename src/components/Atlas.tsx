@@ -31,6 +31,10 @@ export const colors = [
   "#d8dcd5",
 ];
 const paths = {
+  overview: "M3 20h18M5 16v-5m7 5V4m7 12V8",
+  industries: "M3 4h18v16H3zM12 4v16m0-9h9",
+  deals: "M3 21h18M5 21V5l9-2v18m0-12h5v12M9 9h1m-1 4h1m-1 4h1",
+  investors: "M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M3 20a7 6 0 0 1 14 0M17 5a3 3 0 0 1 0 6m1 3q4 1 4 6",
   reports: "M4 3h16v18H4zM8 8h8M8 12h8M8 16h4",
   bookmark: "M6 3H18V21L12 17L6 21Z",
   right: "M9 6l6 6-6 6",
@@ -247,6 +251,7 @@ export function Dialog({
   return (
     <dialog
       aria-label={title}
+      className="sheet"
       ref={(el) => {
         if (el && !el.open) el.showModal();
       }}

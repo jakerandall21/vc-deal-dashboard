@@ -55,6 +55,9 @@ export function HistoryPlot(props: HistoryPlotProps) {
   const [cursor, inspect] = useState<number | null>(null);
   const [anchor, mark] = useState<number | null>(null);
   const tracking = useRef<number | null>(null);
+  // Scrubbing a dense plot is an inspection gesture on touch screens. A separate
+  // action changes the dashboard period, avoiding re-querying on every move.
+  const [scrubbing, scrub] = useState(false);
   if (!points.length) return <p role="status">No monthly history available.</p>;
   const last = points.length - 1;
   const limit = (n: number) => Math.min(last, Math.max(0, n));
@@ -124,6 +127,7 @@ export function HistoryPlot(props: HistoryPlotProps) {
   }
   function release(commit: boolean, finish = pos) {
     tracking.current = null;
+    scrub(false);
     mark(null);
     inspect(null);
     if (commit) select(Math.min(anchor ?? finish, finish), Math.max(anchor ?? finish, finish));
@@ -151,7 +155,13 @@ export function HistoryPlot(props: HistoryPlotProps) {
     e.preventDefault();
   }
   return (
-    <div className={s.area} ref={container}>
+    <div
+      className={s.area}
+      ref={container}
+      onBlur={(e) => {
+        if (scrubbing && !e.currentTarget.contains(e.relatedTarget)) release(false);
+      }}
+    >
       <span className={s.hidden} id={id + "-help"}>
         Use arrows to inspect months, Shift and arrows to select a range, Enter to apply and Escape to cancel.
       </span>
@@ -169,7 +179,9 @@ export function HistoryPlot(props: HistoryPlotProps) {
         onFocus={(e) => {
           if (e.currentTarget.matches(":focus-visible")) inspect(to);
         }}
-        onBlur={() => release(false)}
+        onBlur={() => {
+          if (!scrubbing) release(false);
+        }}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0 || at(e) < 0) return;
           e.preventDefault();
@@ -177,25 +189,34 @@ export function HistoryPlot(props: HistoryPlotProps) {
           e.currentTarget.setPointerCapture(e.pointerId);
           tracking.current = e.pointerId;
           const next = limit(at(e));
-          update(next, e.shiftKey ? to : next);
+          const touch = e.pointerType === "touch";
+          scrub(touch);
+          if (touch) inspect(next);
+          else update(next, e.shiftKey ? to : next);
         }}
         onPointerMove={(e) => {
           if (!e.isPrimary) return;
           const month = at(e);
           const next = limit(month);
-          if (tracking.current === e.pointerId && choosing) {
+          if (tracking.current === e.pointerId && e.pointerType === "touch") {
+            inspect(next);
+          } else if (tracking.current === e.pointerId && choosing) {
             if (next !== cursor) update(next, anchor);
           } else if (!choosing && e.pointerType !== "touch") inspect(month < 0 ? null : next);
         }}
         onPointerUp={(e) => {
-          if (tracking.current === e.pointerId) release(true, limit(at(e)));
+          if (tracking.current !== e.pointerId) return;
+          if (e.pointerType === "touch") {
+            tracking.current = null;
+            inspect(limit(at(e)));
+          } else release(true, limit(at(e)));
         }}
         onPointerCancel={() => release(false)}
         onLostPointerCapture={(e) => {
           if (tracking.current === e.pointerId) release(false);
         }}
         onPointerLeave={() => {
-          if (!choosing) inspect(null);
+          if (!choosing && !scrubbing) inspect(null);
         }}
       >
         <svg viewBox={"0 0 " + width + " " + (base + 38)} aria-hidden="true">
@@ -359,6 +380,28 @@ export function HistoryPlot(props: HistoryPlotProps) {
           </div>
         )}
       </div>
+      {scrubbing && cursor !== null && (
+        <div
+          className={s.scrub}
+          data-no-export
+          role="group"
+          aria-label="Month Inspection"
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <button aria-label="Previous Month" disabled={pos === 0} onClick={() => inspect(pos - 1)}>
+            <Icon name="left" />
+          </button>
+          <button onClick={() => release(true)} disabled={!active.total}>
+            Apply {monthLabel(active.month)}
+          </button>
+          <button aria-label="Next Month" disabled={pos === last} onClick={() => inspect(pos + 1)}>
+            <Icon name="arrow" />
+          </button>
+          <button aria-label="Close Inspection" onClick={() => release(false)}>
+            ×
+          </button>
+        </div>
+      )}
       <div className={s.row}>
         <div className={s.key}>
           <span>

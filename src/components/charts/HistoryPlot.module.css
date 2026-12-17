@@ -14,7 +14,7 @@
 }
 .plot {
   position: relative;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
   cursor: crosshair;
   isolation: isolate;
@@ -221,6 +221,51 @@
     margin-right: auto;
   }
   .key {
-    grid-template-columns: 1fr;
+    display: flex;
+  }
+}
+
+.scrub {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+  gap: 4px;
+  align-items: center;
+  max-width: 380px;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+  margin: 4px auto 10px;
+}
+.scrub button {
+  min-height: 44px;
+  color: var(--evergreen);
+  font-size: 14px;
+  font-weight: 550;
+}
+.scrub button:nth-child(2) {
+  background: var(--evergreen);
+  border-radius: 28px;
+  color: white;
+}
+.scrub button:disabled {
+  color: var(--muted);
+  background: var(--soft);
+}
+.scrub button:last-child {
+  font-size: 21px;
+}
+@media (pointer: coarse) {
+  .row .help {
+    display: none;
+  }
+  .table,
+  .drivers {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .drivers {
+    margin-right: auto;
+  }
+  .key {
+    display: flex;
   }
 }

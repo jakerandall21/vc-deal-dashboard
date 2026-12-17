@@ -31,18 +31,29 @@ function affiliations(row: Entry) {
   return [...names.values()];
 }
 const modes = ["All", "Founders", "CEOs", "Prior Affiliations", "Repeat Founders", "Unverified"];
-export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
+export function companyLeadership(p: Props, d: Deal) {
   const book = p.data.leadership;
   if (!book) return null;
   const entry = d.companyId && profileIndex(book).get(d.companyId);
   const formation = book.origins?.find((o) => o.companyId === d.companyId);
 
   if (!entry && !formation && p.st.desk !== "leadership" && !book.ids.includes(d.id)) return null;
-  const people = entry || [];
+  return { people: entry || [], formation, checked: book.checked };
+}
+export function LeadershipProfile({
+  p,
+  profile,
+}: {
+  p: Props;
+  profile: NonNullable<ReturnType<typeof companyLeadership>>;
+}) {
+  const { people, formation, checked } = profile;
   return (
     <section className={s.profile} aria-label="Company Leadership">
       <div className={s.heading}>
-        <h2>Leadership</h2>
+        <h2 tabIndex={-1} id="company-leadership">
+          Leadership
+        </h2>
         <button
           className="txt"
           onClick={() =>
@@ -61,9 +72,7 @@ export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
           View Directory <Icon name="arrow" />
         </button>
       </div>
-      <p>
-        Company-wide · Public sources checked {fmtDate(book.checked)}. Roles may differ at the financing date.
-      </p>
+      <p>Company-wide · Public sources checked {fmtDate(checked)}. Roles may differ at the financing date.</p>
       {formation && (
         <p>
           <a className="txt" target="_blank" rel="noopener noreferrer" href={formation.url}>

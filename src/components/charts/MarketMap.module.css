@@ -293,6 +293,11 @@ button.block:hover,
 }
 .picker select,
 .choice select {
+  /* A native iOS select can otherwise overflow its label to the longest option. */
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  height: 100%;
   position: absolute;
   inset: 0;
   width: 100%;
@@ -442,10 +447,21 @@ dialog:has(.scroll) {
     margin: 0 0 9px;
   }
   .trail span {
-    width: 100%;
+    max-width: 100%;
   }
-  .trail span::before {
-    content: none;
+  .trail :is(.picker, button),
+  .top button,
+  .actions button,
+  .scroll button,
+  .largest button {
+    min-height: 44px;
+  }
+  .trail .picker {
+    max-width: 100%;
+    overflow: clip;
+  }
+  .choice {
+    overflow: clip;
   }
   .detail {
     display: block;

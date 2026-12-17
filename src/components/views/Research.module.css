@@ -570,3 +570,11 @@ button.step:hover,
     outline-offset: 2px;
   }
 }
+
+@media (max-width: 640px) {
+  .tools .watch,
+  .tools :global(.f),
+  .ranking button.line {
+    min-height: 44px;
+  }
+}

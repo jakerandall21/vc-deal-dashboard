@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 
@@ -8,6 +8,11 @@ const inter = localFont({
   variable: "--font-inter",
   display: "swap",
 });
+
+export const viewport: Viewport = {
+  themeColor: "#fafbf6",
+  interactiveWidget: "resizes-content",
+};
 
 export const metadata: Metadata = {
   title: "Atlas · Global Venture Capital",

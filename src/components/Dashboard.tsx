@@ -374,6 +374,7 @@ function Shell({
                   )
                 }
               >
+                <Icon name={v} />
                 {v === "investors" ? "Investors" : pages[v]}
               </button>
             ))}

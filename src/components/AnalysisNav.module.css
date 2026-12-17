@@ -109,6 +109,14 @@ dialog:has(.directory) {
   .heading {
     gap: 10px;
   }
+  .heading .choice {
+    min-height: 44px;
+  }
+  .choice select {
+    appearance: none;
+    min-width: 0;
+    height: 100%;
+  }
 }
 .launcher + dialog {
   white-space: normal;

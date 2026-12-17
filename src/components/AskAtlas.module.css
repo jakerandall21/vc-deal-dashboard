@@ -910,3 +910,29 @@
     padding-block: 9px;
   }
 }
+
+@media (max-width: 640px) {
+  dialog.drawer {
+    margin-top: var(--visible-top, 0px);
+    height: var(--visible-height, 100dvh);
+    max-height: var(--visible-height, 100dvh);
+    width: 100%;
+  }
+  .drawer .top {
+    padding-block: 6px;
+    flex-wrap: wrap;
+  }
+  .drawer .top button,
+  .drawer .box button,
+  .drawer .actions > :is(a, button) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .drawer .box {
+    padding-block: 5px;
+  }
+  .drawer .box textarea {
+    min-width: 0;
+    max-height: min(18vh, 90px);
+  }
+}

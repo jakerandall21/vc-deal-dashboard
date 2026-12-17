@@ -1,5 +1,5 @@
 import { CompanyContext } from "./DataQuality";
-import { LeadershipProfile } from "./Leadership";
+import { companyLeadership, LeadershipProfile } from "./Leadership";
 import { RoundEvidence } from "./Evidence";
 import { companies, companyKey, parties, participants } from "@/lib/research";
 import { useLibrary } from "../Library";
@@ -12,7 +12,7 @@ import { segmentEvidence, segments, software, tagEvidence } from "@/lib/classifi
 import type { Deal } from "@/lib/types";
 import { totalRows } from "@/lib/ledger";
 import { pages } from "../state";
-import { Icon, type Props } from "../Atlas";
+import { Icon, Picker, type Props } from "../Atlas";
 import interior from "./Interior.module.css";
 
 // Neutral geometric identifiers, never fetched company logos.
@@ -60,9 +60,17 @@ function website(raw: string | null) {
     return null;
   }
 }
+function jumpToSection(id: string) {
+  if (!id) return;
+  const section = document.getElementById(id);
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
+}
+
 export function Company({ props, deal, list, all }: { props: Props; deal: Deal; list: Deal[]; all: Deal[] }) {
   const { data, st, set } = props,
     { meta } = data;
+  const leadership = companyLeadership(props, deal);
   const same = (d: Deal) => (deal.companyId ? d.companyId === deal.companyId : d.id === deal.id);
   const history = (data.history ?? data.deals ?? [])
     .filter(same)
@@ -185,6 +193,21 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           Back to {backLabel}
         </button>
         <div>
+          <div className={interior.jump}>
+            <Picker
+              label="Jump To Company Section"
+              value=""
+              choices={{
+                "": "Jump To",
+                "company-round": "Selected Round",
+                "company-funding": "Funding History",
+                ...(leadership ? { "company-leadership": "Leadership" } : {}),
+                "company-evidence": "Round Evidence",
+                "company-about": "Company Profile",
+              }}
+              onChange={jumpToSection}
+            />
+          </div>
           <button
             aria-label="Previous Company"
             disabled={!prev}
@@ -225,7 +248,9 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           aria-live="polite"
         >
           <div className="roundname">
-            <h2>{r.series || r.type}</h2>
+            <h2 tabIndex={-1} id="company-round">
+              {r.series || r.type}
+            </h2>
             <span>{fmtDate(r.date)}</span>
           </div>
           <div className="amount">{fmtCap(r.size)}</div>
@@ -254,7 +279,9 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           data-chart={deal.company + " · Funding History"}
         >
           <div className="row">
-            <h2>Funding History</h2>
+            <h2 tabIndex={-1} id="company-funding">
+              Funding History
+            </h2>
             <span>{fmtCap(totalRows(history).cap)} recorded</span>
           </div>
           <p>
@@ -284,7 +311,12 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
                 aria-pressed={d.id === r.id}
                 data-outside={!selectedIds.has(d.id) || undefined}
                 title={selectedIds.has(d.id) ? "In Selection" : "Outside Selection"}
-                onClick={() => set({ round: d.id }, true)}
+                onClick={() => {
+                  set({ round: d.id }, true);
+                  if (window.matchMedia("(max-width: 640px)").matches) {
+                    requestAnimationFrame(() => jumpToSection("company-round"));
+                  }
+                }}
               >
                 <span title={fmtDate(d.date)}>
                   {monthLabel(meta.months[d.m])}
@@ -305,11 +337,13 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           </div>
         </section>
       </div>
-      <LeadershipProfile p={props} d={deal} />
+      {leadership && <LeadershipProfile p={props} profile={leadership} />}
       <RoundEvidence p={props} d={r} />
       <CompanyContext p={props} d={r} />
       <section className="about">
-        <h2>Company Profile</h2>
+        <h2 tabIndex={-1} id="company-about">
+          Company Profile
+        </h2>
         {pairs({
           Headquarters: [deal.city, deal.country].filter(Boolean).join(", "),
           Founded: deal.founded,

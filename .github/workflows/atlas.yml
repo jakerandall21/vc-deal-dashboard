@@ -48,6 +48,7 @@ jobs:
           python -B tests/ask_browser.py
           python -B tests/ask_finder_browser.py
           python -B tests/leadership_browser.py
+          python -B tests/mobile_browser.py
           python -B tests/visual.py
       - uses: actions/upload-artifact@v4
         if: always()

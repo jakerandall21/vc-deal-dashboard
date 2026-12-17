@@ -360,10 +360,29 @@
 }
 @media (max-width: 600px) {
   .top {
-    margin-top: 18px;
+    margin-top: 16px;
+    gap: 2px;
+  }
+  .heading button,
+  .rankFoot button {
+    min-height: 44px;
   }
   .filter {
-    gap: 2px 14px;
+    width: 100%;
+    gap: 3px 10px;
+  }
+  .filter button {
+    min-height: 44px;
+  }
+  .filter button:nth-of-type(2) {
+    margin-left: auto;
+    padding-inline: 13px;
+    background: var(--evergreen);
+    color: white;
+    border-radius: 30px;
+  }
+  .filter button:nth-of-type(2) svg {
+    color: inherit;
   }
   .filter h1 {
     width: 100%;
@@ -374,8 +393,8 @@
     padding: 0;
   }
   .summary {
-    margin: 14px 0 2px;
-    gap: 8px;
+    margin: 10px 0 0;
+    gap: 6px;
   }
   .values {
     display: grid;
@@ -420,12 +439,16 @@
   }
   .dates > div button {
     min-width: 0;
-    flex: auto;
-    padding: 3px 4px;
-    font-size: 12px;
+    flex: 1;
+    min-height: 44px;
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .dates {
+    gap: 0;
   }
   .against {
-    min-height: 26px;
+    min-height: 40px;
   }
   .bottom {
     padding: 20px 0;
@@ -561,6 +584,7 @@ dialog:has(.table) {
     gap: 1px;
   }
   .toggle button {
+    min-height: 44px;
     font-size: 12px;
     padding: 3px 8px;
   }

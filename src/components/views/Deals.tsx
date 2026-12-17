@@ -397,10 +397,18 @@ function Desk(props: Props) {
                 }).map(([id, title]) => (
                   <button
                     key={id}
+                    aria-label={title}
                     aria-pressed={st.desk === id}
                     onClick={() => set({ desk: id === "rounds" ? null : id })}
                   >
-                    {title}
+                    {id === "companies" ? (
+                      <>
+                        <span className={interior.byCompany}>{title}</span>
+                        <span className={interior.listLabel}>Company</span>
+                      </>
+                    ) : (
+                      title
+                    )}
                   </button>
                 ))}
               </div>
@@ -428,10 +436,10 @@ function Desk(props: Props) {
               </>
             )}
             {shareKnown && (
-              <>
-                {" "}
-                · {share(total.cap, l.cur.total.cap)} of {fmtCap(l.cur.total.cap)} selected capital
-              </>
+              <span className={interior.capitalShare}>
+                <span> · </span>
+                {share(total.cap, l.cur.total.cap)} of {fmtCap(l.cur.total.cap)} selected capital
+              </span>
             )}
           </div>
         ) : (

@@ -573,22 +573,39 @@
   .utilities > button {
     font-size: 0;
     gap: 0;
-    min-width: 34px;
+    min-width: 44px;
+    min-height: 44px;
   }
   .utilities {
-    gap: 6px;
+    gap: 0;
+    margin-right: -8px;
   }
   .totals {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
-    gap: 4px;
+    gap: 10px;
+  }
+  .totals > span {
+    grid-column: 1 / -1;
   }
   .totals svg,
   .totals > div:first-child:before {
     display: none;
   }
   .totals > div {
-    justify-content: space-between;
+    flex-direction: column;
+    align-items: flex-start;
+    font-size: 12px;
+    gap: 1px;
+  }
+  .totals button {
+    min-height: 24px;
+    text-align: left;
+  }
+  .totals b {
+    overflow-wrap: anywhere;
+    line-height: 1.35;
   }
   .scope {
     font-size: 13px;
@@ -603,9 +620,12 @@
   .info {
     font-size: 12px;
   }
-  .prelim {
-    order: 3;
-    width: 100%;
+  .end .prelim {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .end .asOf {
+    display: none;
   }
   .field[data-active] {
     display: flex;
@@ -677,6 +697,9 @@
   border-bottom: 1px solid var(--line);
   box-shadow: 0 3px 12px #102c2408;
 }
+.pinned .direct {
+  display: none;
+}
 .pinned button {
   width: min(100% - 44px, 1260px);
   min-height: 48px;
@@ -716,23 +739,40 @@
   text-wrap: balance;
 }
 @media (max-width: 640px) {
+  .pinned {
+    display: flex;
+    align-items: center;
+    padding: 0 15px;
+    gap: 10px;
+  }
   .pinned button {
     display: grid;
-    grid-template-columns: 1fr auto;
-    width: calc(100% - 30px);
-    gap: 1px 6px;
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+    gap: 1px;
     padding: 6px 0;
     font-size: 12px;
   }
-  .pinned b {
+  .pinned b,
+  .pinned strong {
     display: none;
   }
-  .pinned strong {
-    grid-column: 2;
-    grid-row: 1;
+  .pinned span:first-of-type::after {
+    content: " ↑";
+    color: var(--evergreen);
   }
-  .pinned span:last-of-type {
-    grid-column: 1/-1;
+  .pinned span:first-of-type {
+    white-space: normal;
+    font-weight: 550;
+  }
+  .pinned .direct {
+    display: flex;
+    width: auto;
+    flex: none;
+    gap: 6px;
+    color: var(--evergreen);
+    font-size: 14px;
+    font-weight: 550;
   }
 }
 @media (max-height: 470px) {
@@ -821,25 +861,21 @@ dialog:has(.form) {
 }
 @media (max-width: 600px) {
   .compact .end {
-    gap: 0 10px;
-    justify-content: flex-start;
+    justify-content: space-between;
+    gap: 0 6px;
   }
   .compact .info,
   .compact .source,
   .compact .prelim {
     font-size: 12px;
   }
-  .compact .end button {
-    min-height: 26px;
-  }
-  .compact .prelim {
-    order: 3;
-    flex-basis: 100%;
+  .end button {
+    min-height: 36px;
   }
 }
 @media (max-width:1250px) and (min-width:1061px){.utilities{gap:12px;}}
 @media (max-width:820px) and (min-width:641px){.utilities{gap:10px;}.utilities > button kbd{display:none;}}
-@media(max-width:400px){.utilities{gap:3px;}.utilities>button{min-width:31px;}}
+
 
 .pinned .against {
   padding-left: 12px;
@@ -849,5 +885,95 @@ dialog:has(.form) {
 @media(max-width: 840px) {
   .pinned .against {
     display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .controls {
+    padding-block: 5px;
+    row-gap: 2px;
+  }
+  .controls .period,
+  .controls .edit,
+  .field button,
+  .chips button,
+  .form button {
+    min-height: 44px;
+  }
+  .field button.remove {
+    min-width: 44px;
+  }
+  .controls .field {
+    padding: 0;
+  }
+  .controls .field > button:first-child {
+    min-height: 44px;
+  }
+  .chips button[aria-label] {
+    min-height: 40px;
+  }
+  .notes {
+    padding-block: 5px;
+  }
+  .notes .chips {
+    gap: 3px 10px;
+  }
+  .controls .period {
+    font-size: 14px;
+  }
+  .controls .edit {
+    padding-inline: 15px;
+  }
+  .scope {
+    gap: 0;
+    padding-bottom: 0;
+  }
+  .end .source {
+    gap: 0;
+  }
+  .form .dock {
+    bottom: 0;
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -8px 10px #fff;
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    z-index: 1;
+  }
+  dialog:has(.form) {
+    padding-bottom: 0;
+  }
+  .form label {
+    min-width: 0;
+  }
+  .controls .lens {
+    min-height: 44px;
+  }
+  .controls .lens select {
+    appearance: none;
+    min-width: 0;
+    height: 100%;
+  }
+  .chips button {
+    min-width: 40px;
+  }
+  .form select {
+    min-height: 44px;
+  }
+}
+@media (max-width: 390px) {
+  .fullWord {
+    display: none;
+  }
+}
+@media (max-width: 362px) {
+  .end .prelim {
+    order: 3;
+    width: 100%;
+    padding-bottom: 6px;
+  }
+  .controls .edit {
+    padding-inline: 10px;
+  }
+  .controls .period {
+    font-size: 13px;
   }
 }

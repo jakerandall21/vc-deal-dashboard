@@ -1,3 +1,4 @@
+import { useKeyboardViewport } from "./useSize";
 import { useEffectEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Workspace } from "@/lib/workspace";
@@ -204,6 +205,7 @@ export function Finder({ p, target, change }: FinderProps) {
   const [thread, storeThread] = useState<{ context: string; chat: Turn[] }>();
   const chat = thread?.context === context ? thread.chat : [];
   const update = (turns: Turn[]) => storeThread({ context, chat: turns });
+  useKeyboardViewport(visible || question !== null || !!target);
   const opened = useRef("");
   const openSaved = useEffectEvent((turn: Turn) => {
     opened.current = location.search;
@@ -314,7 +316,11 @@ export function Finder({ p, target, change }: FinderProps) {
         aria-keyshortcuts="Meta+k Control+k"
       >
         <Icon name="search" />
-        Search <span>or Ask</span> <kbd aria-hidden="true" />
+        <span className={s.label}>
+          Search <span>or Ask</span>
+        </span>
+        <span className={s.mobileLabel}>Ask Atlas</span>
+        <kbd aria-hidden="true" />
       </button>
       {question !== null && (
         <AskAtlas

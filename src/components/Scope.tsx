@@ -57,7 +57,13 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
       onClick={() => set({ v: "methods" })}
       title={"Source and reconciliation · " + fmtDate(meta.pulledOn)}
     >
-      {demo ? "Synthetic Demo" : "PitchBook · Through " + monthLabel(meta.dataEnd)}
+      {demo ? (
+        "Synthetic Demo"
+      ) : (
+        <>
+          PitchBook<span className={s.asOf}> · Through {monthLabel(meta.dataEnd)}</span>
+        </>
+      )}
     </button>
   );
   if (standalone)
@@ -111,6 +117,9 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
               <Icon name="filters" />
               Filters ↑
             </strong>
+          </button>
+          <button className={s.direct} onClick={p.editFilters} aria-haspopup="dialog">
+            <Icon name="filters" /> Filters
           </button>
         </div>
       )}
@@ -171,7 +180,11 @@ export function Scope({ p, edit }: { p: Props; edit: () => void }) {
         <div className={s.end}>
           {release}
           {meta.months[f.to] >= meta.preliminaryFrom && (
-            <span className={s.prelim}>Preliminary from {monthLabel(meta.preliminaryFrom)}</span>
+            <span className={s.prelim}>
+              <span>
+                Prelim<span className={s.fullWord}>inary</span> from {monthLabel(meta.preliminaryFrom)}
+              </span>
+            </span>
           )}
           <button className={s.info} onClick={() => open(true)} disabled={blocked} aria-haspopup="dialog">
             <Icon name="info" />
