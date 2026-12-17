@@ -128,9 +128,51 @@ def run():
         expect(scope).to_contain_text("$6.30B · 48 deals")
         expect(facts).to_contain_text("Deals Under $100M")
         expect(facts).to_contain_text("3.2% of Capital")
-        page.get_by_role("group",name="Industry by Sub-Industry").get_by_role("button").first.press("Enter")
+        # Preview never mutates a share link. Headings and tiles drill directly,
+        # with a matching table path for tiny or zero-area cells.
+        market=page.get_by_role("region",name="Market Map",exact=True)
+        technology=market.locator("button[data-branch=tech]")
+        software=market.locator("button[data-tile=software]")
+        technology.press("ArrowDown")
+        expect(software).to_be_focused()
         expect(page.get_by_label("Inspect Sub-Industry")).to_have_value("software")
+        assert "cell" not in parse_qs(urlparse(page.url).query)
+        technology.press("Enter")
+        expect(technology).to_have_count(0)
+        assert parse_qs(urlparse(page.url).query)["b"]==["tech"]
+        software.press("Enter")
+        workflow=market.locator("button[data-tile=workflow]")
+        residual=market.locator("button[data-tile=residual]")
+        expect(workflow).to_be_visible()
+        expect(page.get_by_label("Inspect Segment")).to_have_value("workflow")
+        expect(market.get_by_role("region",name="Segment Detail")).to_contain_text("$4.20B")
+        residual.press("Enter")
+        expect(page.get_by_role("dialog")).to_contain_text("$600M · 12 deals")
+        page.keyboard.press("Escape")
+        expect(residual).to_be_focused()
+        button("All Segments").click()
+        segments=csv_rows("Export Market Map")
+        assert sum(float(r["Capital ($M)"]) for r in segments)==6300
+        assert sum(int(r["Deals"]) for r in segments)==48
+        assert sum(int(r["Deals"]) for r in segments if r["Segment"]=="Workflow Automation")==24
+        page.get_by_role("dialog").get_by_role("button",name="Workflow Automation",exact=True).click()
+        expect(scope).to_contain_text("$4.20B · 24 rounds")
+        assert parse_qs(urlparse(page.url).query)["seg"]==["workflow"]
+        page.locator("button[data-deal]").first.click()
+        expect(page.get_by_role("heading",name="Arbor",exact=True).first).to_be_visible()
+        button("Back to Companies").click()
+        expect(scope).to_contain_text("$4.20B · 24 rounds")
+        button("Business & Productivity Software").click()
+        expect(workflow).to_be_focused()
+        market.get_by_role("button",name="Technology",exact=True).click()
+        expect(software).to_be_focused()
         assert parse_qs(urlparse(page.url).query)["cell"]==["software"]
+        market.get_by_role("button",name="All Industries",exact=True).click()
+        expect(technology).to_be_focused()
+        software.click()
+        expect(workflow).to_be_visible()
+        page.go_back()
+        expect(software).to_be_focused()
         button("All Sub-Industries").click()
         cells=csv_rows("Export Market Map")
         assert len(cells)==1 and cells[0]["Deals"]=="48" and cells[0]["Under $100M Deals"]=="12"
@@ -160,6 +202,29 @@ def run():
         expect(scope).to_contain_text("$1.80B · 12 rounds")
         returned=parse_qs(urlparse(page.url).query)
         assert returned["pin"]==["d83-1"] and returned["cell"]==["software"]
+
+        # The mobile picker, count measure, comparison window and stage all
+        # survive a complete drill. A list overlay must not shrink the map.
+        page.set_viewport_size({"width":320,"height":900})
+        go("v=overview&from=2025-11&to=2025-12&compare=2024-11&st=seed&ms=n&theme=crypto")
+        market.get_by_role("combobox",name="All Industries").select_option("tech")
+        expect(technology).to_have_count(0)
+        software.click()
+        expect(market).to_contain_text("Unverified Remainder")
+        expect(market).to_contain_text("All Themes")
+        residual.click()
+        expect(page.get_by_role("dialog")).to_contain_text("$300M · 3 deals")
+        page.keyboard.press("Escape")
+        workflow.click()
+        expect(page.locator(".dintro")).to_contain_text("3 rounds")
+        selected=parse_qs(urlparse(page.url).query)
+        assert all(selected[k]==[v] for k,v in dict(ms="n",st="seed",seg="workflow",compare="2024-11",backTheme="crypto").items())
+        assert "theme" not in selected
+        button("Business & Productivity Software").click()
+        expect(workflow).to_be_focused()
+        assert parse_qs(urlparse(page.url).query)["theme"]==["crypto"]
+        assert page.evaluate("document.body.scrollWidth===innerWidth")
+        page.set_viewport_size({"width":1280,"height":900})
 
         go("v=overview&from=2025-10&to=2025-12&compare=2024-10")
         # March through May, drawn backwards. The 12-month custom offset

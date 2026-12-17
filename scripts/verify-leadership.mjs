@@ -3,7 +3,7 @@ import { attachCareers } from "./career-sources.mjs";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { retrieve, seal } from "./leadership-store.mjs";
+import { retrieve, seal, withFounderEvidence } from "./leadership-store.mjs";
 
 const require = createRequire(import.meta.url);
 export async function verifyLeadership(input, lib, read) {
@@ -14,6 +14,16 @@ export async function verifyLeadership(input, lib, read) {
   const { auditCoverage } = require(lib + "/ledger.js");
   const { meta, deals } = input;
   const ranked = topCompanies(deals);
+  // Workbook controls bind every eligible financing, including non-winners.
+  const sorted = [...deals].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const allRows = createHash("sha256")
+    .update(JSON.stringify(sorted.map((d) => [d.companyId, d.id, d.date, Math.round(d.size * 1e8), !!d.est])))
+    .digest("hex");
+  if (allRows !== process.env.ATLAS_FINANCINGS_SHA256) throw Error("Financing workbook mismatch");
+  console.log(
+    "Atlas workbook verified",
+    JSON.stringify({ rounds: sorted.length, companies: new Set(sorted.map((d) => d.companyId)).size }),
+  );
   const receipt = createHash("sha256")
     .update(JSON.stringify(ranked.map((d) => [d.companyId, d.id, d.date, Math.round(d.size * 1e8), !!d.est])))
     .digest("hex");
@@ -21,11 +31,38 @@ export async function verifyLeadership(input, lib, read) {
     throw Error("Top 250 workbook mismatch");
   const decorate = (seed) => ({ ...seed, release: meta.runId, ids: ranked.map((d) => d.id) });
   function validate(seed) {
-    if (seed.receipt !== receipt || !validBook(decorate(seed), meta.runId, ranked))
+    if (seed.receipt !== receipt || !validBook(decorate(seed), meta.runId, ranked, deals))
       throw Error("Invalid public references");
   }
   const seed = await retrieve(receipt, ranked, validate);
-  const book = decorate(attachCareers(seed));
+  const book = decorate(await withFounderEvidence(attachCareers(seed), deals, validate));
+  const period = topCompanies(deals.filter((d) => d.m >= meta.months.length - 12));
+  const trailing = createHash("sha256")
+    .update(JSON.stringify(period.map((d) => [d.companyId, d.id, d.date, Math.round(d.size * 1e8), !!d.est])))
+    .digest("hex");
+  if (trailing !== process.env.ATLAS_TRAILING_SHA256) throw Error("Trailing workbook mismatch");
+  const coverage = (cohort) => {
+    const profiles = new Map(book.companies.map((c) => [c.companyId, c.people]));
+    const founders = cohort.map((d) =>
+      (profiles.get(d.companyId) ?? []).filter((p) => p.role.includes("Founder")),
+    );
+    const withHistory = founders.filter((pp) => pp.some((p) => p.previous.length)).length;
+    const named = founders.filter((pp) => pp.length).length;
+    const origins = cohort.filter((d) => book.origins.some((o) => o.companyId === d.companyId)).length;
+    const unknown = cohort.length - named - origins;
+    if (unknown < 0) throw Error("Overlapping populations");
+    return {
+      companies: cohort.length,
+      withHistory,
+      namedOnly: named - withHistory,
+      origins,
+      unknown,
+    };
+  };
+  console.log(
+    "Atlas founder evidence verified",
+    JSON.stringify({ edition: book.edition, archive: coverage(ranked), trailing: coverage(period) }),
+  );
   validate(book);
   writeFileSync("data-enc/leadership.json.enc", seal(book));
   input.leadership = await read("leadership");
@@ -86,7 +123,7 @@ export async function verifyLeadership(input, lib, read) {
   let checks = 0;
   for (const [q, filter] of [
     ["Show founders in the top 250", { role: "founder" }],
-    ["Which founders previously worked at OpenAI?", { role: "founder", employer: "OpenAI" }],
+    ["Which founders from OpenAI?", { role: "founder", employer: "OpenAI" }],
     [
       "Who is the CEO of Stripe?",
       { role: "ceo", companyId: ranked.find((d) => d.company === "Stripe")?.companyId },

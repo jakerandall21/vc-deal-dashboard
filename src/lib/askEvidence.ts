@@ -1,4 +1,4 @@
-import { peopleQuery, leadershipMatches, roleDetail } from "./leadership";
+import { affiliationLabel, peopleQuery, leadershipMatches, roleDetail } from "./leadership";
 import { scopeName, type Answer, type Line } from "./ask";
 import { describePlan, validResearchFilters } from "./queryCatalog";
 import { excerpt, roleMatch, normalize } from "./askSearch";
@@ -177,6 +177,23 @@ function buildBook(data: Data, a: Answer) {
       if (!old && selected.length) {
         const destination = new URL(a.href, "https://atlas.local");
         const query = destination.searchParams;
+        check(
+          destination.origin === "https://atlas.local" && destination.pathname === "/" && !destination.hash,
+        );
+        check(Array.from(query.keys()).length === new Set(query.keys()).size);
+        const key = a.plan.kind === "rounds" ? "deal" : "investor";
+        query.sort();
+        for (const line of a.lines) {
+          if (!line.link) throw Error("Missing leadership result link");
+          const href = new URL(line.link, "https://atlas.local");
+          check(href.origin === destination.origin && href.pathname === "/" && !href.hash);
+          const value = a.plan.kind === "rounds" ? line.ids?.[0] : line.name;
+          check(href.searchParams.getAll(key).length === 1 && href.searchParams.get(key) === value);
+          href.searchParams.delete(key);
+          href.searchParams.sort();
+          check(href.search === destination.search);
+        }
+        check(query.get("cohort") === (a.plan.people.cohort ?? "period"));
         check(query.get("pool") === idsOf(selected).join(",") && query.get("asof") === meta.runId);
         check(
           query.get("v") === "deals" &&
@@ -189,8 +206,7 @@ function buildBook(data: Data, a: Answer) {
             : query.get("desk") === "investors" && query.get("role") === (a.plan.leads ? "leads" : "rounds"),
         );
       }
-      const members = new Set(matched.map((d) => d.id));
-      check(expected.length === members.size && expected.every((x) => members.has(x.d.id)));
+      check(expected.length === matched.length && expected.every((x, i) => x.d.id === matched[i].id));
       if (!old && a.plan.kind === "rounds") {
         const ref = new Map(expected.map((x) => [x.d.id, x.people]));
         for (const line of a.lines) {
@@ -592,9 +608,10 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
               .map((p) =>
                 [
                   p.name,
-                  "Role: " + p.url,
+                  (p.founderUrl ? p.role.replace("Founder & ", "") : p.role) + ": " + p.url,
+                  ...(p.founderUrl ? ["Founder: " + p.founderUrl] : []),
                   ...(p.wikipedia ? ["Biography: " + p.wikipedia.url] : []),
-                  ...p.previous.map((e) => e.employer + " " + e.url),
+                  ...p.previous.map((e) => affiliationLabel(e) + " " + e.url),
                 ].join(" · "),
               )
               .join(" / ")

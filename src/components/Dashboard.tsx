@@ -61,7 +61,7 @@ export function Dashboard() {
         update({ meta, cubes, deals });
         if (process.env.NEXT_PUBLIC_ATLAS_LEADERSHIP === "1") {
           const book = await load<LeadershipBook>("leadership.json").catch(() => undefined);
-          if (current && book && validBook(book, meta.runId, topCompanies(deals)))
+          if (current && book && validBook(book, meta.runId, topCompanies(deals), deals))
             update({ meta, cubes, deals, leadership: book });
         }
       } catch {

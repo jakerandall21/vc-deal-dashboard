@@ -51,12 +51,13 @@ export function AskMark() {
 
 const ChatResearch = dynamic(() => import("./ChatResearch"), { ssr: false });
 export function baseFor(p: Props) {
-  return startingPlan(
+  const base = startingPlan(
     p.st.f,
     p.st.lens,
     p.st.view === "explore" && p.st.chart === "themes" && !p.st.without ? p.st.topic : p.st.theme,
     p.st.segment,
   );
+  return p.st.view === "deals" && p.st.desk === "leadership" ? { ...base, directory: p.st.cohort } : base;
 }
 
 // Load the hosted web component only on the registered candidate. Local
@@ -154,6 +155,7 @@ function StandardSearch({
     ["What are the ten largest Series A rounds from last year?", "Reported Series"],
     ["Top 10 rounds then which investors appeared multiple times?", "Repeat Investors"],
     ["Find companies building insurance software", "Companies"],
+    ...(p.data.leadership ? [["Show repeat founders", "Leadership"]] : []),
   ];
   function ask(value: string, adjustment?: Plan, usePrior = follow) {
     const question = value.trim();

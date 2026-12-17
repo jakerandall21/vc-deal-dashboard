@@ -13,6 +13,7 @@ export type Adjustment = {
 };
 export function adjustable(plan: Plan) {
   return (
+    !(plan.people && plan.selected) &&
     !plan.removed &&
     !plan.drop &&
     !plan.age &&
@@ -40,6 +41,7 @@ export function adjustQuestion(meta: Meta, plan: Plan, edit: Adjustment): Plan {
   }
   if (edit.limit !== undefined) {
     if (
+      plan.people ||
       !["rounds", "companies"].includes(plan.kind) ||
       !Number.isInteger(edit.limit) ||
       edit.limit < 1 ||

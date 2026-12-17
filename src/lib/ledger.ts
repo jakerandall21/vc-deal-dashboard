@@ -167,10 +167,41 @@ export function filterRows({ meta, deals }: Data, f: Filters) {
       (f.geo === null || d.geo === f.geo),
   );
 }
+// A drill can ask for each segment and overlapping theme on the same rows.
+// Cache only IDs, never aggregates or selected rows. Deal object identity keeps
+// releases separate, and a local review/edit must invalidate its assignment.
+type Assignment = Pick<Deal, "verticals" | "spaces" | "keywords" | "desc" | "reviewedSegment"> & {
+  segment?: string;
+  themes?: string[];
+};
+const assignments = new WeakMap<Deal, Assignment>();
+function assignment(d: Deal): Assignment {
+  const found = assignments.get(d);
+  const { verticals, spaces, keywords, desc, reviewedSegment } = d;
+  if (
+    found &&
+    found.verticals === verticals &&
+    found.spaces === spaces &&
+    found.keywords === keywords &&
+    found.desc === desc &&
+    found.reviewedSegment === reviewedSegment
+  )
+    return found;
+  const next = { verticals, spaces, keywords, desc, reviewedSegment };
+  assignments.set(d, next);
+  return next;
+}
+function segmentId(d: Deal) {
+  return (assignment(d).segment ??= classify(d).id);
+}
 export function rowScope(rows: Deal[], theme: string | null, segment: string | null) {
-  return rows.filter(
-    (d) => (!segment || classify(d).id === segment) && (!theme || tags(d).some((t) => t.id === theme)),
-  );
+  if (!theme && !segment) return rows.slice();
+  return rows.filter((d) => {
+    if (segment && segmentId(d) !== segment) return false;
+    if (!theme) return true;
+    const ids = (assignment(d).themes ??= tags(d).map((t) => t.id));
+    return ids.includes(theme);
+  });
 }
 
 // Project only after the cube planner confirms this intersection is legal.
@@ -247,7 +278,7 @@ export function ledger(data: Data, f: Filters, gaps: StageGap[] = []) {
           continue;
         }
       }
-      if (high ? !equal(diff, zero) : diff.n > 0 || diff.cap > 1e-9)
+      if (high ? !equal(diff, zero) : diff.n > 0 || diff.cap > 1e-9 || (!diff.n && !equal(diff, zero)))
         issues.push(
           `${meta.months[m]} · rows minus ${high ? "floor cube" : "selected total"}: ${exact(diff)}`,
         );
@@ -329,16 +360,19 @@ export function partition(data: Data, f: Filters, dim: Dim): Slice[] | null {
 export function splitLeaf(data: Data, f: Filters, l: Ledger): Slice[] | null {
   if (!f.leaf || l.issues.length || (!l.below && !data.deals)) return null;
   const soft = software(data.meta, f.leaf);
-  const grouped = new Map<string, Deal[]>();
+  const domain = soft ? segments : [{ id: "all", name: "Qualifying Rounds" }];
+  const byId = new Map(domain.map(({ id }) => [id, l.series.map(() => ({ ...zero }))]));
+  const period = new Map<number, number>();
+  l.series.forEach(({ p }, i) => p.months.forEach((m) => period.set(m, i)));
   for (const d of l.rows) {
-    const id = soft ? classify(d).id : "all";
-    if (!grouped.has(id)) grouped.set(id, []);
-    grouped.get(id)!.push(d);
+    const entry = byId.get(soft ? segmentId(d) : "all")?.[period.get(d.m)!];
+    if (!entry) throw Error("Deal outside industry split");
+    entry.n++;
+    entry.cap = addCap(entry.cap, d.size);
   }
-  const parts = (soft ? segments : [{ id: "all", name: "Qualifying Rounds" }]).map(({ id, name }) => {
-    const rows = grouped.get(id) ?? [];
-    const trend = l.series.map(({ p }) => totalRows(rows.filter((d) => p.months.includes(d.m))));
-    return { id, name, total: totalRows(rows), trend };
+  const parts = domain.map(({ id, name }) => {
+    const trend = byId.get(id)!;
+    return { id, name, total: sum(trend), trend };
   });
   const residual = l.low ?? minus(l.cur.total, l.recorded);
   const trend = l.series.map(({ v }, j) => minus(v, sum(parts.map((p) => p.trend[j]))));

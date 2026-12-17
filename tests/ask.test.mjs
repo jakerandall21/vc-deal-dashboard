@@ -807,7 +807,7 @@ test("Leadership answers pin the largest financing once, verify roles and start 
     name: "Kim Row",
     role: "Founder & CEO",
     url: "https://example.org/team",
-    previous: [{ employer: "Cedar", url: "https://example.org/bio" }],
+    previous: [{ employer: "Cedar", kind: "Worked", url: "https://example.org/bio" }],
   };
   b.leadership = {
     ids: topCompanies(b.deals).map((d) => d.id),
@@ -855,7 +855,7 @@ test("Leadership keeps the selected financing and role across wording, sources, 
     name,
     role,
     url: "https://example.org/team",
-    previous: [{ employer, url: "https://example.org/bio" }],
+    previous: [{ employer, kind: "Worked", url: "https://example.org/bio" }],
   });
   b.leadership = {
     ids: topCompanies(b.deals).map((d) => d.id),
@@ -884,9 +884,12 @@ test("Leadership keeps the selected financing and role across wording, sources, 
     ["Taylor One"],
   );
   const ceos = await ask("Which CEOs previously worked at Social Capital?", direct);
-  assert.equal(new URL(ceos.href, "https://local.test").searchParams.get("find"), "CEO From: Social Capital");
+  assert.equal(
+    new URL(ceos.href, "https://local.test").searchParams.get("find"),
+    "CEO Worked: Social Capital",
+  );
   assert.equal(ceos.selection.ids.length, 1);
-  assert.equal(auditAnswer(b, { ...ceos, href: ceos.href.replace("CEO+From", "From") }).valid, false);
+  assert.equal(auditAnswer(b, { ...ceos, href: ceos.href.replace("CEO+Worked", "Worked") }).valid, false);
   assert.equal(auditAnswer(b, { ...ceos, href: ceos.href.replace("34-0", "34-1") }).valid, false);
   const leads = await ask("Who led those rounds?", ceos);
   assert.equal(leads.plan.kind, "investors");
@@ -908,4 +911,194 @@ test("Leadership keeps the selected financing and role across wording, sources, 
     (await ask("Show the top 3 rounds", past)).selection.ids,
     (await ask("Show the top 3 rounds")).selection.ids,
   );
+});
+
+function talentFixture() {
+  const b = fixture();
+  const person = (name, role, previous) => ({
+    name,
+    role,
+    url: "https://example.org/team",
+    previous: previous.map(([employer, kind]) => ({
+      employer,
+      ...(kind ? { kind } : {}),
+      url: "https://example.org/work",
+    })),
+  });
+  b.leadership = {
+    // Only Arbor and Birch are in the fixed tracking group.
+    ids: ["34-0", "34-1"],
+    release: b.meta.runId,
+    checked: "2026-12-17",
+    companies: [
+      {
+        companyId: "c0",
+        people: [
+          person("Alex A", "Founder & CEO", [
+            ["Acme", "Founded"],
+            ["Google", "Worked"],
+          ]),
+          person("Blair B", "Founder", [
+            ["Acme", "Internship"],
+            ["Google", "Worked"],
+          ]),
+        ],
+      },
+      {
+        companyId: "c1",
+        people: [person("Casey C", "Founder", [["Acme"]]), person("Dana D", "CEO", [["Acme", "Worked"]])],
+      },
+      {
+        companyId: "c2",
+        people: [
+          person("Em E", "Founder", [
+            ["Acme", "Worked"],
+            ["Google Brain", "Founded"],
+          ]),
+        ],
+      },
+    ],
+  };
+  return b;
+}
+
+test("Leadership screens require the exact relationship on the same affiliation and preserve it through replay", async () => {
+  const { researchQuestion } = await import("../work/atlas-test/researchQuestion.js");
+  const { screen, leadershipCohort, pinnedRows } = await import("../work/atlas-test/leadership.js");
+  const { validSnapshot } = await import("../work/atlas-test/answerSnapshot.js");
+  const b = talentFixture();
+  const ask = async (q, prev) => (await researchQuestion(b, [], base, q, prev?.plan)).at(-1).result;
+  for (const [q, names, label] of [
+    ["Which founders previously worked at Acme?", ["Em E"], "Worked: Acme"],
+    ["Companies founded by former Acme employees", ["Em E"], "Worked: Acme"],
+    ["Which founders previously co-founded Acme?", ["Alex A"], "Founded: Acme"],
+    ["Which CEOs were employed by Acme?", ["Dana D"], "CEO Worked: Acme"],
+    ["Which founders interned at Acme?", ["Blair B"], "Internship: Acme"],
+    [
+      "Which founders have prior affiliations with Acme?",
+      ["Alex A", "Blair B", "Casey C", "Em E"],
+      "From: Acme",
+    ],
+    ["Show repeat founders", ["Alex A", "Em E"], "Repeat Founders"],
+    ["Which companies have repeat founders?", ["Alex A", "Em E"], "Repeat Founders"],
+    ["Which founders previously founded Google Network?", ["Em E"], "Founded Network: Google"],
+  ]) {
+    const a = await ask(q);
+    assert.deepEqual(
+      a.lines.flatMap((l) => l.people.map((p) => p.name)),
+      names,
+    );
+    assert.equal(auditAnswer(b, a).valid, true);
+    const query = new URL(a.href, "https://local.test").searchParams;
+    assert.equal(query.get("find"), label);
+    assert.equal(query.get("cohort"), "period");
+    const pool = pinnedRows(b.deals, query.get("pool").split(","));
+    const directory = screen(leadershipCohort(b.leadership, b.deals, pool, "period", true).rows, label);
+    assert.deepEqual(
+      directory.map((r) => r.people),
+      a.lines.map((l) => l.people),
+    );
+    const saved = await fixedAnswer(b, a, "Evidence");
+    assert.deepEqual((await replay(b, [], saved.snapshot)).selection, a.selection);
+    for (const patch of [
+      { cohort: "global" },
+      { relation: "Former" },
+      { network: true, employer: "Unknown" },
+    ]) {
+      const corrupted = structuredClone(saved.snapshot);
+      Object.assign(corrupted.plan.people, patch);
+      assert.equal(validSnapshot(corrupted), false);
+    }
+    assert.equal(
+      auditAnswer(b, { ...a, href: a.href.replace("cohort=period", "cohort=tracked") }).valid,
+      false,
+    );
+  }
+  b.leadership.companies[0].people[1].previous[0].employer = "ACME";
+  assert.equal((await ask("Which founders from acme?")).now.n, 3);
+  const intern = await ask("Which founders interned at Acme?");
+  assert.match(JSON.stringify(exportEvidence(b, intern, "results")), /Interned at ACME/);
+  const employed = await ask("Which founders worked at Acme?");
+  assert.deepEqual(employed.selection.ids, ["34-2"]);
+  assert.equal(employed.now.cap, 100);
+  const founders = await ask("Who founded Arbor?");
+  assert.deepEqual(
+    (await ask("Which of them are repeat founders?", founders)).lines[0].people.map((p) => p.name),
+    ["Alex A"],
+  );
+  const lead = await ask("Who were their lead investors?", employed);
+  assert.equal(lead.plan.leads, true);
+  assert.deepEqual(lead.selection.ids, employed.selection.ids);
+  const leads = await ask("Who backed them?", employed);
+  assert.deepEqual(leads.selection.ids, employed.selection.ids);
+  assert.deepEqual(
+    (await ask("Who backed companies founded by former Acme employees?")).selection.ids,
+    employed.selection.ids,
+  );
+  await assert.rejects(ask("Which founders worked at Google Brain?"), /all affiliations/);
+  await assert.rejects(ask("Which founders worked at Acme and Google?"), /No unique match/);
+  await assert.rejects(ask("Which founders worked at Acme in London?"), /No unique match/);
+  await assert.rejects(ask("Who founded Arbor and Birch?"), /exact company/);
+});
+
+test("Leadership distinguishes financing dates from tracked membership, resets scope and rejects ambiguous identities", async () => {
+  const { researchQuestion } = await import("../work/atlas-test/researchQuestion.js");
+  const b = talentFixture();
+  const ask = async (q, prev, defaults = base) =>
+    (await researchQuestion(b, [], defaults, q, prev?.plan)).at(-1).result;
+  const period = await ask("Show founders in the period top 250 LTM");
+  assert.deepEqual(period.selection.ids, ["34-0", "34-1", "34-2"]);
+  assert.match(period.scope, /Period Top 250/);
+  const tracked = await ask("Show founders in the tracked top 250 in 2025", period);
+  assert.match(tracked.scope, /Tracked Top 250/);
+  assert.deepEqual(tracked.selection.ids, ["23-0", "23-1"]);
+  assert.equal(tracked.plan.f.from, 12);
+  assert.equal(auditAnswer(b, tracked).valid, true);
+  assert.equal(new URL(tracked.href, "https://local.test").searchParams.get("cohort"), "tracked");
+  assert.deepEqual(
+    (await ask("Show founders in 2025", undefined, { ...base, directory: "tracked" })).selection,
+    tracked.selection,
+  );
+  assert.deepEqual((await ask("What about 2024?", tracked)).selection.ids, ["11-0", "11-1"]);
+  assert.deepEqual(
+    (await ask("Show founders across all years", tracked)).selection.ids,
+    period.selection.ids,
+  );
+  assert.deepEqual((await ask("Show founders in Q2 2025")).selection.ids, ["17-0", "17-1", "17-2"]);
+  assert.deepEqual((await ask("Who founded Cedar in November 2025?")).selection.ids, ["22-2"]);
+  assert.deepEqual((await ask("Which founders from Acme last year?")).selection.ids, [
+    "23-0",
+    "23-1",
+    "23-2",
+  ]);
+  const pinned = await ask("Show the two largest rounds then who founded those companies?");
+  assert.deepEqual(pinned.selection.ids, ["34-0"]);
+  await assert.rejects(ask("Same for 2025?", pinned), /new ranking/);
+  const change = { period: "2025", stage: null, geo: null };
+  assert.throws(() => adjustQuestion(b.meta, pinned.plan, { ...change, limit: 2 }), /fixed selection/);
+  assert.equal(adjustQuestion(b.meta, tracked.plan, change).people.cohort, "tracked");
+  assert.throws(() => adjustQuestion(b.meta, tracked.plan, { ...change, limit: 2 }), /Choose between/);
+  await assert.rejects(ask("Show founders in 2028"), /complete months/);
+  const profile = b.leadership.companies[0].people[0];
+  b.leadership.companies[1].people.push({ ...profile });
+  await assert.rejects(ask("Which companies were founded by Alex A?"), /No unique match/);
+  const alias = b.leadership.companies[1].people.at(-1);
+  profile.personId = alias.personId = "b".repeat(64);
+  alias.name = "Álex A";
+  profile.founderUrl = "https://example.org/verified-founder";
+  const joined = await ask("Which companies did Alex A co-found?");
+  assert.deepEqual(joined.selection.ids, ["34-0", "34-1"]);
+  assert.match(JSON.stringify(exportEvidence(b, joined, "results")), /verified-founder/);
+  const wrong = structuredClone(joined);
+  wrong.lines[0].link = wrong.lines[0].link.replace("deal=34-0", "deal=34-1");
+  assert.equal(auditAnswer(b, wrong).valid, false);
+  const investors = await ask("Who led those rounds?", joined);
+  const saved = await fixedAnswer(b, investors, "Founder-linked investors");
+  profile.founderUrl = "https://example.org/updated-source";
+  await assert.rejects(replay(b, [], saved.snapshot), /withheld/);
+  b.deals[1].company = "Arbor (Regional)";
+  await assert.rejects(ask("Who founded Arbor?"), /exact company/);
+  assert.equal((await ask("Who founded Arbor (Regional)?")).plan.people.companyId, "c1");
+  b.deals[1].company = "Land & S";
+  assert.equal((await ask("Land & S founders")).plan.people.companyId, "c1");
 });

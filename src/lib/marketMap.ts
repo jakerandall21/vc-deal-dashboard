@@ -1,6 +1,19 @@
 import type { Deal, Filters } from "./types";
-import { addCap, query, type Agg } from "./query";
-import { type Data, type Ledger, equal, filterRows, minus, prior, sum, totalRows, zero } from "./ledger";
+import { addCap, query, supported, type Agg } from "./query";
+import {
+  type Data,
+  type Ledger,
+  balanced,
+  equal,
+  filterRows,
+  minus,
+  prior,
+  rowScope,
+  splitLeaf,
+  sum,
+  totalRows,
+  zero,
+} from "./ledger";
 import { bySize } from "./surface";
 
 function verify(condition: unknown): asserts condition {
@@ -48,11 +61,66 @@ export type MapCell = {
   shift: number | null;
 };
 export type MapColumn = { id: string; name: string; total: Agg; cells: MapCell[] };
+export type LeafCell = MapCell & { residual?: boolean };
+
+function shift(f: Filters, book: Ledger, previous: Ledger | null, now: MapValue, old: MapValue | null) {
+  const m = f.measure;
+  return previous && old && book.cur.total[m] && previous.cur.total[m]
+    ? 100 * (now.total[m] / book.cur.total[m] - old.total[m] / previous.cur.total[m])
+    : null;
+}
+
+function leafValues(data: Data, f: Filters, book: Ledger) {
+  const parts = splitLeaf(data, f, book);
+  if (!parts) return null;
+  verify(balanced(parts, book));
+  verify(filterRows({ ...data, deals: book.rows }, f).length === book.rows.length);
+  return parts.map(({ id, name, total, residual }) => {
+    let largest: Deal | null = null;
+    if (!residual && total.n) {
+      const rows = rowScope(book.rows, null, id === "all" ? null : id);
+      verify(equal(totalRows(rows), total));
+      for (const d of rows) if (!largest || bySize(d, largest) < 0) largest = d;
+    }
+    const value: MapValue = { total, largest, below: residual ? book.low : null };
+    return { id, name, residual, value };
+  });
+}
+
+// A leaf changes the denominator to the selected sub-industry. Only the
+// software taxonomy is a partition. Overlapping themes never get tile area.
+export function leafMap(data: Data, f: Filters, book: Ledger, previous: Ledger | null): LeafCell[] | null {
+  if (!f.leaf || !supported(f)) return null;
+  const parent = data.meta.leaves.find((x) => x.id === f.leaf);
+  verify(parent && (!f.branch || parent.branch === f.branch));
+  const before = prior(f);
+  verify(!!previous === !!before);
+  const now = leafValues(data, f, book);
+  const past = before && previous && leafValues(data, before, previous);
+  if (!now || (before && !past)) return null;
+  return now
+    .map(({ id, name, residual, value }) => {
+      const old = past?.find((x) => x.id === id)?.value ?? null;
+      verify(!!old === !!before);
+      return {
+        id,
+        name,
+        residual,
+        branch: parent.branch,
+        industry: parent.name,
+        now: value,
+        old,
+        shift: shift(f, book, previous, value, old),
+      };
+    })
+    .sort((a, b) => b.now.total[f.measure] - a.now.total[f.measure] || a.name.localeCompare(b.name));
+}
 
 function values(data: Data, f: Filters, book: Ledger) {
   const { meta, cubes } = data;
   const result = query(cubes, meta, f, "leaf");
   if (!result) return null;
+  verify(!book.issues.length);
   const scoped = filterRows({ ...data, deals: data.removed ?? [] }, f);
   const totals = result.byKey;
   for (const d of scoped) {
@@ -80,19 +148,23 @@ function values(data: Data, f: Filters, book: Ledger) {
     }
     verify(book.low && equal(sum(low.values()), book.low));
   }
-  const rows = new Map<number, Deal[]>();
+  // Each cell needs one winner and a control total, not a sorted copy of its records.
+  const rows = meta.leaves.map(() => ({ recorded: { ...zero }, largest: null as Deal | null }));
   for (const d of book.rows) {
-    if (!rows.has(d.leaf)) rows.set(d.leaf, []);
-    rows.get(d.leaf)!.push(d);
+    const cell = rows[d.leaf];
+    cell.recorded.n++;
+    cell.recorded.cap = addCap(cell.recorded.cap, d.size);
+    if (!cell.largest || bySize(d, cell.largest) < 0) cell.largest = d;
   }
   return meta.leaves.map((_, i): MapValue => {
     const total = totals.get(i) ?? zero;
     const below = hasSize ? (low.get(i) ?? zero) : null;
-    const list = rows.get(i) ?? [];
-    const recorded = totalRows(list);
-    verify(total.n >= recorded.n && total.cap >= recorded.cap && (total.n || !total.cap));
+    const { recorded, largest } = rows[i];
+    verify(
+      total.n >= recorded.n && total.cap >= recorded.cap && (total.n > recorded.n || equal(total, recorded)),
+    );
     if (below && data.deals) verify(equal(sum([below, recorded]), total));
-    return { total, below, largest: list.sort(bySize)[0] ?? null };
+    return { total, below, largest };
   });
 }
 
@@ -112,10 +184,6 @@ export function marketMap(data: Data, f: Filters, book: Ledger, previous: Ledger
       const cells: MapCell[] = [];
       meta.leaves.forEach((leaf, i) => {
         if (leaf.branch !== b.id || (f.leaf && f.leaf !== leaf.id)) return;
-        const shift =
-          previous && old && book.cur.total[m] && previous.cur.total[m]
-            ? 100 * (now[i].total[m] / book.cur.total[m] - old[i].total[m] / previous.cur.total[m])
-            : null;
         cells.push({
           id: leaf.id,
           name: leaf.name,
@@ -123,7 +191,7 @@ export function marketMap(data: Data, f: Filters, book: Ledger, previous: Ledger
           industry: b.name,
           now: now[i],
           old: old?.[i] ?? null,
-          shift,
+          shift: shift(f, book, previous, now[i], old?.[i] ?? null),
         });
       });
       cells.sort((a, b) => b.now.total[m] - a.now.total[m] || a.name.localeCompare(b.name));

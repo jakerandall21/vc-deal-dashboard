@@ -336,3 +336,13 @@
   white-space: normal;
   min-width: 0;
 }
+
+.history {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin-block: 16px;
+}
+.history small {
+  line-height: 1.45;
+}

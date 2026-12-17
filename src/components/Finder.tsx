@@ -4,17 +4,18 @@ import type { Workspace } from "@/lib/workspace";
 import { replay } from "@/lib/replay";
 import { AskError } from "@/lib/askPeriod";
 import { AskAtlas, AskMark, type Turn } from "./AskAtlas";
-import { software } from "@/lib/classification";
+import { software, segments, themes } from "@/lib/classification";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { type Props, type ResearchTarget, Icon, share, Change } from "./Atlas";
 import { useLibrary, Watch } from "./Library";
 import { type Patch, clear, pages } from "./state";
 import { companies, companyKey, investorIndex } from "@/lib/research";
 import { source, study } from "@/lib/intelligence";
-import { totalRows, partition, balanced } from "@/lib/ledger";
+import { totalRows, partition, balanced, rowScope } from "@/lib/ledger";
 import { lenses, lensLabels, bySize } from "@/lib/surface";
 import { supported, monthLabel } from "@/lib/query";
-import { themes } from "@/lib/classification";
+import { pinnedRows } from "@/lib/leadership";
+import { themeBook } from "@/lib/signals";
 import { fmtCap, fmtN, fmtDate } from "@/lib/format";
 import { rangeText, filterText } from "./views/util";
 import type { Deal } from "@/lib/types";
@@ -47,7 +48,50 @@ const norm = (s: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-function entries(p: Props) {
+// Search all identities, but calculate the drawer and its destination from
+// the same current rows as Companies. Historical matches stay discoverable.
+function finderMarket({ st, l, data }: Props) {
+  const analysis = st.view === "explore" && st.chart === "themes";
+  const theme = analysis ? st.topic : st.theme;
+  const without = analysis && st.without;
+  const split = without ? themeBook(l, st.topic) : null;
+  const market = rowScope(split?.other ?? l.rows, without ? null : theme, st.segment);
+  const pool = st.view === "deals" ? st.pool : null;
+  const scope = split && !split.valid ? null : pool ? pinnedRows(market, pool) : market;
+  const rows = scope ?? [];
+  const leads = st.view === "deals" && st.desk === "investors" && st.role === "leads";
+  const investors = investorIndex(rows);
+  const investor = (name: string) => investors.get(name)?.[leads ? "leads" : "rounds"] ?? [];
+  const counts = new Map<string, number>();
+  for (const d of rows) counts.set(companyKey(d), (counts.get(companyKey(d)) ?? 0) + 1);
+  const { meta } = data;
+  const { f } = st;
+  const label = [
+    rangeText(meta, f),
+    filterText(meta, f),
+    st.lens !== "all" && lensLabels[st.lens],
+    theme && (without ? "Without " : "") + themes.find((t) => t.id === theme)?.name,
+    segments.find((s) => s.id === st.segment)?.name,
+    pool && "Selected Rounds",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const patch: Patch = {
+    v: "deals",
+    from: meta.months[f.from],
+    to: meta.months[f.to],
+    compare: f.compareFrom == null ? null : meta.months[f.compareFrom],
+    theme: without ? null : theme,
+    seg: st.segment,
+    pool: pool?.join(","),
+    asof: meta.runId,
+  };
+  return { rows, counts, investor, leads, label, patch, without, invalid: !scope };
+}
+
+type Market = ReturnType<typeof finderMarket>;
+const tally = (n: number) => (n ? fmtN(n) + (n === 1 ? " Round" : " Rounds") : "Outside Selection");
+function entries(p: Props, market: Market) {
   const {
       data,
       st: { f },
@@ -117,16 +161,16 @@ function entries(p: Props) {
     if (!seen.has(id))
       entity(
         d.company,
-        "Company · " + (d.country ?? meta.geos[d.geo].name) + " · " + fmtDate(d.date),
+        "Company · " + (d.country ?? meta.geos[d.geo].name) + " · " + tally(market.counts.get(id) ?? 0),
         "company",
         id,
       );
     seen.add(id);
   }
-  for (const [name, entry] of investorIndex(rows))
+  for (const name of investorIndex(rows).keys())
     entity(
       name,
-      "Investor · " + fmtN(entry.rounds.length) + " " + (entry.rounds.length === 1 ? "Round" : "Rounds"),
+      "Investor · " + (market.leads ? "Lead · " : "") + tally(market.investor(name).length),
       "investor",
       name,
     );
@@ -153,6 +197,7 @@ export function Finder({ p, target, change }: FinderProps) {
     p.st.chart,
     p.st.topic,
     p.st.without,
+    p.st.view === "deals" && p.st.desk === "leadership" ? p.st.cohort : null,
     p.st.reviewSet,
     p.reviews,
   ]);
@@ -319,7 +364,8 @@ function Overlay({
   const { recent = [], pins = [], update, error } = useLibrary(p);
   const [q, type] = useState(""),
     [idx, move] = useState(-1);
-  const index = useMemo(() => entries(p), [p]);
+  const market = useMemo(() => finderMarket(p), [p]);
+  const index = useMemo(() => entries(p, market), [p, market]);
   const query = norm(q);
   const words = query.split(" ");
   const ordered = [...new Set([...pins, ...recent])].flatMap((id) => index.find((x) => x.id === id) ?? []);
@@ -337,7 +383,7 @@ function Overlay({
       query,
     ) ||
     q.includes("?") ||
-    /\b(deals|financings|raises|series|funding|rounds|valuations?|companies|investors|ltm|ttm|ytd|raised|leads?)\b/.test(
+    /\b(deals|financings|raises|series|funding|rounds|valuations?|companies|investors|founders?|ceos?|leadership|ltm|ttm|ytd|raised|leads?)\b/.test(
       query,
     );
   const suggested = !analyze && query && !results.length ? "Find companies building " + q.trim() : q.trim();
@@ -429,7 +475,7 @@ function Overlay({
             <section key={active.id} className={s.inside}>
               <small>{active.group}</small>
               <h2 tabIndex={-1}>{active.title}</h2>
-              <Profile p={p} target={target} run={run} visit={visit} />
+              <Profile p={p} market={market} target={target} run={run} visit={visit} />
             </section>
           ) : (
             <p role="status">This record is unavailable.</p>
@@ -548,11 +594,13 @@ function Overlay({
 
 function Profile({
   p,
+  market,
   target,
   run,
   visit,
 }: {
   p: Props;
+  market: Market;
   target: Target;
   run: (patch: Patch) => void;
   visit: (t: Target) => void;
@@ -566,7 +614,15 @@ function Profile({
   const { meta, deals } = source(data);
   if (p.blocked) return <p role="alert">Research is unavailable. Check reconciliation in Methods.</p>;
   if (!deals) return <p>{data.rowError ?? "Loading records…"}</p>;
-  const wide = { ...clear, from: meta.months[0], to: meta.dataEnd, ex: null, compare: null, v: "deals" };
+  const wide = {
+    ...clear,
+    from: meta.months[0],
+    to: meta.dataEnd,
+    ex: null,
+    compare: null,
+    pool: null,
+    v: "deals",
+  };
   const related = (item: Target, label: string, stat?: string) => (
     <button className={s.related} key={key(item)} onClick={() => visit(item)}>
       <b>{label}</b>
@@ -647,49 +703,90 @@ function Profile({
       </>
     );
   }
-  const rows =
-    kind === "company"
-      ? deals.filter((d) => companyKey(d) === id)
-      : (investorIndex(deals).get(id)?.rounds ?? []);
-  if (!rows.length) return <p>No recorded rounds.</p>;
-  const latest = rows.slice().sort((a, b) => b.date.localeCompare(a.date))[0],
-    totals = totalRows(rows);
-  const history = (
+  if (market.invalid)
+    return <p role="alert">The selected rounds could not be verified. Check the market filters.</p>;
+  const byDate = (a: Deal, b: Deal) => b.date.localeCompare(a.date) || bySize(a, b);
+  const isCompany = (d: Deal) => companyKey(d) === id;
+  const rows = (kind === "company" ? market.rows.filter(isCompany) : market.investor(id))
+    .slice()
+    .sort(byDate);
+  const all = (kind === "company" ? deals.filter(isCompany) : (investorIndex(deals).get(id)?.rounds ?? []))
+    .slice()
+    .sort(byDate);
+  if (!all.length) return <p>No recorded rounds.</p>;
+  const investor = kind === "investor";
+  const destination = investor ? { desk: "investors", investor: id } : { desk: "companies", deal: all[0].id };
+  const period = (
     <p>
-      All Recorded Rounds · $100M+
-      <br />
-      {monthLabel(meta.months[0])} – {monthLabel(meta.dataEnd)}
+      {market.label} · {investor && market.leads ? "Lead Rounds · " : ""}$100M+
     </p>
   );
+  const history = rows.length < all.length && (
+    <div className={s.history}>
+      <button className="txt" onClick={() => run({ ...wide, ...destination })}>
+        Across All Years <Icon name="arrow" />
+      </button>
+      <small>
+        {tally(all.length)} · {monthLabel(meta.months[0])} – {monthLabel(meta.dataEnd)}. Resets dates, market
+        filters and round selection{investor && market.leads ? " including lead-only status" : ""}.
+      </small>
+    </div>
+  );
+  if (!rows.length)
+    return (
+      <>
+        {period}
+        <p>No recorded rounds in this selection.</p>
+        {history}
+      </>
+    );
+  if (market.without && rows.length > 250)
+    return (
+      <>
+        {period}
+        <p>
+          This untagged selection exceeds the 250-round link limit. Narrow the period to open the full list.
+        </p>
+        {history}
+      </>
+    );
+  const here: Patch = {
+    ...market.patch,
+    // A negative theme has no equivalent tag in Companies. Transfer the
+    // exact matching IDs instead of silently including tagged rounds.
+    ...(market.without ? { pool: rows.map((d) => d.id).join(",") } : {}),
+    desk: investor ? "investors" : "companies",
+    ...(investor ? { investor: id, role: market.leads ? "leads" : "rounds" } : {}),
+  };
+  const latest = rows[0],
+    totals = totalRows(rows);
   if (kind === "company") {
     const people = investorIndex(rows);
     const industry = meta.leaves[latest.leaf];
     return (
       <>
-        {history}
+        {period}
         {stats(totals.n, totals.cap, fmtCap(latest.size), "Latest")}
         <div className={s.actions}>
-          {expand({ ...wide, deal: latest.id }, "Open Company")}
+          {expand({ ...here, deal: latest.id }, "Open Company")}
           <Watch p={p} deal={latest} />
         </div>
+        {history}
         {latest.desc && <p>{latest.desc}</p>}
         {related({ kind: "leaf", id: industry.id }, industry.name)}
-        <h3>Funding History</h3>
-        {rows
-          .slice()
-          .sort((a, b) => b.date.localeCompare(a.date))
-          .map((d) => (
-            <button key={d.id} className={s.related} onClick={() => run({ ...wide, deal: d.id })}>
-              <b>
-                {fmtDate(d.date)} · {d.series ?? d.type}
-              </b>
-              <small>
-                {d.est ? "Est. " : ""}
-                {fmtCap(d.size)}
-              </small>
-              <Icon name="right" />
-            </button>
-          ))}
+        <h3>Selected Rounds</h3>
+        {rows.map((d) => (
+          <button key={d.id} className={s.related} onClick={() => run({ ...here, deal: d.id })}>
+            <b>
+              {fmtDate(d.date)} · {d.series ?? d.type}
+            </b>
+            <small>
+              {d.est ? "Est. " : ""}
+              {fmtCap(d.size)}
+            </small>
+            <Icon name="right" />
+          </button>
+        ))}
         <h3>Named Investors</h3>
         {!people.size && <p>No named investors recorded.</p>}
         {[...people.values()]
@@ -703,10 +800,11 @@ function Profile({
   partners.delete(id);
   return (
     <>
-      {history}
+      {period}
       {stats(totals.n, totals.cap, fmtN(leads), "Leads")}
       <p>Capital reflects full round values. Investor check sizes are unavailable.</p>
-      {expand({ ...wide, desk: "investors", investor: id }, "Open Investor")}
+      {expand(here, "Open Investor")}
+      {history}
       <h3>Largest Recorded Rounds</h3>
       {rows
         .slice()

@@ -9,7 +9,7 @@ type Context = { scope: Scope; question: string; prior?: Plan };
 // A complete question starts from the dashboard even inside a long chat.
 // Only a reference, a short refinement or an explicit UI action may read history.
 const reference =
-  /\b(?:these|those|them|of that (?:list|group|set)|that (?:selection|result|market|round|deal|company|list)|the (?:above|previous) (?:answer|results|selection)|their (?:activity|investments|participation|rounds|investors|leads|companies|valuations))\b/;
+  /\b(?:these|those|them|of that (?:list|group|set)|that (?:selection|result|market|round|deal|company|list)|the (?:above|previous) (?:answer|results|selection)|their (?:activity|investments|participation|rounds|investors|lead investors|leads|backers|companies|valuations))\b/;
 const refinement =
   /^(?:(?:now|and|please) )?(?:(?:show|give) (?:me )?)?(?:only|just|filter (?:to|by)|narrow (?:to|it to)|limit (?:to|it to)|exclude|remove|strip out|take out|leave out|include all rounds|clear (?:the )?(?:rank|limit|selection)|all (?:matches|results|stages|regions|industries|themes|sizes|series)$)\b/;
 const shortFollow =

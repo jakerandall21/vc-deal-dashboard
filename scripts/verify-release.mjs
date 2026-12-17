@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import { verifyCuts, verifyWindows } from "./reference.mjs";
+import { verifyDrill } from "./verify-drill.mjs";
 import { resolve } from "node:path";
 const require = createRequire(import.meta.url);
 
@@ -235,6 +236,7 @@ export function verify(input, lib) {
     auditCubes,
     validateRows,
     prior,
+    partition,
     splitLeaf,
     rowScope,
     sum,
@@ -242,7 +244,7 @@ export function verify(input, lib) {
     totalRows,
   } = require(resolve(lib, "ledger.js"));
   const { scenarioChecks, project } = require(resolve(lib, "surface.js"));
-  const { software, themes } = require(resolve(lib, "classification.js"));
+  const { software, themes, segments, segmentEvidence, tagEvidence } = require(resolve(lib, "classification.js"));
   const { investorIndex, parties, participants } = require(resolve(lib, "research.js"));
   const { themeBook, softwareEvidence, mix, investorHistory } = require(resolve(lib, "signals.js"));
   const { indexHistory, evidenceBook, sensitivity } = require(resolve(lib, "evidence.js"));
@@ -359,7 +361,7 @@ export function verify(input, lib) {
     historyPaths = 0;
   const sameIds = (left, right) => {
     const ids = new Set(left.map((x) => x.id));
-    return ids.size === left.length && left.length === right.length && right.every((d) => ids.has(d.id));
+    return ids.size === left.length && left.length === right.length && right.every((d) => ids.delete(d.id));
   };
   // Compare the rolling implementation with a fresh pass through Atlas's
   // ordinary query planner for every endpoint and every global exclusion.
@@ -371,8 +373,12 @@ export function verify(input, lib) {
   const { marketHistory, matchesWindow } = require(resolve(lib, "marketHistory.js"));
   const { presets, windowEnding } = require(resolve(lib, "periods.js"));
   const periods = verifyPeriods(input, f, {presets, windowEnding, prior, ledger, rollingSeries});
-  const { marketMap, firstRecorded } = require(resolve(lib, "marketMap.js"));
+  const { marketMap, leafMap, firstRecorded } = require(resolve(lib, "marketMap.js"));
   const map = verifyMarketMap(input, f, gaps, { marketMap, firstRecorded, ledger, project });
+  const drill = verifyDrill(input, f, gaps, {
+    marketMap, leafMap, ledger, partition, project, splitLeaf, rowScope, segments, themes, sw,
+    segmentEvidence, tagEvidence,
+  });
   const history = verifyMarketHistory(input, f, sw, (cut, lens, key) => {
     const data = project(input, cut, lens);
     const points = marketHistory(data, cut, lens, key);
@@ -579,6 +585,7 @@ export function verify(input, lib) {
     periods,
     history,
     map,
+    drill,
     rolling,
     publicCoverage,
     sourcePassed: meta.checks.filter((c) => c.status === "pass").length,

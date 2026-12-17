@@ -1,3 +1,4 @@
+import type { Cohort } from "./leadership";
 import { leadershipQuestion } from "./askLeadership";
 import { type Plan, interpret } from "./askPlan";
 import { normalize } from "./askSearch";
@@ -29,7 +30,10 @@ function limits(question: string) {
   const reasons = [];
   // The word Capital can be part of an organization name (e.g. Social Capital).
   // Affiliation clauses are parsed against the complete sourced organization.
-  const financialText = question.replace(/\bpreviously worked (?:at|for)\b/gi, "worked at");
+  const financialText = question.replace(
+    /\bpreviously (?:worked (?:at|for)|(?:co[- ]?)?founded|interned at|affiliated with)\b/gi,
+    "worked at",
+  );
   if (priorMoney.test(financialText))
     reasons.push("Prior funding can include rounds below $100M. The full history is unavailable.");
   if (newLead.test(question))
@@ -67,6 +71,7 @@ async function nextPlan(
   question: string,
   history: Plan | undefined,
   enabled: boolean,
+  directory?: Cohort,
 ) {
   const { meta } = data;
   const rows = source(data).deals;
@@ -90,15 +95,15 @@ async function nextPlan(
   )
     question = question.replace(/\b(largest|biggest|top)\b/i, "$1 10");
   const local = (plan: Plan) => ({ plan, planner: "rules" as const });
-  const leadership = leadershipQuestion(q, data.leadership, rows, base, data.meta.months.length, history);
+  const leadership = leadershipQuestion(q, data.leadership, rows, base, meta, history, directory);
   if (leadership) return local(leadership);
   if (
     history?.people &&
-    /^(?:who (?:led|backed|invested in)|which investors (?:led|backed|invested in))(?: (?:those|these|the|their) (?:rounds|deals|financings|companies))?$/.test(
+    /^(?:(?:who|which investors|which vcs) (?:led|backed|funded|invested(?: in)?)(?: (?:them|(?:those|these|the|their) (?:rounds|deals|financings|companies)))?|who (?:were|are) their (?:lead investors|investors|leads|backers))$/.test(
       q,
     )
   ) {
-    return local({ ...history, kind: "investors", leads: /\bled\b/.test(q), take: 10 });
+    return local({ ...history, kind: "investors", leads: /\b(?:led|leads?)\b/.test(q), take: 10 });
   }
   if (history?.people) throw new AskError("Ask a new question or open Leadership to refine these matches.");
   // An exclusion in the initial ranking is applied before ranking. As a
@@ -244,7 +249,7 @@ async function nextPlan(
 export async function researchQuestion(
   data: Data,
   gaps: Gaps,
-  base: Plan,
+  { directory, ...base }: Plan & { directory?: Cohort },
   question: string,
   history?: Plan,
   enabled = false,
@@ -262,11 +267,12 @@ export async function researchQuestion(
   for (const part of pieces) {
     const previous = steps.at(-1)?.result.plan ?? history;
     const context = questionScope(part, base, previous, !steps.length && follow);
-    const { plan, planner } = await nextPlan(data, base, context.question, context.prior, enabled);
+    const { plan, planner } = await nextPlan(data, base, context.question, context.prior, enabled, directory);
     if (context.scope === "repeat" && previous) {
       if (plan.topic !== previous.topic || plan.kind !== previous.kind)
         throw new AskError("Choose a period, region, stage or series to repeat this question.");
       if (previous.selected) {
+        if (previous.people) throw new AskError("Choose a new ranking before changing the financing period.");
         if (!["rounds", "companies", "investors"].includes(plan.kind))
           throw new AskError("Start from the original ranking to repeat it for a different period.");
         plan.requestTop = previous.selected.limit;

@@ -1,3 +1,4 @@
+import { combineEvidence, digest } from "./founder-evidence.mjs";
 import { createCipheriv, createDecipheriv, randomBytes, hkdfSync } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { readFileSync } from "node:fs";
@@ -104,4 +105,26 @@ export async function retrieve(receipt, ranked, validate) {
     throw Error("Invalid cost receipts");
   console.log("Atlas Monid verified", JSON.stringify(runs.at(-1) ?? { runs: 0 }));
   return seed;
+}
+
+// One-time import of the reviewed public evidence. Only the digest travels
+// with future builds. Keep immutable, encrypted editions independent of rank.
+export async function withFounderEvidence(seed, deals, validate) {
+  const edition = process.env.ATLAS_EVIDENCE_SHA256;
+  if (
+    !/^[a-f0-9]{64}$/.test(edition ?? "") ||
+    process.env.VERCEL_ENV !== "preview" ||
+    process.env.ATLAS_CANDIDATE !== "1"
+  )
+    throw Error("Missing research edition");
+  const path = "atlas/research/leadership/evidence/" + edition + ".enc";
+  const saved = await read(path);
+  const evidence = saved?.body ?? JSON.parse(readFileSync("work/models/founders.json", "utf8"));
+  const result = combineEvidence(seed, deals, evidence, edition);
+  validate(result);
+  if (!saved) {
+    await save(path, evidence);
+    if (digest(JSON.stringify((await read(path))?.body)) !== edition) throw Error("Evidence readback failed");
+  }
+  return result;
 }

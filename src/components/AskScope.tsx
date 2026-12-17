@@ -46,7 +46,7 @@ export function AskScope({
   const [open, edit] = useState(false);
   const [error, warn] = useState("");
   const canEdit = !!apply && adjustable(plan);
-  const rank = plan.kind === "rounds" || plan.kind === "companies";
+  const rank = !plan.people && (plan.kind === "rounds" || plan.kind === "companies");
   const series = open && plan.kind !== "industries" ? publishedSeries(records) : [];
   const years = [...new Set(meta.months.map((m) => m.slice(0, 4)))].reverse();
   function close() {
@@ -101,7 +101,7 @@ export function AskScope({
                 series: series.length ? String(data.get("series") || "") || null : undefined,
                 geo: index("geo"),
                 period: String(data.get("period")),
-                limit: index("limit") ?? undefined,
+                limit: rank ? (index("limit") ?? undefined) : undefined,
               });
               close();
               apply(next);

@@ -1,3 +1,4 @@
+import { peopleOnly } from "./leadership";
 import { type Answer } from "./ask";
 import { executePlan, retrievalMode } from "./answerWithSearch";
 import { validSnapshot, type AnswerSnapshot } from "./answerSnapshot";
@@ -33,6 +34,12 @@ function canonical(_key: string, value: unknown) {
       .map((k) => [k, obj[k]]),
   );
 }
+function roleEvidence(person: import("./leadership").Person) {
+  const copy = { ...person };
+  delete copy.wikipedia;
+  return copy;
+}
+
 async function fingerprint(data: Data, a: Answer) {
   const proof = auditAnswer(data, a);
   if (!proof.valid) throw new AskError("This result needs a fresh source check.");
@@ -52,6 +59,14 @@ async function fingerprint(data: Data, a: Answer) {
   const backing = (data.history ?? data.deals ?? []).filter(
     (r) => seen.has(r.id) || (reference && r.m <= a.plan.f.to && normalize(r.company) === reference),
   );
+  // Investor lines omit people. Bind the roles that admitted the selected
+  // companies, including separate founder sources, on both sides of the cut.
+  const roleProof = [];
+  if (a.plan.people && a.plan.kind === "investors" && data.leadership) {
+    const people = new Map(data.leadership.companies.map((c) => [c.companyId, c.people]));
+    const rows = backing.map((d, rank) => ({ d, rank, people: people.get(d.companyId) ?? [] }));
+    roleProof.push(peopleOnly(rows, a.plan.people).map((r) => [r.d.id, r.people.map(roleEvidence)]));
+  }
   // Equal and opposite source revisions can preserve a headline total.
   const cells = [proof.book.current, proof.book.previous].flatMap((side) => {
     if (!side) return [];
@@ -75,13 +90,10 @@ async function fingerprint(data: Data, a: Answer) {
       a.plan.people
         ? a.lines.map((line) => ({
             ...line,
-            people: line.people?.map((person) => {
-              const copy = { ...person };
-              delete copy.wikipedia;
-              return copy;
-            }),
+            people: line.people?.map(roleEvidence),
           }))
         : a.lines,
+      ...roleProof,
       a.related,
       a.facts,
       a.preliminary,

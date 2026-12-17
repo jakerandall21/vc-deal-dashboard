@@ -285,6 +285,7 @@ function Desk(props: Props) {
     return (
       <p role="alert">Company totals differ from the matching rounds. Review reconciliation in Methods.</p>
     );
+  const fromMap = st.cell?.startsWith("segment:") && !!leaf;
   const scope = portfolio ?? (grouped ? matches : all);
   const selected = scope.find((d) => d.id === st.deal);
   if (st.deal && ready)
@@ -333,13 +334,46 @@ function Desk(props: Props) {
       )}
       {branch && (
         <div className="trail">
-          <button onClick={() => set({ v: "industries", b: null, l: null })}>Industries</button>
+          {fromMap ? (
+            <button
+              onClick={() =>
+                set({
+                  v: "overview",
+                  b: null,
+                  l: null,
+                  cell: "branch:" + branch.id,
+                  theme: st.backTheme ?? st.theme,
+                })
+              }
+            >
+              Market Map
+            </button>
+          ) : (
+            <button onClick={() => set({ v: "industries", b: null, l: null })}>Industries</button>
+          )}
           <Icon name="right" />
-          <button onClick={() => set({ v: "industries", b: branch.id, l: null })}>{branch.name}</button>
+          <button
+            onClick={() =>
+              set(
+                fromMap
+                  ? { v: "overview", b: branch.id, l: null, cell: leaf?.id, theme: st.backTheme ?? st.theme }
+                  : { v: "industries", b: branch.id, l: null },
+              )
+            }
+          >
+            {branch.name}
+          </button>
           {leaf && (
             <>
               <Icon name="right" />
-              <button onClick={() => set({ v: "industries", theme: st.backTheme ?? st.theme })}>
+              <button
+                onClick={() =>
+                  set({
+                    ...(fromMap ? { v: "overview", cell: st.cell } : { v: "industries" }),
+                    theme: st.backTheme ?? st.theme,
+                  })
+                }
+              >
                 {leaf.name}
               </button>
             </>

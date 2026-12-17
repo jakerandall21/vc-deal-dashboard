@@ -210,7 +210,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
       pool.some((id) => !/^[-.:_a-zA-Z0-9]{1,100}$/.test(id)))
   )
     errors.push("Invalid or outdated financing selection. Open the current release.");
-  if (!["tracked", "period"].includes(sp.get("cohort") ?? "tracked"))
+  if (!["tracked", "period"].includes(sp.get("cohort") ?? "period"))
     errors.push("Unknown leadership ranking.");
   const queue = sp.get("queue") ?? "all";
   const proof = sp.get("proof") ?? "all";
@@ -226,7 +226,7 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     lens: ex as Lens,
     quick: sp.get("quick") === "1",
     pool,
-    cohort: sp.get("cohort") === "period" ? ("period" as const) : ("tracked" as const),
+    cohort: sp.get("cohort") === "tracked" ? ("tracked" as const) : ("period" as const),
     find: sp.get("find") ?? "",
     returnView: sp.get("returnView"),
     inspected,
@@ -499,10 +499,9 @@ export function useUrlState(meta: Meta | undefined) {
       if (replace) window.history.replaceState(null, "", url);
       else if (url !== path + window.location.search) window.history.pushState(null, "", url);
       if (
-        "v" in patch ||
+        ("v" in patch && !(patch.v === "overview" && "cell" in patch)) ||
         "deal" in patch ||
-        "b" in patch ||
-        "l" in patch ||
+        (("b" in patch || "l" in patch) && !("cell" in patch)) ||
         ("page" in patch && !("find" in patch))
       )
         window.scrollTo(0, 0);

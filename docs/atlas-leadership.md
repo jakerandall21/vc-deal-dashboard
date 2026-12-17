@@ -3,7 +3,7 @@
 In Companies → Leadership, each company contributes its largest qualifying $100M+ financing in the active market. Ties use the latest deal date, then ascending Deal ID. The second total includes every qualifying financing for the displayed companies. Both use distinct Deal IDs. A public role belongs to the company and may differ at closing.
 
 - **Track All-Time Top 250** fixes membership by PitchBook Company ID using the largest financing across the release. A company stays visible whenever it raised a qualifying round in the selected period.
-- **Top 250 in Period** applies the market filters first, then ranks up to 250 distinct companies. Research coverage is still concentrated in the all-time group. Companies without sourced roles remain in the ranking.
+- **Top 250 in Period** is the default. It applies market filters first, then ranks up to 250 distinct companies. The initial trailing year ends in the last month of the release. Research covers the union of the release and trailing rankings. Companies without sourced roles remain in the ranking.
 - **Follow the Talent** connects a prior organization to sourced people, companies, the selected financing and its reported leads. Select an exact organization or choose the combined Google network to include research teams and related entities. Group membership does not establish historical ownership or employment.
 - **Open Leadership** preserves the exact answer using a release-bound list of financing IDs. Changing the market or opening the full directory clears the selection. A saved list cannot roll to another release. If any pinned financing is missing, the dashboard withholds the selection.
 
@@ -19,7 +19,7 @@ A person's url is evidence of a role. The optional wikipedia.url is a reviewed p
 
 ## Career Research
 
-Review each public biography for the prior organization, relationship and sequence relative to the current company before adding it to `research/career-sources.json`. The key is the exact English Wikipedia article slug already bound to a verified person. The protected build joins by both article and subject. Ambiguous, missing and duplicate entries block deployment. Newly reviewed facts distinguish roles, ventures and internships. Legacy affiliations have no inferred type. The build joins the public additions to the encrypted source without changing the original snapshot.
+Review each public biography for the prior organization, relationship and sequence relative to the current company before adding it to `research/career-sources.json`. The key is the exact English Wikipedia article slug already bound to a verified person. The protected build joins by both article and subject. Ambiguous, missing and duplicate entries block deployment. Newly reviewed facts distinguish roles, ventures and internships. Only an explicit source review may classify or withdraw a legacy affiliation. Earlier employers, founding roles and internships remain distinct in Ask Atlas. The build joins the public additions to the encrypted source without changing the original snapshot.
 
 ## Protected Releases
 
@@ -28,6 +28,20 @@ The candidate build uses NEXT_PUBLIC_ATLAS_LEADERSHIP=1 and ATLAS_LEADERSHIP_SHA
 The protected build also requires ATLAS_BIOGRAPHIES_SHA256. After reviewing destinations, compute SHA-256 of the compact UTF-8 JSON list of [company ID, name, listedAs or null, canonical personal URL] in source order for roles with biographies. It binds each destination to its reviewed identity even if a different person has the same name. The v3 snapshot retains earlier role evidence and the original free profile receipts.
 
 A first import takes a private JSON object containing checked (ISO day), receipt and companies as defined by LeadershipBook, without release or ids. Gzip it and encrypt with a random AES-256-GCM import key. Stage only IV (12 bytes), authentication tag (16 bytes) and ciphertext concatenated as work/models/people.enc. Supply the base64 key as the temporary sensitive build variable ATLAS_PEOPLE_IMPORT. Keep the key and private files outside Git. Subsequent builds recover an authenticated snapshot from private Blob using the release receipt and DATA_KEY. A changed public-source edition uses a new immutable path. Validate company and person matches again when carrying citations forward.
+
+### Updating the Research Edition
+
+Bind the full financing population with `ATLAS_FINANCINGS_SHA256` and the trailing 12 months with `ATLAS_TRAILING_SHA256`. Use the same five fields as the all-time receipt. Sort the full set by ascending Deal ID and the trailing winners by rank. Filter dates before choosing one round per company. Never add the two rankings together. Their companies and financing IDs overlap.
+
+Review each claim against the named subject and the timeline. A spinoff, rebrand, corporate parent or new CEO alone does not establish an individual founder. Keep the original CEO citation and separate founder proof when the two differ. Treat unverified roles as unknown. Only explicitly cited prior founding roles qualify for Repeat Founders.
+
+The first import of a public research edition stages `work/models/founders.json` outside Git. It contains only version 1, the checked date and records. Each record carries the one-way subject key from `scripts/founder-evidence.mjs`, the SHA-256 digest of the ordered existing [name, role, url, previous] tuples after attaching careers, reviewed decisions for legacy employer facts, public founder sources with their previous roles and an optional corporate origin URL. Keep names, URLs and employment claims in the private research archive. Exclude workbook rows, ranks, raw IDs and company financials. The synthetic examples in `tests/founder-evidence.test.mjs` exercise this format.
+
+Set `ATLAS_EVIDENCE_SHA256` to the SHA-256 digest of the compact UTF-8 JSON edition. The protected candidate build validates identities, stores the edition encrypted in private Blob and requires an identical readback. Subsequent deployments reuse the digest without a staged file. Correct a bad claim with a new edition. Preserve prior editions for rollback and remove stale attachments when required by retention rules. Keep `ATLAS_MONID_RUN` unset on research deployments.
+
+### Publishing Checks
+
+Run the workbook controls and the preview build before changing the research alias. The drill verifier independently sums counts and cents from the monthly cubes and matches individual $100M+ rows through every supported industry path. Under-threshold deals remain aggregate. A missing allocation, stale edition, changed personal article, or mismatched saved selection must block publication. Confirm authentication on the deployment and again on the alias.
 
 ## Free Profile Checks
 
