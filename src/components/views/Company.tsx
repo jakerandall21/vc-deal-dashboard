@@ -1,4 +1,5 @@
 import { CompanyContext } from "./DataQuality";
+import { LeadershipProfile } from "./Leadership";
 import { RoundEvidence } from "./Evidence";
 import { companies, companyKey, parties, participants } from "@/lib/research";
 import { useLibrary } from "../Library";
@@ -127,11 +128,13 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
       ? pages[back]
       : st.desk === "investors"
         ? st.investor || "Investors"
-        : st.desk === "watch"
-          ? "Watchlist"
-          : st.desk === "compare"
-            ? "Comparison"
-            : pages.deals;
+        : st.desk === "leadership"
+          ? "Leadership"
+          : st.desk === "watch"
+            ? "Watchlist"
+            : st.desk === "compare"
+              ? "Comparison"
+              : pages.deals;
   return (
     <>
       {shared && team.error && <p role="alert">{team.error}</p>}
@@ -302,6 +305,7 @@ export function Company({ props, deal, list, all }: { props: Props; deal: Deal; 
           </div>
         </section>
       </div>
+      <LeadershipProfile p={props} d={deal} />
       <RoundEvidence p={props} d={r} />
       <CompanyContext p={props} d={r} />
       <section className="about">

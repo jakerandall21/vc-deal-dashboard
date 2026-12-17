@@ -600,13 +600,13 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const outbound = () => close(true);
   const go = (
     <Link className="btn primary" prefetch={false} onClick={outbound} href={link(a.href)}>
-      {a.limited ? "Open Source Market" : "Open Analysis"}
+      {a.plan.people ? "Open Leadership" : a.limited ? "Open Source Market" : "Open Analysis"}
       <Icon name="arrow" />
     </Link>
   );
   const actions = (
     <>
-      <AnswerBrief a={a} p={p} close={outbound} />
+      {!a.plan.people && <AnswerBrief a={a} p={p} close={outbound} />}
       <div className={s.actions}>
         {go}
         {!p.reviews && (
@@ -624,7 +624,11 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   const ranking = a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
   const discovery = a.plan.kind === "companies" && !!a.plan.topic && !a.plan.entity;
   const listFirst =
-    ranking || !!a.plan.investorView || discovery || (!!a.plan.field && a.plan.kind === "rounds");
+    !!a.plan.people ||
+    ranking ||
+    !!a.plan.investorView ||
+    discovery ||
+    (!!a.plan.field && a.plan.kind === "rounds");
   const isList = a.plan.kind !== "market";
   function entry(row: Answer["lines"][number], i: number, near = false) {
     const width = (100 * Math.abs(row.value)) / max / (signed ? 2 : 1);
@@ -663,6 +667,12 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
         ) : (
           <div className={s.line}>{content}</div>
         )}
+        {row.people &&
+          [...new Set(row.people.flatMap((p) => [p.url, ...p.previous.map((x) => x.url)]))].map((url, i) => (
+            <a className="txt" key={url} href={url} target="_blank" rel="noreferrer">
+              Source {i + 1} · {new URL(url).hostname} <Icon name="arrow" />{" "}
+            </a>
+          ))}
         <ClaimEvidence a={a} p={p} close={outbound} line={row} />
       </div>
     );
@@ -714,7 +724,7 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
               </div>
             )}
             <h4>{a.headline}</h4>
-            <Readout a={a} />
+            {a.plan.people ? <p className={s.insight}>{a.insight}</p> : <Readout a={a} />}
           </>
         )}
         <AnswerEvidence a={a} p={p} close={outbound} />

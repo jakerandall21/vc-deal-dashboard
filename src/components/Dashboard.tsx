@@ -1,4 +1,5 @@
 "use client";
+import { validBook, topCompanies, type LeadershipBook } from "@/lib/leadership";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -56,7 +57,13 @@ export function Dashboard() {
       update({ meta, cubes, deals: null });
       try {
         const deals = validateRows(meta, await load<Deal[]>("deals.json"));
-        if (current) update({ meta, cubes, deals });
+        if (!current) return;
+        update({ meta, cubes, deals });
+        if (process.env.NEXT_PUBLIC_ATLAS_LEADERSHIP === "1") {
+          const book = await load<LeadershipBook>("leadership.json").catch(() => undefined);
+          if (current && book && validBook(book, meta.runId, topCompanies(deals)))
+            update({ meta, cubes, deals, leadership: book });
+        }
       } catch {
         if (current)
           update({

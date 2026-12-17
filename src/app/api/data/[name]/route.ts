@@ -9,6 +9,7 @@ import { createDecipheriv } from "node:crypto";
 // the Vercel team reach this handler.
 const ALLOWED = new Set([
   "meta.json",
+  "leadership.json",
   "cubes.json",
   "deals.json",
   "versions.json",

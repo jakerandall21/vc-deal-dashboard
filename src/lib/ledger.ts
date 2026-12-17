@@ -4,6 +4,7 @@ import { fmtMillions } from "./format";
 import { classify, segments, software, tags } from "./classification";
 
 export interface Data {
+  leadership?: import("./leadership").LeadershipBook;
   meta: Meta;
   cubes: Cubes;
   deals: Deal[] | null;

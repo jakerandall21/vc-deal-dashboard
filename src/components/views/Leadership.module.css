@@ -1,0 +1,337 @@
+.desk,
+.profile {
+  margin: 20px 0 42px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.heading,
+.controls,
+.tally,
+.dna > div,
+.refs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+}
+.heading h2 {
+  margin: 0;
+  font-size: clamp(23px, 3vw, 32px);
+  letter-spacing: -0.05em;
+  font-weight: 550;
+}
+.desk p,
+.profile p {
+  margin: 4px 0 16px;
+  color: var(--muted);
+}
+.panel {
+  display: grid;
+  grid-template-columns: minmax(235px, 0.78fr) minmax(0, 1.22fr);
+  align-items: center;
+  gap: clamp(24px, 5vw, 80px);
+  background: var(--ink);
+  color: var(--paper);
+  padding: clamp(20px, 3vw, 40px);
+  border-radius: 12px;
+  margin: 20px 0 28px;
+}
+.summary {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+.eyebrow,
+.dna b,
+.line b,
+.tally b,
+.bio strong {
+  font-weight: 560;
+}
+.eyebrow:before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--coral);
+  margin: 0 9px 1px 0;
+}
+.big {
+  font-size: clamp(44px, 5.6vw, 78px);
+  line-height: 1.08;
+  letter-spacing: -0.07em;
+  font-weight: 500;
+}
+.big span {
+  font-size: 0.42em;
+  letter-spacing: -0.04em;
+  color: #bcd1c8;
+}
+.bar {
+  height: 4px;
+  background: #456259;
+  border-radius: 8px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.bar i,
+.dna i {
+  display: block;
+  height: 100%;
+  background: var(--coral);
+}
+.dna {
+  font-size: 14px;
+}
+.dna > div {
+  margin-bottom: 6px;
+}
+.dna > div b {
+  font-size: 19px;
+  letter-spacing: -0.035em;
+}
+.dna > div span,
+.dna small {
+  font-size: 13px;
+  color: #c6d7cd;
+}
+.dna small {
+  display: block;
+  line-height: 1.4;
+  margin-top: 8px;
+}
+.dna button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(94px, 34%) 1fr 36px;
+  text-align: left;
+  gap: 12px;
+  min-height: 32px;
+  align-items: center;
+}
+.dna button:hover,
+.dna button[aria-pressed="true"] {
+  color: #ffab98;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dna button:focus-visible {
+  outline-color: var(--coral);
+}
+.dna button i {
+  height: 4px;
+  border-radius: 12px;
+}
+.dna button b {
+  text-align: right;
+}
+.controls > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.controls button {
+  font-weight: 500;
+  border-radius: 100px;
+  padding: 7px 13px;
+  font-size: 14px;
+}
+.controls button:hover {
+  background: var(--soft);
+}
+.controls button[aria-pressed="true"] {
+  background: var(--evergreen);
+  color: white;
+}
+.controls input {
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  padding: 9px 12px;
+  width: min(100%, 310px);
+  font-size: 14px;
+}
+.controls input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.tally {
+  margin: 20px 0 10px;
+  min-height: 30px;
+}
+.labels,
+.line {
+  display: grid;
+  grid-template-columns: 42px 1.04fr 1fr 0.95fr 134px 18px;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.labels {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.labels span:nth-child(5),
+.value {
+  text-align: right;
+}
+.line {
+  padding: 14px 0;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.line:hover,
+.line:focus-visible {
+  background: var(--soft);
+}
+.line:hover .title b,
+.refs a:hover {
+  color: var(--evergreen);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.line small,
+.bio small,
+.absent,
+.rank,
+.notes {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.title b,
+.value b {
+  font-size: 16px;
+  letter-spacing: -0.03em;
+}
+.value,
+.arrow,
+.refs a {
+  color: var(--evergreen);
+}
+.arrow {
+  font-size: 19px;
+}
+.former {
+  font-size: 14px;
+}
+.notes {
+  margin: 20px 0;
+  font-size: 14px;
+}
+.notes summary {
+  cursor: pointer;
+  color: var(--evergreen);
+  font-weight: 550;
+  padding: 10px 0;
+}
+.profile {
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.bio {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(140px, 0.7fr);
+  align-items: center;
+  border-top: 1px solid var(--line);
+  gap: 12px;
+  padding: 12px 0;
+}
+.refs {
+  justify-content: flex-start;
+  font-weight: 500;
+  font-size: 14px;
+}
+.refs a {
+  display: inline-block;
+  padding: 3px 0;
+}
+@media (max-width: 850px) {
+  .labels,
+  .line {
+    grid-template-columns: 36px 1fr 1fr 116px 14px;
+    gap: 8px;
+  }
+  .former,
+  .labels span:nth-child(4) {
+    display: none;
+  }
+  .panel {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 22px;
+  }
+}
+@media (max-width: 660px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dna {
+    border-top: 1px solid #456259;
+    padding-top: 14px;
+  }
+  .dna button {
+    min-height: 36px;
+  }
+  .controls input {
+    width: 100%;
+    font-size: 16px;
+  }
+  .controls button {
+    padding: 7px 10px;
+  }
+  .labels,
+  .arrow {
+    display: none;
+  }
+  .list {
+    border-top: 1px solid var(--line);
+  }
+  .line {
+    grid-template-columns: 25px minmax(0, 1fr) minmax(75px, auto);
+    align-items: start;
+  }
+  .person,
+  .former {
+    grid-column: 2/-1;
+    font-size: 14px;
+  }
+  .person small {
+    display: inline;
+    margin-left: 6px;
+  }
+  .former {
+    display: block;
+    color: var(--muted);
+  }
+  .former:has(.absent) {
+    display: none;
+  }
+  .value {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .bio {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .bio > div:empty {
+    display: none;
+  }
+}
+.refs svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  transform: rotate(-45deg);
+}
+.heading svg,
+.arrow svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}

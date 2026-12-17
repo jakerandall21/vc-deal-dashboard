@@ -14,6 +14,7 @@ export type SelectedRounds = {
   by?: "rounds" | "companies";
 };
 export type Plan = {
+  people?: import("./leadership").PeopleFilter;
   // A requested rank is an operation. Its result is an explicit set of
   // immutable deal IDs, separate from the number of rows currently visible.
   requestTop?: number;

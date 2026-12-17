@@ -242,7 +242,9 @@ export function parseState(meta: Meta, sp: Pick<URLSearchParams, "get" | "getAll
     topic: sp.get("topic") ?? theme ?? "ai",
     without: sp.get("without") === "1",
     space: sp.get("space"),
-    desk: ["companies", "investors", "compare", "watch"].find((x) => x === sp.get("desk")) ?? "rounds",
+    desk:
+      ["leadership", "companies", "investors", "compare", "watch"].find((x) => x === sp.get("desk")) ??
+      "rounds",
     reviewList:
       (["all", "public", "mismatch", "repriced"] as const).find((v) => v === sp.get("reviewList")) ?? "all",
     flow: sp.get("flow") ?? "current",

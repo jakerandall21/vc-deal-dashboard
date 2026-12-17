@@ -43,8 +43,17 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
   if (
     !only(
       p,
-      "f lens theme segment series field excludeCode investorView kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity removed",
+      "f lens theme segment series field excludeCode investorView kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity removed people",
     )
+  )
+    return false;
+  if (
+    p.people !== undefined &&
+    (!only(p.people, "role companyId employer name") ||
+      p.kind !== "rounds" ||
+      !["founder", "ceo", "all"].includes(p.people.role) ||
+      (p.people.companyId !== undefined && !token(p.people.companyId)) ||
+      [p.people.employer, p.people.name].some((v) => v !== undefined && (!v || !text(v))))
   )
     return false;
   const f = p.f;

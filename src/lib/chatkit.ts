@@ -28,6 +28,11 @@ const action = (label: string, type: string): Widgets.Button => {
   };
 };
 function primary(a: Answer) {
+  if (a.plan.people)
+    return a.lines.length === 1
+      ? fmtN(a.lines[0].people?.length ?? 0) +
+          (a.lines[0].people?.length === 1 ? " Sourced Role" : " Sourced Roles")
+      : fmtN(a.now.n) + " Companies";
   switch (a.plan.kind) {
     case "market":
     case "drivers":
@@ -138,7 +143,7 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
         ],
       });
       if (a.plan.kind === "rounds" || a.plan.investorView === "companies")
-        children.push({ ...text(line.detail, muted), maxLines: 2 });
+        children.push({ ...text(line.detail, muted), maxLines: a.plan.people ? 6 : 2 });
     }
     if (shown.length < a.lines.length)
       children.push(

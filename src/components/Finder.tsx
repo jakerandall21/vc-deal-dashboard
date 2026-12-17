@@ -66,6 +66,8 @@ function entries(p: Props) {
   add("Rounds", "Companies", { v: "deals", desk: "rounds" });
   for (const [chart, name] of Object.entries(views)) add(name, "Research", { v: "explore", chart });
 
+  if (process.env.NEXT_PUBLIC_ATLAS_LEADERSHIP === "1")
+    add("Leadership · Founders & CEOs", "Companies", { v: "deals", desk: "leadership" });
   add("Compare Companies", "Companies", { v: "deals", desk: "compare" });
   const sw = meta.leaves.find((x) => software(meta, x.id));
   if (sw) add("Software Taxonomy", "Industries", { ...clear, v: "industries", b: sw.branch, l: sw.id });

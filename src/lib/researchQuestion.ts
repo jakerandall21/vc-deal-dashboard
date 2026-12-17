@@ -1,3 +1,4 @@
+import { leadershipQuestion } from "./askLeadership";
 import { type Plan, interpret } from "./askPlan";
 import { normalize } from "./askSearch";
 import { AskError, periodLabel } from "./askPeriod";
@@ -86,6 +87,9 @@ async function nextPlan(
   )
     question = question.replace(/\b(largest|biggest|top)\b/i, "$1 10");
   const local = (plan: Plan) => ({ plan, planner: "rules" as const });
+  const leadership = leadershipQuestion(q, data.leadership, rows, base, data.meta.months.length, history);
+  if (leadership) return local(leadership);
+  if (history?.people) throw new AskError("Ask a new question or open Leadership to refine these matches.");
   // An exclusion in the initial ranking is applied before ranking. As a
   // follow-up, it instead intersects the already pinned set on each side.
   const without = question.match(/\s+(?:excluding|except for|without)\s+([a-z &()'-]+?)\s*[?.!]*$/i);

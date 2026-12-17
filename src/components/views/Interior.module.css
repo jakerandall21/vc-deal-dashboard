@@ -180,12 +180,26 @@ section.desk {
   background: var(--evergreen);
 }
 
-
 @media (max-width: 380px) {
   .intro .heading :global(.miniTabs) button {
     padding-inline: 6px;
     font-size: 12px;
     min-height: 33px;
     white-space: nowrap;
+  }
+}
+
+@media (max-width: 490px) {
+  .heading > :global(.tabs.miniTabs) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 18px;
+    row-gap: 3px;
+  }
+  .heading > :global(.tabs.miniTabs) button {
+    min-height: 34px;
+    font-size: 13px;
+    padding: 6px 10px;
   }
 }

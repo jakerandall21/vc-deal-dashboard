@@ -21,7 +21,9 @@ for (const path of [
   "/api/plan",
   "/api/chatkit",
   "/?v=deals&desk=companies",
-  ...["deals", "cubes", "meta", "form-d", "issuers", "versions"].map((k) => "/api/data/" + k + ".json"),
+  ...["deals", "cubes", "meta", "leadership", "form-d", "issuers", "versions"].map(
+    (k) => "/api/data/" + k + ".json",
+  ),
 ]) {
   const res = await fetch(url.origin + path, {
     method: ["/api/brief", "/api/semantic", "/api/plan", "/api/chatkit"].includes(path) ? "POST" : "GET",

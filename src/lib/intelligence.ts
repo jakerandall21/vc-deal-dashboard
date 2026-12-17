@@ -5,7 +5,13 @@ import { supported } from "./query";
 
 export type Gaps = NonNullable<Parameters<typeof ledger>[2]>;
 export function source(data: Data): Data {
-  return { meta: data.meta, cubes: data.cubes, deals: data.history ?? data.deals, rowError: data.rowError };
+  return {
+    meta: data.meta,
+    cubes: data.cubes,
+    leadership: data.leadership,
+    deals: data.history ?? data.deals,
+    rowError: data.rowError,
+  };
 }
 
 // Each side starts with the unadjusted release. Never subtract a second exclusion from a projected book.

@@ -1,3 +1,4 @@
+import { directory, roleDetail } from "./leadership";
 import { scopeName, type Answer, type Line } from "./ask";
 import { describePlan, validResearchFilters } from "./queryCatalog";
 import { excerpt, roleMatch, normalize } from "./askSearch";
@@ -157,10 +158,36 @@ function buildBook(data: Data, a: Answer) {
     check(rowScope(matched, a.plan.theme, a.plan.segment).length === matched.length);
     if (a.plan.excludeCode) check(matched.every((d) => d.code !== a.plan.excludeCode));
     if (a.plan.field) check(matched.every((d) => !!roleMatch(d, a.plan.field!, a.plan.topic)));
+    if (a.plan.people) {
+      if (!data.leadership || a.plan.kind !== "rounds") throw Error("Missing leadership sources");
+      const expected = directory(
+        data.leadership,
+        rowScope(eligible, a.plan.theme, a.plan.segment),
+        a.plan.people,
+      ).filter(
+        ({ d }) =>
+          (!a.plan.series || d.series === a.plan.series) &&
+          (!a.plan.excludeCode || d.code !== a.plan.excludeCode) &&
+          (a.plan.strictMin ? d.size > a.plan.min : d.size >= a.plan.min),
+      );
+      const members = new Set(matched.map((d) => d.id));
+      check(expected.length === members.size && expected.every((x) => members.has(x.d.id)));
+      if (!old) {
+        const ref = new Map(expected.map((x) => [x.d.id, x.people]));
+        for (const line of a.lines) {
+          const people = ref.get(line.ids?.[0] ?? "");
+          check(
+            !!people &&
+              line.detail === roleDetail(people) &&
+              JSON.stringify(line.people) === JSON.stringify(people),
+          );
+        }
+      }
+    }
     if (a.plan.series) {
       check(s.recordOnly && matched.every((d) => d.series === a.plan.series));
       // Reconstruct the complete cohort on both sides without using the query engine.
-      if (!a.plan.topic && !a.plan.age && !a.plan.repeat) {
+      if (!a.plan.people && !a.plan.topic && !a.plan.age && !a.plan.repeat) {
         const expected = rowScope(eligible, a.plan.theme, a.plan.segment).filter(
           (d) =>
             (!a.plan.excludeCode || d.code !== a.plan.excludeCode) &&
@@ -541,7 +568,11 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
         measure,
         a.label,
         l.detail,
-        l.source?.quote ?? l.evidence ?? "",
+        l.people
+          ? l.people
+              .map((p) => [p.name, p.url, ...p.previous.map((e) => e.employer + " " + e.url)].join(" · "))
+              .join(" / ")
+          : (l.source?.quote ?? l.evidence ?? ""),
         l.ids?.join(" ") ?? "",
         ...(a.plan.investorView === "comparison" ? [l.priorIds?.join(" ") ?? ""] : []),
         l.source?.field ?? "",

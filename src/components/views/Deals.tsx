@@ -10,6 +10,7 @@ import { segments, themes } from "@/lib/classification";
 import type { Deal } from "@/lib/types";
 import { Icon, Picker, RowStatus, download, share, type Props } from "../Atlas";
 import { scoped } from "./util";
+import { LeadershipDesk, screen } from "./Leadership";
 import { Company, Mark } from "./Company";
 import { CompanyGroups, groupMatches, companyOrder, exportGroups } from "./CompanyGroups";
 import interior from "./Interior.module.css";
@@ -281,7 +282,9 @@ function Desk(props: Props) {
         list={
           grouped
             ? grouped.groups.map((g) => g.latest)
-            : (portfolio ?? (st.desk === "rounds" ? matches : all))
+            : st.desk === "leadership" && data.leadership
+              ? screen(data.leadership, all, search).map((row) => row.d)
+              : (portfolio ?? (st.desk === "rounds" ? matches : all))
         }
         all={scope}
       />
@@ -321,6 +324,7 @@ function Desk(props: Props) {
                 {Object.entries({
                   companies: "By Company",
                   rounds: "Rounds",
+                  ...(data.leadership || st.desk === "leadership" ? { leadership: "Leadership" } : {}),
                   compare: "Compare",
                   watch: "Watchlist",
                 }).map(([id, title]) => (
@@ -335,7 +339,7 @@ function Desk(props: Props) {
               </div>
             ))}
         </div>
-        {ready ? (
+        {ready && st.desk === "leadership" ? null : ready ? (
           <div className={interior.coverage}>
             {segment && <span>{segment.name} · </span>}
             {theme && <span>{theme.name} · </span>}
@@ -379,6 +383,8 @@ function Desk(props: Props) {
           <p>Review reconciliation in Methods.</p>
         ) : st.desk === "investors" ? (
           <Investors p={props} all={all} selection={investors} />
+        ) : st.desk === "leadership" ? (
+          <LeadershipDesk p={props} all={all} find={search} change={setSearch} />
         ) : (
           <CompanyDesk p={props} all={all} />
         ))}

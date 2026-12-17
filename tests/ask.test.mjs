@@ -798,3 +798,46 @@ test("After a filtered turn only an independent, eligible paraphrase can call th
   assert.equal(fresh.result.plan.f.stage, 1);
   assert.deepEqual(calls, [{ release: b.meta.runId, question: flexible }]);
 });
+
+test("Leadership answers pin the largest financing once, verify roles and start the next question fresh", async () => {
+  const { topCompanies } = await import("../work/atlas-test/leadership.js");
+  const { researchQuestion } = await import("../work/atlas-test/researchQuestion.js");
+  const b = fixture();
+  const profile = {
+    name: "Kim Row",
+    role: "Founder & CEO",
+    url: "https://example.org/team",
+    previous: [{ employer: "Cedar", url: "https://example.org/bio" }],
+  };
+  b.leadership = {
+    ids: topCompanies(b.deals).map((d) => d.id),
+    checked: "2026-12-17",
+    receipt: "a".repeat(64),
+    release: b.meta.runId,
+    companies: [{ companyId: "c0", people: [profile, { ...profile, name: "Ali Xu", role: "Founder" }] }],
+  };
+  const ask = async (q, history) => (await researchQuestion(b, [], base, q, history))[0].result;
+  const a = await ask("Which founders previously worked at Cedar?");
+  assert.deepEqual(a.now, { cap: 1500.01, n: 1 });
+  assert.equal(a.lines[0].people.length, 2);
+  assert.deepEqual(a.selection.ids, ["34-0"]);
+  assert.equal((await ask("Who founded Arbor?")).lines[0].people.length, 2);
+  assert.equal((await ask("Who is the CEO of Arbor?")).lines[0].people.length, 1);
+  assert.equal((await ask("Show founders in the top 250")).now.n, 1);
+  assert.equal((await ask("Companies founded by former Cedar employees")).now.n, 1);
+  assert.equal((await ask("Which companies were founded by Kim Row?")).now.n, 1);
+  assert.equal((await ask("Who is Arbor's CEO across all years?")).plan.f.from, 0);
+  assert.equal((await ask("Arbor founders")).lines[0].people.length, 2);
+  const prev = await ask("Show the top 3 rounds");
+  assert.equal((await ask("Who founded those companies?", prev.plan)).now.n, 1);
+  assert.deepEqual((await ask("Show the top 3 rounds", a.plan)).now, prev.now);
+  assert.equal(auditAnswer(b, a).valid, true);
+  const view = await fixedAnswer(b, a, "Founder DNA");
+  assert.deepEqual((await replay(b, [], view.snapshot)).now, a.now);
+  const wrong = structuredClone(a);
+  wrong.lines[0].people[0].url = "https://example.org/forged";
+  assert.equal(auditAnswer(b, wrong).valid, false);
+  await assert.rejects(ask("Who founded Birch?"), /No sourced role/);
+  await assert.rejects(ask("Who founded Arbor in London?"), /exact company/);
+  await assert.rejects(ask("Which founders worked at Ced?"), /No unique match/);
+});

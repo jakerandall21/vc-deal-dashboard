@@ -99,6 +99,10 @@ if (process.env.VERCEL_ENV === "preview") {
       "all",
     );
     const { gaps } = auditCoverage(input);
+    if (process.env.NEXT_PUBLIC_ATLAS_LEADERSHIP === "1") {
+      const { verifyLeadership } = await import("./verify-leadership.mjs");
+      await verifyLeadership(input, resolve(dir, "lib"), read);
+    }
     const { evaluateConversation } = await import("./evaluate-conversation.mjs");
     const conversations = await evaluateConversation(input, resolve(dir, "lib"), gaps);
     console.log("Atlas conversation scope verified", JSON.stringify(conversations));

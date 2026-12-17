@@ -1,3 +1,4 @@
+import { directory, roleDetail, type Person } from "./leadership";
 import { describePlan, validResearchFilters } from "./queryCatalog";
 import { validSeries } from "./roundSeries";
 import type { Deal, Filters, Meta } from "./types";
@@ -16,6 +17,7 @@ import { type Plan, interpret } from "./askPlan";
 import { entityName, excerpt, normalize, discover, roleMatch, type Match } from "./askSearch";
 
 export type Line = {
+  people?: Person[];
   name: string;
   detail: string;
   amount: string;
@@ -47,6 +49,7 @@ const count = (n: number, s: string) => fmtN(n) + " " + s + (n === 1 ? "" : "s")
 export function scopeName(meta: Meta, plan: Plan) {
   const { f } = plan;
   const labels = [
+    plan.people ? "Top 250 · Public Sources" : null,
     f.leaf
       ? meta.leaves.find((x) => x.id === f.leaf)?.name
       : meta.branches.find((x) => x.id === f.branch)?.name,
@@ -126,6 +129,21 @@ function validate(meta: Meta, corpus: Deal[], plan: Plan) {
     throw new AskError("The saved selection is invalid for this release. Start a new search.");
   };
   if (!plan?.f) invalid();
+  if (
+    plan.people !== undefined &&
+    (!plan.people ||
+      !["ceo", "founder", "all"].includes(plan.people.role) ||
+      plan.kind !== "rounds" ||
+      plan.topic ||
+      plan.age ||
+      plan.drop ||
+      plan.repeat ||
+      plan.investorView ||
+      [plan.people.employer, plan.people.name, plan.people.companyId].some(
+        (x) => x !== undefined && (typeof x !== "string" || !x.trim() || x.length > 150),
+      ))
+  )
+    invalid();
   const { f, selected } = plan;
   if (
     !whole(f.from, 0, meta.months.length - 1) ||
@@ -301,6 +319,10 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     throw new AskError("This name is unavailable in this release. Search for its current identity.");
   const byQuery = (items: Deal[], earlier = false) => {
     let rows = rowScope(items, theme, segment).filter((d) => (plan.strictMin ? d.size > min : d.size >= min));
+    if (plan.people) {
+      if (!data.leadership || kind !== "rounds") throw new AskError("Leadership sources are unavailable.");
+      rows = directory(data.leadership, rows, plan.people).map((x) => x.d);
+    }
     if (plan.excludeCode) rows = rows.filter((d) => d.code !== plan.excludeCode);
     if (plan.field)
       rows = rows.filter((d) => {
@@ -472,6 +494,58 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
       }
     | undefined;
   function build(): Display {
+    if (plan.people && data.leadership) {
+      const matches = directory(data.leadership, now.rows, plan.people);
+      if (!matches.length)
+        throw new AskError(
+          "No sourced role matches the selected rounds. Try adding “across all years” or check coverage in Companies → Leadership.",
+        );
+      const title =
+        plan.people.role === "founder"
+          ? "Founders"
+          : plan.people.role === "ceo"
+            ? "Reported CEOs"
+            : "Leadership";
+      const label =
+        plan.people.employer || plan.people.name || (plan.people.companyId ? matches[0].d.company : "");
+      return {
+        headline: title + (label ? " · " + label : ""),
+        label: "Company & Selected Round",
+        insight:
+          count(matches.flatMap((x) => x.people).length, "sourced role") +
+          " · " +
+          fmtCap(now.total.cap) +
+          " in selected rounds. Public coverage is partial.",
+        lines: matches.map(({ d, people }) => ({
+          name: d.company,
+          detail: roleDetail(people),
+          people,
+          amount: fmtCap(d.size),
+          value: d.size,
+          ids: [d.id],
+          link: round(d),
+        })),
+        route: {
+          v: "deals",
+          desk: "leadership",
+          find: plan.people.companyId
+            ? "Company: " + label
+            : plan.people.name
+              ? "Person: " + label
+              : plan.people.employer && plan.people.role === "founder"
+                ? "From: " + label
+                : plan.people.role === "founder"
+                  ? "Founders"
+                  : plan.people.role === "ceo"
+                    ? "CEOs"
+                    : "",
+        },
+        basis:
+          "Largest reported round per company in the full release, then limited to the top 250 and filtered. Each round counts once. Public roles checked " +
+          data.leadership.checked +
+          " may differ from roles at closing. Previous affiliations include companies founded.",
+      };
+    }
     if (kind === "market" || kind === "drivers") {
       const delta = then ? minus(now.total, then.total) : null;
       const growth = delta && then ? change(now.total[m], then.total[m]) : "";
@@ -917,6 +991,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   if (!fits(now.total, current.cur.total) || (then && previous && !fits(then.total, previous.cur.total)))
     throw new AskError("The result failed its control total. Check Methods.");
   const limited = !!(
+    plan.people ||
     plan.series ||
     plan.investorView ||
     plan.excludeCode ||
@@ -980,31 +1055,33 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
       (drop
         ? " Exclusions retain the IDs of the original " + drop + " largest matching rounds per period."
         : ""),
-    suggestions: plan.investorView
-      ? plan.investorView === "repeat" && then
-        ? ["Compare their activity with the prior period", "Show me the underlying companies"]
-        : ["Who led these rounds?", "Show the largest rounds"]
-      : plan.selected
-        ? [
-            kind === "investors" ? "Show the largest rounds" : "Who led these rounds?",
-            kind === "rounds" ? "Which investors appeared multiple times?" : "Show all matches",
-          ]
-        : kind === "industries"
+    suggestions: plan.people
+      ? []
+      : plan.investorView
+        ? plan.investorView === "repeat" && then
+          ? ["Compare their activity with the prior period", "Show me the underlying companies"]
+          : ["Who led these rounds?", "Show the largest rounds"]
+        : plan.selected
           ? [
-              plan.share !== "all" ? "Show industry share" : "Which sectors gained share with fewer deals?",
-              "Show the largest rounds",
+              kind === "investors" ? "Show the largest rounds" : "Who led these rounds?",
+              kind === "rounds" ? "Which investors appeared multiple times?" : "Show all matches",
             ]
-          : kind === "investors"
+          : kind === "industries"
             ? [
-                leads ? "Show all investors" : "Only lead investors",
-                repeat || age ? "Show companies" : "Show the largest rounds",
+                plan.share !== "all" ? "Show industry share" : "Which sectors gained share with fewer deals?",
+                "Show the largest rounds",
               ]
-            : kind === "companies"
-              ? ["Who led these rounds?", age || repeat ? "Show all investors" : "Show the largest rounds"]
-              : [
-                  kind === "rounds" ? "Who led the most rounds?" : "Show the largest rounds",
-                  ...(drop ? ["Include all rounds"] : ["Exclude the three largest rounds"]),
-                ],
+            : kind === "investors"
+              ? [
+                  leads ? "Show all investors" : "Only lead investors",
+                  repeat || age ? "Show companies" : "Show the largest rounds",
+                ]
+              : kind === "companies"
+                ? ["Who led these rounds?", age || repeat ? "Show all investors" : "Show the largest rounds"]
+                : [
+                    kind === "rounds" ? "Who led the most rounds?" : "Show the largest rounds",
+                    ...(drop ? ["Include all rounds"] : ["Exclude the three largest rounds"]),
+                  ],
   };
 }
 export type Answer = ReturnType<typeof answer>;
