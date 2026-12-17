@@ -570,7 +570,14 @@ export function exportEvidence(data: Data, a: Answer, mode: ExportMode) {
         l.detail,
         l.people
           ? l.people
-              .map((p) => [p.name, p.url, ...p.previous.map((e) => e.employer + " " + e.url)].join(" · "))
+              .map((p) =>
+                [
+                  p.name,
+                  "Role: " + p.url,
+                  ...(p.wikipedia ? ["Biography: " + p.wikipedia.url] : []),
+                  ...p.previous.map((e) => e.employer + " " + e.url),
+                ].join(" · "),
+              )
               .join(" / ")
           : (l.source?.quote ?? l.evidence ?? ""),
         l.ids?.join(" ") ?? "",

@@ -43,7 +43,7 @@ export async function retrieve(receipt, ranked, validate) {
   )
     throw Error("Invalid environment");
   const root = "atlas/research/leadership/";
-  const path = root + receipt + "-v2.enc";
+  const path = root + receipt + "-v3.enc";
   let saved = await read(path);
   if (!saved) {
     const seed = open(
@@ -56,7 +56,7 @@ export async function retrieve(receipt, ranked, validate) {
     saved = await read(path);
   }
   // Immutable daily snapshots leave the original source release intact.
-  const prefix = root + receipt + "-v2/";
+  const prefix = root + receipt + "-v3/";
   const snapshots = await list({ prefix, limit: 1000 });
   if (snapshots.hasMore) throw Error("Archive old leadership batches before continuing");
   const latest = snapshots.blobs

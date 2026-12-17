@@ -70,7 +70,18 @@ async function fingerprint(data: Data, a: Answer) {
       a.now,
       a.then,
       a.valuation,
-      a.lines,
+      // Profile navigation is supplemental. Keep role and affiliation evidence
+      // in the proof while allowing saved answers to gain new biography links.
+      a.plan.people
+        ? a.lines.map((line) => ({
+            ...line,
+            people: line.people?.map((person) => {
+              const copy = { ...person };
+              delete copy.wikipedia;
+              return copy;
+            }),
+          }))
+        : a.lines,
       a.related,
       a.facts,
       a.preliminary,

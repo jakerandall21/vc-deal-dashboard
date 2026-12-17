@@ -54,6 +54,25 @@ export async function verifyLeadership(input, lib, read) {
       throw Error("Leadership month mismatch");
   }
   const p = covered.flatMap((c) => c.people);
+  // Bind the reviewed set, including the company, exact name, alias and final URL.
+  // Review the resolved subjects before publishing the receipt. Reject any
+  // changed mapping, including link swaps that preserve the aggregate counts.
+  const profiles = book.companies.flatMap((c) =>
+    c.people.flatMap((p) =>
+      p.wikipedia ? [[c.companyId, p.name, p.wikipedia.listedAs ?? null, p.wikipedia.url]] : [],
+    ),
+  );
+  const bioReceipt = createHash("sha256").update(JSON.stringify(profiles)).digest("hex");
+  if (!profiles.length || bioReceipt !== process.env.ATLAS_BIOGRAPHIES_SHA256)
+    throw Error("Personal biography review required");
+  console.log(
+    "Atlas biographies verified",
+    JSON.stringify({
+      roles: profiles.length,
+      articles: new Set(profiles.map((x) => x[3])).size,
+      companies: new Set(profiles.map((x) => x[0])).size,
+    }),
+  );
   if (
     !equal(sum([total, totalRows(others)]), report.recorded) ||
     !equal(sum([total, totalRows(others), report.low]), report.cur.total)

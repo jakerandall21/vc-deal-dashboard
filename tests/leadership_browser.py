@@ -7,11 +7,13 @@ from playwright.sync_api import expect, sync_playwright
 from ask_fixture import research_fixture
 
 data = research_fixture()
-person = dict(name="Alex Wells", role="Founder & CEO",url="https://example.org/about",
+article = "https://en.wikipedia.org/wiki/Arbor_(company)"
+bio = "https://en.wikipedia.org/wiki/Alex_Wells_(entrepreneur)"
+person = dict(name="Alex Wells", role="Founder & CEO",url=article,
               previous=[dict(employer=e, url="https://example.org/bio") for e in ["Broadleaf", "New Research", "Heron"]])
 book = dict(checked="2026-12-17",receipt="a"*64,release="SYNTHETIC",ids=["d82-0","d83-1","d83-2"],
-            companies=[dict(companyId="c0",people=[person,dict(person,name="Casey Smith",role="Founder")]),
-                       dict(companyId="c1",people=[dict(person,name="Ari Young",previous=person["previous"][:1])])])
+            companies=[dict(companyId="c0",people=[dict(person,wikipedia=dict(url=bio)),dict(person,name="Casey Smith",role="Founder")]),
+                       dict(companyId="c1",people=[dict(person,name="Ari Young",url="https://example.org/team",previous=person["previous"][:1])])])
 data["leadership.json"]=book
 out=Path("work/visual")
 out.mkdir(parents=True,exist_ok=True)
@@ -19,6 +21,22 @@ with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page=browser.new_page(viewport=dict(width=1350,height=975))
     page.set_default_timeout(7000)
+    # A popup's initial request belongs to its new browsing context.
+    page.context.route("https://en.wikipedia.org/**",lambda r:r.fulfill(content_type="text/html",body="<title>Fixture</title>"))
+    def destination(container):
+        link=container.get_by_role("link", name="Alex Wells · Wikipedia", exact=True)
+        expect(link).to_have_attribute("href",bio)
+        expect(container.get_by_role("link",name="Casey Smith · Wikipedia")).to_have_count(0)
+        with page.expect_popup() as popup:
+            link.click()
+        expect(popup.value).to_have_url(bio)
+        popup.value.close()
+        disclosure=container.get_by_text(re.compile("^Role & Affiliation Sources"),exact=False).first
+        disclosure.click()
+        shared=container.get_by_role("link",name="Arbor (company) · Wikipedia",exact=True)
+        expect(shared).to_have_count(1)
+        expect(shared).to_have_attribute("href",article)
+        disclosure.click()
     errors=[]
     page.on("pageerror",lambda e: errors.append(str(e)))
     page.route("**/api/data/**",lambda r:r.fulfill(json=data[urlparse(r.request.url).path.split("/")[-1]]) if urlparse(r.request.url).path.split("/")[-1] in data else r.fulfill(status=404))
@@ -47,7 +65,7 @@ with sync_playwright() as pw:
     region.get_by_role("button",name=re.compile("Casey Smith")).click()
     profile=page.get_by_role("region",name="Company Leadership")
     expect(profile).to_contain_text("Casey Smith")
-    expect(profile.get_by_role("link",name="Company Site · Role source for Casey Smith")).to_have_attribute("href","https://example.org/about")
+    destination(profile)
     profile.scroll_into_view_if_needed()
     layouts("profile")
     page.go_back()
@@ -62,6 +80,8 @@ with sync_playwright() as pw:
     field.press("Enter")
     expect(box).to_contain_text("Casey Smith")
     layouts("answer")
+    page.set_viewport_size(dict(width=320,height=975))
+    destination(box)
     assert not errors,errors
     browser.close()
     print("Leadership desktop, mobile, keyboard, filters, history, citations, Ask Atlas and axe passed.")

@@ -833,7 +833,12 @@ test("Leadership answers pin the largest financing once, verify roles and start 
   assert.deepEqual((await ask("Show the top 3 rounds", a.plan)).now, prev.now);
   assert.equal(auditAnswer(b, a).valid, true);
   const view = await fixedAnswer(b, a, "Founder DNA");
-  assert.deepEqual((await replay(b, [], view.snapshot)).now, a.now);
+  const upgraded = structuredClone(b);
+  upgraded.leadership.companies[0].people[0].wikipedia = { url: "https://en.wikipedia.org/wiki/Kim_Row" };
+  const restored = await replay(upgraded, [], view.snapshot);
+  assert.deepEqual(restored.now, a.now);
+  assert.equal(restored.lines[0].people[0].wikipedia.url, "https://en.wikipedia.org/wiki/Kim_Row");
+  assert.match(JSON.stringify(exportEvidence(upgraded, restored, "results")), /wiki\/Kim_Row/);
   const wrong = structuredClone(a);
   wrong.lines[0].people[0].url = "https://example.org/forged";
   assert.equal(auditAnswer(b, wrong).valid, false);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Icon, share, type Props } from "./Atlas";
+import { PersonalLinks, LeadershipSources } from "./LeadershipLinks";
 import { AnswerBrief } from "./AnswerBrief";
 import dynamic from "next/dynamic";
 import type { Planner } from "@/lib/assisted";
@@ -667,12 +668,14 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
         ) : (
           <div className={s.line}>{content}</div>
         )}
-        {row.people &&
-          [...new Set(row.people.flatMap((p) => [p.url, ...p.previous.map((x) => x.url)]))].map((url, i) => (
-            <a className="txt" key={url} href={url} target="_blank" rel="noreferrer">
-              Source {i + 1} · {new URL(url).hostname} <Icon name="arrow" />{" "}
-            </a>
-          ))}
+        {row.people && (
+          <>
+            {row.people.map((person) => (
+              <PersonalLinks key={person.name} person={person} named />
+            ))}
+            <LeadershipSources people={row.people} />
+          </>
+        )}
         <ClaimEvidence a={a} p={p} close={outbound} line={row} />
       </div>
     );

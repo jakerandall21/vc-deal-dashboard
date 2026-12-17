@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { topCompanies, validBook, directory } from "../work/atlas-test/leadership.js";
+import {
+  topCompanies,
+  validBook,
+  directory,
+  biography,
+  leadershipSources,
+} from "../work/atlas-test/leadership.js";
 import { checkProfiles } from "../scripts/monid-free.mjs";
 
 test("Filter after company deduplication, stable even at ties and with missing names", () => {
@@ -89,4 +95,48 @@ test("Monid fails closed on pricing drift, metered offers, charges and identity 
   assert.equal(result.stats.confirmed, 24);
   assert.equal(calls.length, 48);
   assert.equal(JSON.stringify(calls).includes("companyId"), false);
+});
+
+test("A shared company article can support several roles without becoming anyone's biography", () => {
+  const url = "https://en.wikipedia.org/wiki/Arbor";
+  const p = { name: "Alex Wells", role: "Founder", url, previous: [{ employer: "Cedar", url }] };
+  const personal = "https://en.wikipedia.org/wiki/Alex_Wells_(entrepreneur)";
+  const alex = { ...p, wikipedia: { url: personal } };
+  const casey = { ...p, name: "Casey Smith", previous: [] };
+  const citations = leadershipSources([alex, casey]);
+  assert.equal(citations.length, 1);
+  assert.equal(citations[0].label, "Arbor · Wikipedia");
+  assert.equal(citations[0].claims.length, 3);
+  assert.equal(biography(alex), personal);
+  assert.equal(biography(casey), null);
+  assert.equal(biography({ ...casey, url: "https://example.com/team" }), null);
+  const company = { companyId: "co", id: "round", company: "Arbor" };
+  const valid = (person) =>
+    validBook(
+      {
+        checked: "2026-12-17",
+        release: "TEST",
+        ids: ["round"],
+        receipt: "a".repeat(64),
+        companies: [{ companyId: "co", people: [person, casey] }],
+      },
+      "TEST",
+      [company],
+    );
+  assert.equal(valid(alex), true);
+  assert.equal(valid({ ...p, wikipedia: { url, listedAs: "Arbor" } }), false);
+  for (const link of [
+    url,
+    "https://example.com/wiki/Alex_Wells",
+    "https://en.wikipedia.org.evil.example/wiki/Alex_Wells",
+    "https://en.wikipedia.org/wiki/Alex_Wells_(disambiguation)",
+    "https://en.wikipedia.org/wiki/Casey_Smith",
+    personal + "#Arbor",
+    personal + "?next=https://example.com",
+    "https://en.wikipedia.org/wiki/%zz",
+  ]) {
+    const bad = { ...p, wikipedia: { url: link } };
+    assert.equal(biography(bad), null);
+    assert.equal(valid(bad), false);
+  }
 });

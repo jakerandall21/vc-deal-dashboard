@@ -1,0 +1,49 @@
+.profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+}
+.sources,
+.profiles {
+  color: var(--evergreen);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.sources {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.sources summary {
+  padding: 12px 0;
+  cursor: pointer;
+}
+.sources > div {
+  padding: 6px 0 12px;
+}
+.sources small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  font-weight: 400;
+}
+.profiles a,
+.sources a {
+  display: inline-block;
+  padding: 4px 0;
+}
+.profiles a:hover,
+.sources a:hover,
+.sources summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.profiles svg,
+.sources svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+  transform: rotate(-45deg);
+}

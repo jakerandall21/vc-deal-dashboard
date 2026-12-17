@@ -7,8 +7,7 @@
 .heading,
 .controls,
 .tally,
-.dna > div,
-.refs {
+.dna > div {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -189,8 +188,7 @@
 .line:focus-visible {
   background: var(--soft);
 }
-.line:hover .title b,
-.refs a:hover {
+.line:hover .title b {
   color: var(--evergreen);
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -210,8 +208,7 @@
   letter-spacing: -0.03em;
 }
 .value,
-.arrow,
-.refs a {
+.arrow {
   color: var(--evergreen);
 }
 .arrow {
@@ -241,15 +238,6 @@
   border-top: 1px solid var(--line);
   gap: 12px;
   padding: 12px 0;
-}
-.refs {
-  justify-content: flex-start;
-  font-weight: 500;
-  font-size: 14px;
-}
-.refs a {
-  display: inline-block;
-  padding: 3px 0;
 }
 @media (max-width: 850px) {
   .labels,
@@ -322,12 +310,6 @@
   .bio > div:empty {
     display: none;
   }
-}
-.refs svg {
-  width: 14px;
-  height: 14px;
-  vertical-align: -2px;
-  transform: rotate(-45deg);
 }
 .heading svg,
 .arrow svg {

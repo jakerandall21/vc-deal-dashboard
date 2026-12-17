@@ -1,3 +1,4 @@
+import { PersonalLinks, LeadershipSources } from "../LeadershipLinks";
 import { Icon, type Props } from "../Atlas";
 import { directory, keyOf, type Entry, type LeadershipBook, type Person } from "@/lib/leadership";
 import { fmtCap, fmtDate, fmtN } from "@/lib/format";
@@ -39,21 +40,6 @@ export function screen(book: LeadershipBook, all: Deal[], find: string) {
   }
 }
 
-function citations(p: Person) {
-  const label = new URL(p.url).hostname.endsWith(".wikipedia.org") ? "Wikipedia" : "Company Site";
-  return (
-    <div className={s.refs}>
-      <a href={p.url} rel="noreferrer" target="_blank" aria-label={label + " · Role source for " + p.name}>
-        {label} <Icon name="arrow" />
-      </a>
-      {p.linkedin && (
-        <a href={p.linkedin} rel="noreferrer" target="_blank">
-          LinkedIn <Icon name="arrow" />
-        </a>
-      )}
-    </div>
-  );
-}
 export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
   const book = p.data.leadership;
   if (!book) return null;
@@ -95,25 +81,14 @@ export function LeadershipProfile({ p, d }: { p: Props; d: Deal }) {
             {person.previous.length > 0 && (
               <>
                 <small>Earlier Affiliations</small>
-                <div className={s.refs}>
-                  {person.previous.map((x) => (
-                    <a
-                      key={x.employer}
-                      href={x.url}
-                      rel="noreferrer"
-                      target="_blank"
-                      aria-label={person.name + " at " + x.employer + " source"}
-                    >
-                      {x.employer} <Icon name="arrow" />
-                    </a>
-                  ))}
-                </div>
+                <span>{person.previous.map((x) => x.employer).join(" · ")}</span>
               </>
             )}
           </div>
-          {citations(person)}
+          <PersonalLinks person={person} />
         </div>
       ))}
+      <LeadershipSources people={entry.people} />
     </section>
   );
 }
