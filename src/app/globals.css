@@ -2380,11 +2380,11 @@ header .tools dialog {
   }
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  /* Tabs invert text and background together. Interpolation loses contrast. */
   .tile,
   .dealrow,
   .irank,
-  .events button,
-  .tabs button {
+  .events button {
     transition:
       background-color 140ms ease,
       filter 140ms ease,
