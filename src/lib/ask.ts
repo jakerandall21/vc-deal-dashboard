@@ -30,6 +30,7 @@ export type Line = {
   source?: { field: keyof Deal; start: number; end: number; quote: string; id: string };
 };
 type Display = {
+  identifiedCompanies?: number;
   headline: string;
   insight: string;
   label: string;
@@ -81,12 +82,20 @@ export function scopeName(meta: Meta, plan: Plan) {
               : "") + plan.topic
       : null,
     plan.min ? (plan.strictMin ? "Above " + fmtCap(plan.min) : fmtCap(plan.min) + "+") : null,
-    plan.byLead ? "As Lead" : null,
+    plan.byLead ? "As Lead" : plan.entityRole === "investor" ? "As Investor" : null,
     plan.repeat ? "Repeat Raises" : null,
     plan.age ? "Last Round " + plan.age.join("–") + " Months Ago" : null,
     plan.lens !== "all" ? lensLabels[plan.lens] : null,
     plan.selected
-      ? "Top " + plan.selected.limit + (plan.selected.by === "companies" ? " Companies" : " Rounds")
+      ? "Top " +
+        plan.selected.limit +
+        (plan.selected.by === "companies"
+          ? plan.selected.limit === 1
+            ? " Company"
+            : " Companies"
+          : plan.selected.limit === 1
+            ? " Round"
+            : " Rounds")
       : null,
     plan.drop ? "Excluding Largest " + plan.drop : null,
   ].filter(Boolean);
@@ -311,15 +320,20 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   const compute = !plan.field && topic === "AI Infrastructure";
   const tagged = new Map<string, string>();
   const namedCompany =
-    topic && !plan.field && !similar && !compute
+    plan.entityRole !== "investor" && topic && !plan.field && !similar && !compute
       ? corpus.filter((d) => normalize(d.company) === normalize(topic))
       : [];
   const namedInvestor =
+    plan.entityRole !== "issuer" &&
     !!topic &&
     !plan.field &&
     !similar &&
     !compute &&
     corpus.some((d) => participants(d).some((x) => normalize(x) === normalize(topic)));
+  if (namedInvestor && kind === "market" && f.measure === "cap" && plan.entityRole !== "investor")
+    throw new AskError(
+      "Investor checks are unavailable. Ask for the number of rounds backed by this investor.",
+    );
   if (namedCompany.length && namedInvestor)
     throw new AskError(
       "This name appears as both a company and investor. Use Search to choose the exact profile.",
@@ -803,6 +817,7 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
       const grouped = groupRank(now.rows);
       const missing = grouped.filter((x) => !x.latest.companyId).length;
       return {
+        identifiedCompanies: grouped.length - missing,
         headline: similar
           ? "Companies With Related Products"
           : repeat

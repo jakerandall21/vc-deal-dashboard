@@ -1,7 +1,7 @@
 import { type Filters, type Meta } from "./types";
 import { AskError, askPeriod } from "./askPeriod";
 import { seriesTerm } from "./roundSeries";
-import { normalize } from "./askSearch";
+import { normalize, shortName } from "./askSearch";
 import { software, themes } from "./classification";
 import type { Lens } from "./surface";
 
@@ -22,6 +22,7 @@ export type Plan = {
   removed?: Pick<SelectedRounds, "release" | "ids" | "priorIds">;
   selectionKind?: "rounds" | "companies";
   entity?: string;
+  entityRole?: "issuer" | "investor";
   series?: string;
   field?: "customer" | "use";
   excludeCode?: string;
@@ -120,6 +121,7 @@ export function interpret(
     .replace(/\bu\.s\.(?:a\.)?|\bu\.s\b/g, "us")
     .replace(/\byear[- ]to[- ]date\b/g, "ytd")
     .replace(/\bhow many funding rounds\b/g, "how many rounds")
+    .replace(/\b(?:unique|distinct) (?=companies|investors|startups|firms)\b/g, "")
     .replace(/\b(deals|rounds|financings) (?:were )?(?:closed|completed|done)\b/g, "$1")
     .replace(/\b(?:went|flowed) into\b/g, "in")
     .replace(/^(?:just|only) (?=show|tell|give|find|list|rank|how|what|who)/, "")
@@ -134,7 +136,10 @@ export function interpret(
       /\b(?:top|largest|biggest)\s+(one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty)\b/g,
       (s, number: string) => s.replace(number, String(quantity(number))),
     )
-    .replace(/['’]s\b/g, "")
+    .replace(
+      /['’]s\b(?= (?:last |latest |most recent |funding |series [a-z] )?(?:rounds?|deals?|financings?|valuations?|investors?|funding|capital|backers?)\b)/g,
+      "",
+    )
     .replace(
       /\b(?:two or more|2 or more|at least two|at least 2|more than once|more than one|more than 1)\b/g,
       "multiple",
@@ -160,6 +165,12 @@ export function interpret(
     throw new AskError(
       "This release covers monthly VC activity, reported financings and selected valuations. Try a financing or market question.",
     );
+  if (/\b(?:latest|most recent|last) (?:funding |financing )?(?:round|deal|financing)\b/.test(raw))
+    throw new AskError(
+      "Choose a month or quarter to identify the round. This ranking orders rounds by size.",
+    );
+  if (/\binvestors?\b.*\bby (?:total )?(?:capital|dollars|amount|investment|value|funding)\b/.test(raw))
+    throw new AskError("Investors can be ranked by reported round count. Individual checks are unavailable.");
   if (/\bmedian\b/.test(raw) && !raw.includes("valuation"))
     throw new AskError("Median is available for reported post-money valuations on $100M+ rounds.");
   if (/\b(?:by (?:month|quarter|year|stage|region|geography)|monthly|quarterly|annually|yearly)\b/.test(raw))
@@ -193,14 +204,20 @@ export function interpret(
   );
   // Keep the issuer intact in constructions such as “Who led a round in Lumen?”
   // before evaluating words that might otherwise be mistaken for geography.
-  const nameQuery = cleaned.replace(
-    /^(who (?:led|funded|backed)) (?:a |the )?(?:rounds?|financings?|deals?) (?:in|for|at|by) /,
-    "$1 ",
-  );
+  const nameQuery = cleaned
+    .replace(/^(who (?:led|funded|backed)) the (.+?) (?:round|financing|deal)\b/, "$1 $2")
+    .replace(
+      /^(who (?:led|funded|backed)) (?:a |the )?(?:rounds?|financings?|deals?) (?:in|for|at|by) /,
+      "$1 ",
+    );
   const identified = entity && !ref ? entity(nameQuery) : undefined;
-  const withSeries = identified
-    ? (" " + cleaned + " ").replace(" " + normalize(identified) + " ", " ").trim()
-    : cleaned;
+  let withSeries = cleaned;
+  if (identified) {
+    const padded = " " + cleaned + " ";
+    const full = " " + normalize(identified) + " ";
+    const key = padded.includes(full) ? full : " " + normalize(shortName(identified)) + " ";
+    withSeries = padded.replace(key, " ").trim();
+  }
   const requested = seriesTerm(raw);
   if (!requested)
     throw new AskError(
@@ -289,6 +306,7 @@ export function interpret(
     plan.topic = "";
     plan.similar = false;
     delete plan.entity;
+    delete plan.entityRole;
     delete plan.byLead;
     delete plan.selected;
     delete plan.age;
@@ -434,6 +452,14 @@ export function interpret(
   )
     throw new AskError("I couldn’t verify that investor name. Choose a reported name in Investors.");
   const byInvestor = !!identified && investorRequest;
+  if (
+    !identified &&
+    /\b(?:who|investors) (?:backed|led|funded|invested in) \w/.test(q) &&
+    !/\b(?:rounds?|deals?|financings?|companies|startups|them|these|those|it|most|largest|top|biggest)\b/.test(
+      q,
+    )
+  )
+    throw new AskError("I couldn’t verify that company name. Use its listed name or select a round first.");
   if (take && /\b(?:valuation|valuations|discrepancies|flags)\b/.test(q) && /\b(?:deals|rounds)\b/.test(q))
     throw new AskError("Choose a ranked financing list first, then ask for the valuation in those rounds.");
   const aggregate =
@@ -475,9 +501,11 @@ export function interpret(
   } else if (
     !drop &&
     (plan.kind === "rounds" || plan.kind === "investors") &&
-    /\b(?:largest|biggest|top) (?:single )?(?:round|financing|deal)\b/.test(q)
+    !/\b(?:investors?|leads?) by deal count\b/.test(q) &&
+    /\b(?:largest|biggest|top) (?:[a-z]+ ){0,4}(?:round|financing|deal)\b/.test(q)
   ) {
     plan.requestTop = 1;
+    if (plan.kind === "rounds") plan.take = 1;
     plan.selectionKind = "rounds";
     delete plan.selected;
   }
@@ -551,6 +579,14 @@ export function interpret(
       );
     plan.topic = identified;
     plan.entity = identified;
+    if (byInvestor) plan.entityRole = "investor";
+    else if (
+      /\b(?:(?:who|investors) (?:led|backed|funded|invested in)|was invested in|(?:has|did) (?:raise|raised)|raised by|(?:investors|funding|rounds|valuation) (?:at|for|in|of))\b/.test(
+        q,
+      )
+    )
+      plan.entityRole = "issuer";
+    else delete plan.entityRole;
     plan.similar = false;
   } else if (compute) {
     if (prev?.topic && prev.topic !== "AI Infrastructure" && /\b(?:only|within|these|those)\b/.test(q))
@@ -559,11 +595,13 @@ export function interpret(
       );
     plan.topic = "AI Infrastructure";
     delete plan.entity;
+    delete plan.entityRole;
     delete plan.byLead;
     plan.similar = false;
   } else if (ref) {
     plan.topic = ref[1].trim();
     delete plan.entity;
+    delete plan.entityRole;
     delete plan.byLead;
     plan.similar = true;
   } else if (keywords) {
@@ -579,6 +617,7 @@ export function interpret(
       );
     plan.topic = keywords;
     delete plan.entity;
+    delete plan.entityRole;
     delete plan.byLead;
     plan.similar = false;
     if (!explicit) plan.kind = "companies";

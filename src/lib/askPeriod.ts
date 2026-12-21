@@ -41,13 +41,18 @@ export function askPeriod(meta: Meta, input: string, base: Filters) {
   function read(s: string) {
     const namedMonths = Array.from(s.matchAll(named));
     const years = Array.from(s.matchAll(/\b(?:19|20)\d{2}\b/g), (m) => Number(m[0]));
-    const endYear = years.at(-1);
+    const lastYear = /\b(?:last|previous) year\b/i.test(s);
+    if (lastYear && years.length) throw new AskError("Separate two periods with “vs”.");
     const quarter = s.match(/\bq([1-4])\b/i);
+    // "November this year" is a single month. A bare "this year" is YTD.
+    const thisPeriod = (namedMonths.length > 0 || !!quarter) && /\bthis year\b/i.test(s);
+    if (thisPeriod && (lastYear || years.length)) throw new AskError("Separate two periods with “vs”.");
+    const endYear = years.at(-1) ?? (lastYear ? latest - 1 : thisPeriod ? latest : undefined);
     const trailing =
       /\b(?:ltm|ttm|trailing (?:twelve|12) months?|past year|last (?:twelve|12) months?|rolling year)\b/i.test(
         s,
       );
-    const ytd = /\b(?:ytd|year[ -]to[ -]date|this year)\b/i.test(s);
+    const ytd = /\b(?:ytd|year[ -]to[ -]date)\b/i.test(s) || (!thisPeriod && /\bthis year\b/i.test(s));
     const since =
       (/\b(?:since|starting in)\b/i.test(s) ||
         /\bfrom\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4]|(?:19|20)\d{2})/i.test(s)) &&
@@ -99,7 +104,7 @@ export function askPeriod(meta: Meta, input: string, base: Filters) {
         throw new AskError("Use “vs” to compare years or “through” for one continuous range.");
       from = pick(ym(years[0], 1));
       to = endYear === latest ? last : pick(ym(endYear!, 12));
-    } else if (/\blast year\b/i.test(s)) {
+    } else if (lastYear) {
       from = pick(ym(latest - 1, 1));
       to = pick(ym(latest - 1, 12));
     } else if (/\b(?:this|latest|last|most recent) month\b/i.test(s)) from = to = last;

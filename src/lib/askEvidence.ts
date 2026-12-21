@@ -156,6 +156,18 @@ function buildBook(data: Data, a: Answer) {
     const matched = pick(indexDeals(eligible), old ? s.priorMatchedIds : s.matchedIds);
     const selected = pick(indexDeals(matched), old ? s.priorIds : s.ids);
     check(rowScope(matched, a.plan.theme, a.plan.segment).length === matched.length);
+    if (a.plan.entityRole) {
+      const expected = normalize(a.plan.entity!);
+      check(
+        matched.every((d) =>
+          a.plan.entityRole === "issuer"
+            ? normalize(d.company) === expected
+            : (a.plan.byLead ? parties(d.leads) : participants(d)).some(
+                (name) => normalize(name) === expected,
+              ),
+        ),
+      );
+    }
     if (a.plan.excludeCode) check(matched.every((d) => d.code !== a.plan.excludeCode));
     if (a.plan.field) check(matched.every((d) => !!roleMatch(d, a.plan.field!, a.plan.topic)));
     if (a.plan.people) {
@@ -375,6 +387,9 @@ function buildBook(data: Data, a: Answer) {
       a.lines.flatMap((line) => line.ids ?? []),
     );
     check(pick(indexDeals(actual), target).length === actual.length);
+  }
+  if (kind === "companies") {
+    check(a.identifiedCompanies === new Set(current.selected.map((d) => d.companyId).filter(Boolean)).size);
   }
   if (kind === "investors") {
     const names = new Set(a.lines.map((l) => l.name));

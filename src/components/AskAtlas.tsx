@@ -575,7 +575,7 @@ function Readout({ a }: { a: Answer }) {
       {pair && <small>{label}</small>}
       <strong>{counts ? fmtN(v.n) : fmtCap(v.cap)}</strong>
       <span>
-        {counts ? fmtCap(v.cap) + " invested" : num(v.n, plan.kind === "rounds" ? "round" : "deal")}
+        {counts ? fmtCap(v.cap) + " in total financing" : num(v.n, plan.kind === "rounds" ? "round" : "deal")}
       </span>
     </div>
   );
@@ -586,6 +586,9 @@ function Readout({ a }: { a: Answer }) {
         {value(now, a.title)}
         {pair && value(then, a.comparison.split(" · ").at(-1)!)}
       </div>
+      {plan.entityRole === "investor" && (
+        <small>Full round sizes include all participants. Individual checks are unavailable.</small>
+      )}
       {pair && <small>{a.comparison.split(" · ")[0]}</small>}
       <p className={s.insight}>{a.insight}</p>
     </>

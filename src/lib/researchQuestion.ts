@@ -2,6 +2,7 @@ import type { Cohort } from "./leadership";
 import { leadershipQuestion } from "./askLeadership";
 import { type Plan, interpret } from "./askPlan";
 import { normalize } from "./askSearch";
+import { participants } from "./research";
 import { AskError, periodLabel } from "./askPeriod";
 import { type Data, prior } from "./ledger";
 import { source, type Gaps } from "./intelligence";
@@ -22,7 +23,7 @@ export class MissingEvidence extends AskError {
 
 // Partial searches always require an explicit second action. No unsupported
 // predicate can disappear into a result count, including in the middle of a chain.
-function limits(question: string) {
+function limits(question: string, data: Data) {
   const priorMoney =
     /\b(?:previously|already|before (?:this|the) round|prior to)\b.{0,38}\b(?:raised|funding|capital|financing)\b|\b(?:prior|previous|lifetime|cumulative) (?:funding|capital|financing|raised)\b/i;
   const newLead =
@@ -40,9 +41,36 @@ function limits(question: string) {
     reasons.push(
       "Reported leads are available. First-time participation and institutional status cannot be verified.",
     );
-  if (/\b(?:check sizes?|investor checks?|amount invested by)\b/i.test(question))
+  if (
+    /\b(?:check sizes?|investor checks?|amount invested by|how much (?:(?:money|funding|capital) )?(?:(?:did|has|have|does) .+? (?:invest(?:ed)?|deploy(?:ed)?|commit(?:ted)?|put (?:in|into))|(?:was |is )?(?:invested|deployed|committed) by))\b/i.test(
+      question,
+    )
+  )
     reasons.push("Investor checks are unavailable. Only full round sizes are reported.");
+  if (
+    /\b(?:latest|last|current|most recent|highest|average) (?:post[- ]money |pre[- ]money )?valuations?\b/i.test(
+      question,
+    )
+  )
+    reasons.push(
+      "This view supports median reported post-money valuation. Choose a period and ask for the median, or inspect individual rounds.",
+    );
   if (!reasons.length) return;
+  // Offer a different, explicit query only for a verified participant.
+  const check =
+    /^how much (?:(?:money|capital|funding) )?(?:did|has) (.+?) (?:invest|invested|deploy|deployed)(?: (in 20\d\d|last year|this year))?[?.!]*$/i.exec(
+      question,
+    );
+  if (check && reasons.length === 1) {
+    const alternative = "How many deals did " + check[1] + " back" + (check[2] ? " " + check[2] : "") + "?";
+    const rows = source(data).deals;
+    if (
+      rows &&
+      alternative.length <= 360 &&
+      rows.some((d) => participants(d).some((name) => normalize(name) === normalize(check[1])))
+    )
+      throw new MissingEvidence(reasons[0], alternative);
+  }
   const first = question.split(/\s*(?:,|\band\b|\bwith\b|\bthat had\b|\bwho had\b)\s*/i)[0].trim();
   const match =
     /^(?:which|what|show me|find)\s+(?:([a-z &-]+?) )?(?:companies|startups) (?:that )?(?:raised|closed|secured) (series [a-z]\d?) (?:rounds? )?(?:in |during )?(last year|this year|20\d\d)$/i.exec(
@@ -84,7 +112,7 @@ async function nextPlan(
   )
     throw new AskError("Ask about the release using its reported fields.");
   if (
-    /\b(?:largest|biggest|top) (?:series [a-z]\d? |seed |venture |vc )?(?:rounds|financings|deals)\b/.test(
+    /\b(?:largest|biggest|top) (?:series [a-z]\d? |seed |venture |vc |ai |climate |crypto |cybersecurity |us |european |early stage |late stage ){0,3}(?:rounds|financings|deals)\b/.test(
       q,
     ) &&
     !/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|\d+)\s+(?:largest|biggest)\b/.test(
@@ -256,7 +284,6 @@ export async function researchQuestion(
   follow = false,
 ) {
   if (!question.trim() || question.length > 360) throw new AskError("Ask in up to 360 characters.");
-  limits(question);
   const expanded = question.replace(
     /^(?:who (?:co-?)?founded|who (?:are|were) the (?:co-?)?founders of) (?:the companies (?:behind|in) )?(?:the )?((?:top (?:\d+|one|two|three|four|five|ten)|(?:\d+|one|two|three|four|five|ten) (?:largest|biggest)) (?:rounds|deals|financings) (?:in |of )?(?:20\d\d|last year|this year))\??$/i,
     "Show the $1 then who founded those companies?",
@@ -265,6 +292,7 @@ export async function researchQuestion(
   if (pieces.length > 5 || pieces.some((q) => !q)) throw new AskError("Use one to five complete steps.");
   const steps: Step[] = [];
   for (const part of pieces) {
+    limits(part, data);
     const previous = steps.at(-1)?.result.plan ?? history;
     const context = questionScope(part, base, previous, !steps.length && follow);
     const { plan, planner } = await nextPlan(data, base, context.question, context.prior, enabled, directory);

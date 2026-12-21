@@ -38,6 +38,11 @@ function primary(a: Answer) {
     case "drivers":
       return fmtMeasure(a.now[a.plan.f.measure], a.plan.f.measure);
     case "companies":
+      return fmtN(a.identifiedCompanies ?? 0);
+    case "investors":
+      return a.plan.investorView
+        ? ""
+        : fmtN(a.lines.length) + (a.lines.length === 1 ? " Reported Name" : " Reported Names");
     case "rounds":
       return fmtCap(a.now.cap);
     case "pricing":
@@ -90,8 +95,18 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
     a.plan.kind === "market" || a.plan.kind === "drivers"
       ? a.plan.f.measure === "n"
         ? "Deal Count"
-        : "Capital Invested"
-      : a.headline;
+        : a.plan.entityRole === "issuer"
+          ? "Recorded Capital Raised"
+          : a.plan.entityRole === "investor"
+            ? "Full Round Sizes"
+            : "Capital Invested"
+      : a.plan.kind === "rounds" && !a.plan.people
+        ? a.now.n === 1
+          ? (a.lines[0]?.name ?? a.headline)
+          : "Combined Round Size"
+        : a.plan.kind === "companies"
+          ? "Identified Companies"
+          : a.headline;
   children.push({ type: "Title", value: title, size: "lg", color: ink });
   if (metric) children.push({ type: "Title", value: metric, size: "3xl", weight: "medium", color: green });
   if (a.plan.selected && !a.plan.people) {
@@ -106,10 +121,18 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
       ),
     );
   }
-  if (a.plan.kind === "market")
+  if (a.plan.kind === "market") {
     children.push(
-      text(a.plan.f.measure === "n" ? fmtCap(a.now.cap) + " invested" : fmtN(a.now.n) + " deals", muted),
+      text(
+        a.plan.f.measure === "n"
+          ? fmtCap(a.now.cap) + " in total financing"
+          : fmtN(a.now.n) + (a.now.n === 1 ? " deal" : " deals"),
+        muted,
+      ),
     );
+    if (a.plan.entityRole === "investor")
+      children.push(text("Includes all participants’ capital. Individual checks are unavailable.", muted));
+  }
   if (a.plan.kind === "pricing" && a.valuation)
     children.push(
       text(fmtN(a.valuation.pricedIds.length) + " priced of " + fmtN(a.now.n) + " matching rounds", muted),
@@ -122,7 +145,9 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
   )
     children.push(text(a.comparison, muted));
   if (a.insight && a.plan.kind !== "pricing") children.push(text(a.insight));
-  const shown = a.lines.slice(0, Math.min(a.plan.take, 3));
+  const ranked =
+    a.plan.selected && !a.plan.people && (a.plan.kind === "rounds" || a.plan.kind === "companies");
+  const shown = a.lines.slice(0, Math.min(a.plan.take, ranked ? 10 : 3));
   if (shown.length) {
     children.push(
       { type: "Divider", color: "#cddbd4" },

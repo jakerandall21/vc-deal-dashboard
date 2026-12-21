@@ -10,7 +10,7 @@ export async function verifyChatkit(data, lib, gaps) {
   const { runTurn } = require(resolve(lib, "atlasConversation.js"));
   const { startingPlan } = require(resolve(lib, "askPlan.js"));
   const { auditAnswer } = require(resolve(lib, "askEvidence.js"));
-  const { fmtCap } = require(resolve(lib, "format.js"));
+  const { fmtCap, fmtN } = require(resolve(lib, "format.js"));
   const base = startingPlan(
     {
       from: 0,
@@ -81,13 +81,13 @@ export async function verifyChatkit(data, lib, gaps) {
       return { a, children };
     };
   }
-  const checkRank = async (ask, q, when, match) => {
+  const checkRank = async (ask, q, when, match, limit = 10) => {
     const rows = data.deals
       .filter((d) => d.date.startsWith(when + "-") && d.date.slice(0, 7) <= data.meta.dataEnd && match(d))
       .sort((a, b) => b.size - a.size || b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
-    const top = rows.slice(0, 10);
+    const top = rows.slice(0, limit);
     const { a, children } = await ask(q);
-    assert.equal(top.length, 10);
+    assert.equal(top.length, limit);
     assert.deepEqual(
       a.selection.ids,
       top.map((d) => d.id),
@@ -100,7 +100,7 @@ export async function verifyChatkit(data, lib, gaps) {
     const displayed = children.filter((x) => x.type === "Row");
     assert.deepEqual(
       displayed.map((r) => [r.children[0].children[0].value, r.children[1].value]),
-      top.slice(0, 3).map((d) => [d.company, fmtCap(d.size)]),
+      top.map((d) => [d.company, fmtCap(d.size)]),
     );
     return top;
   };
@@ -129,5 +129,20 @@ export async function verifyChatkit(data, lib, gaps) {
     (d) => d.type === "Seed Round",
   );
   await conversation()("Top 10 seed deals under $50M in " + year, true);
-  return { audited: checked, independentRankings: 2, refused: 2 };
+  const independent = conversation();
+  await checkRank(
+    independent,
+    "What was the biggest Seed round in " + year + "?",
+    year,
+    (d) => d.type === "Seed Round",
+    1,
+  );
+  const { children } = await independent("How many unique companies raised $100M+ in " + year + "?");
+  const ids = data.deals
+    .filter((d) => d.date.startsWith(year + "-") && d.date.slice(0, 7) <= data.meta.dataEnd && d.size >= 100)
+    .map((d) => d.companyId)
+    .filter(Boolean);
+  assert.equal(children.find((c) => c.type === "Title" && c.size === "3xl")?.value, fmtN(new Set(ids).size));
+  await independent("How much did Example Capital invest in " + year + "?", true);
+  return { audited: checked, independentRankings: 3, refused: 3 };
 }

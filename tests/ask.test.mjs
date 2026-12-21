@@ -659,9 +659,9 @@ test("Primary code before ranking, standalone repeat investors and funding parap
 import { verifyChatkit } from "../scripts/verify-chatkit.mjs";
 test("ChatKit cards, rankings and follow-ups reconcile to the release and preserve IDs after a refusal", async () => {
   assert.deepEqual(await verifyChatkit(annotated(), "work/atlas-test", []), {
-    audited: 6,
-    independentRankings: 2,
-    refused: 2,
+    audited: 8,
+    independentRankings: 3,
+    refused: 3,
   });
 });
 
@@ -1101,4 +1101,129 @@ test("Leadership distinguishes financing dates from tracked membership, resets s
   assert.equal((await ask("Who founded Arbor (Regional)?")).plan.people.companyId, "c1");
   b.deals[1].company = "Land & S";
   assert.equal((await ask("Land & S founders")).plan.people.companyId, "c1");
+});
+
+test("A singular financing and qualified plural rankings pin the requested IDs through follow-ups", async () => {
+  const b = fixture();
+  b.meta.runId = "REPLAY";
+  const ask = async (q, history = []) => (await runTurn(b, [], base, history, q, false))[0];
+  const one = await ask("What was the biggest Seed round in 2026?");
+  assert.deepEqual(one.result.selection.ids, ["34-0"]);
+  assert.equal(one.result.now.cap, 1500.01);
+  assert.equal(one.result.selection.matchedIds.length, 22);
+  assert.deepEqual((await ask("Who led it?", [one])).result.selection.ids, ["34-0"]);
+  for (const q of [
+    "What were the largest AI deals in 2026?",
+    "What are the top ten AI deals in 2026?",
+    "10 biggest AI rounds in 2026",
+  ]) {
+    const { result } = await ask(q, [one]);
+    assert.equal(result.plan.selected.limit, 10);
+    assert.equal(result.now.n, 10);
+    assert.equal(result.selection.matchedIds.length, 11);
+    assert.equal(auditAnswer(b, result).valid, true);
+  }
+});
+
+test("Issuer and participant questions use separate fields, survive replay and refuse the wrong role", async () => {
+  const b = fixture();
+  b.meta.runId = "REPLAY";
+  for (const d of b.deals) {
+    if (d.company === "Cedar") d.company = "Cedar (NAS: CDR)";
+    if (d.company === "Birch") d.investors = "Arbor";
+  }
+  const ask = async (q) => (await runTurn(b, [], base, [], q, false))[0];
+  for (const q of [
+    "How much did Arbor raise in 2026?",
+    "Who led the Arbor round in November 2026?",
+    "How many investors backed Arbor in 2026?",
+    "How many deals did Arbor invest in last year?",
+    "Which companies did Arbor back in 2026?",
+  ]) {
+    const { result: a } = await ask(q);
+    const investor = q.includes("did Arbor invest") || q.includes("did Arbor back");
+    assert.equal(a.plan.entityRole, investor ? "investor" : "issuer");
+    const expected = b.deals.filter(
+      (d) => d.m >= a.plan.f.from && d.m <= a.plan.f.to && d.company === (investor ? "Birch" : "Arbor"),
+    );
+    assert.deepEqual(new Set(a.selection.ids), new Set(expected.map((d) => d.id)));
+    assert.equal(auditAnswer(b, a).valid, true);
+    const { snapshot } = await fixedAnswer(b, a, q);
+    assert.deepEqual((await replay(b, [], snapshot)).selection.ids, a.selection.ids);
+    const bad = structuredClone(a);
+    bad.plan.entityRole = investor ? "issuer" : "investor";
+    assert.equal(auditAnswer(b, bad).valid, false);
+  }
+  for (const q of [
+    "Who invested in Cedar in 2026?",
+    "What is the total amount raised by Cedar in 2026?",
+    "How much funding did Cedar raise in 2026?",
+    "How many rounds did Cedar raise in 2026?",
+  ]) {
+    const { result } = await ask(q);
+    assert.equal(result.plan.entity, "Cedar (NAS: CDR)");
+    assert.equal(result.plan.entityRole, "issuer");
+    assert.equal(result.now.cap, 1100);
+    assert.equal(result.now.n, 11);
+  }
+  assert.match((await ask("How much did Oak Capital raise in 2026?")).error, /unavailable/);
+  assert.match((await ask("What deals did Cedar lead in 2026?")).error, /unavailable/);
+  const apostrophe = fixture();
+  for (const d of apostrophe.deals) if (d.company === "Cedar") d.company = "Cedar’s";
+  assert.equal(
+    (await runTurn(apostrophe, [], base, [], "How much did Cedar’s raise in 2026?", false))[0].result.now.n,
+    11,
+  );
+  const conflict = fixture();
+  conflict.deals[0].company = "Cedar (NAS: CDR)";
+  assert.match((await runTurn(conflict, [], base, [], "Who backed Cedar?", false))[0].error, /Several names/);
+});
+
+test("Unsupported investor checks and valuation statistics cannot be answered by changing the measure", async () => {
+  const b = fixture();
+  const ask = async (q) => (await runTurn(b, [], base, [], q, true))[0];
+  for (const q of [
+    "How much did Oak Capital invest in 2026?",
+    "How much money has Oak Capital deployed?",
+    "How much was invested by Oak Capital?",
+    "Top investors by capital invested",
+    "What is the latest valuation of Arbor?",
+    "Who led Arbor’s latest round?",
+  ]) {
+    const turn = await ask(q);
+    assert.ok(turn.error, q);
+    assert.equal(turn.result, undefined);
+  }
+  const declined = await ask("How much did Oak Capital invest in 2026?");
+  assert.equal(declined.supported, "How many deals did Oak Capital back in 2026?");
+  assert.equal((await ask(declined.supported)).result.now.n, 33);
+  const { result } = await ask("How much capital was raised in rounds backed by Oak Capital in 2026?");
+  assert.equal(result.plan.entityRole, "investor");
+  assert.equal(result.now.n, 33);
+});
+
+test("A named month or quarter takes precedence over year-to-date and never rolls into the wrong year", async () => {
+  const b = fixture();
+  for (const [period, start, end] of [
+    ["November last year", 22, 22],
+    ["November this year", 34, 34],
+    ["Q1 last year", 12, 14],
+    ["Q1 this year", 24, 26],
+    ["this year", 24, 34],
+  ]) {
+    const [turn] = await runTurn(b, [], base, [], "How many deals in " + period + "?", false);
+    assert.deepEqual([turn.result.plan.f.from, turn.result.plan.f.to], [start, end], period);
+  }
+  assert.throws(() => answer(b, [], base, "How many deals in December this year?"), /complete months/);
+});
+
+test("Distinct companies exclude missing IDs and are independently audited", async () => {
+  const b = fixture();
+  b.deals.at(-1).companyId = "";
+  const [turn] = await runTurn(b, [], base, [], "How many unique companies raised $100M+ in 2026?", false);
+  assert.equal(turn.result.now.n, 33);
+  assert.equal(turn.result.identifiedCompanies, 3);
+  assert.match(turn.result.insight, /1 unlinked round/);
+  assert.equal(auditAnswer(b, turn.result).valid, true);
+  assert.equal(auditAnswer(b, { ...turn.result, identifiedCompanies: 33 }).valid, false);
 });

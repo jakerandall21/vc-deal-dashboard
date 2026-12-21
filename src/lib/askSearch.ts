@@ -585,11 +585,14 @@ export function retrieve(
 }
 
 // Preserve whole legal names before the planner interprets e.g. "Capital" as a measure.
-const entityCache = new WeakMap<Deal[], Map<string, string>>();
+// Drop only a trailing exchange and ticker. A shared short name must never
+// resolve by row order or silently combine different reporting entities.
+export const shortName = (name: string) => name.replace(/\s*\([A-Z0-9]{2,8}:\s*[^()]+\)$/, "");
+const entityCache = new WeakMap<Deal[], Map<string, string | null>>();
 export function entityName(corpus: Deal[], question: string) {
   const q = normalize(question);
   const match = q.match(
-    /(?:^| )(?:what does|what is|tell me about|who (?:backed|funded|led|invested in)|how much (?:capital )?(?:has|did)|backed by|led by|funded by|(?:what|which|how many) (?:companies|rounds|deals|financings) did|(?:rounds|investors|deals|funding|financings?|valuation) (?:at|for|in|by|of)) (.+)$/,
+    /(?:^| )(?:what does|what is(?! (?:the |total ))|tell me about|(?:who|investors) (?:backed|funded|led|invested in)|(?:was )?invested in|how much (?:(?:money|funding|capital) )?(?:has|did)|raised by|backed by|led by|funded by|(?:companies|rounds|deals|financings) did|(?:rounds|investors|deals|funding|financings?|valuation) (?:at|for|in|by|of)) (.+)$/,
   );
   const key = match?.[1] ?? q;
   if (
@@ -603,20 +606,31 @@ export function entityName(corpus: Deal[], question: string) {
   let names = entityCache.get(corpus);
   if (!names) {
     names = new Map();
+    const register = (name: string) => {
+      for (const key of new Set([normalize(name), normalize(shortName(name))])) {
+        const prior = names!.get(key);
+        names!.set(key, prior === undefined || prior === name ? name : null);
+      }
+    };
     for (const deal of corpus) {
-      for (const name of participants(deal)) names.set(normalize(name), name);
-      if (deal.company) names.set(normalize(deal.company), deal.company);
+      for (const name of participants(deal)) register(name);
+      if (deal.company) register(deal.company);
     }
     entityCache.set(corpus, names);
   }
-  if (names.has(key)) return names.get(key);
+  const lookup = (key: string) => {
+    const name = names.get(key);
+    if (name === null) throw new AskError("Several names match. Choose the exact listed name in Search.");
+    return name;
+  };
+  if (names.has(key)) return lookup(key);
   if (!match) return;
   for (const separator of [
     ...key.matchAll(
-      / (?:do|raise|raised|invest in|back|lead|participate|in|since|during|last year|this year|ytd|across|over|all time|ever|through|from|20\d\d)\b/g,
+      / (?:do|raise|raised|invest in|back|lead|fund|participate|in|since|during|last year|this year|ytd|across|over|all time|ever|through|from|20\d\d)\b/g,
     ),
   ].reverse()) {
-    const name = names.get(key.slice(0, separator.index));
+    const name = lookup(key.slice(0, separator.index));
     if (name) return name;
   }
 }
