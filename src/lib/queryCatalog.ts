@@ -73,6 +73,10 @@ export function describePlan(p: Plan) {
 }
 export function validResearchFilters(p: Plan) {
   return (
+    (p.ratio === undefined ||
+      (p.kind === "market" &&
+        ((p.ratio === "global" && p.f.measure === "cap") ||
+          (p.ratio === "ranking" && p.selected?.by === "rounds" && p.f.measure === "n")))) &&
     (p.entityRole === undefined || (!!p.entity && ["issuer", "investor"].includes(p.entityRole))) &&
     (p.field === undefined ||
       (["customer", "use"].includes(p.field) && !!p.topic.trim() && !p.similar && !p.entity)) &&

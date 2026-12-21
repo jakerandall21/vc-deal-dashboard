@@ -1,9 +1,9 @@
 import type { Cohort } from "./leadership";
 import { leadershipQuestion } from "./askLeadership";
 import { type Plan, interpret } from "./askPlan";
-import { normalize } from "./askSearch";
+import { entityName, normalize, shortName } from "./askSearch";
 import { participants } from "./research";
-import { AskError, periodLabel } from "./askPeriod";
+import { AskError, askPeriod, periodLabel } from "./askPeriod";
 import { type Data, prior } from "./ledger";
 import { source, type Gaps } from "./intelligence";
 import { planQuestion, type Planner } from "./assisted";
@@ -294,9 +294,163 @@ export async function researchQuestion(
   for (const part of pieces) {
     limits(part, data);
     const previous = steps.at(-1)?.result.plan ?? history;
+    const normalized = normalize(part);
+    const compare =
+      /^(?:(?:how (?:does|did|would) )?(?:that|it|this) compare|compare (?:this|that|it)) (?:with|to|against|vs) (.+)$/.exec(
+        normalized,
+      );
+    if (compare) {
+      if (
+        !previous ||
+        previous.kind !== "market" ||
+        previous.ratio ||
+        previous.selected ||
+        previous.removed ||
+        previous.f.omit ||
+        previous.age
+      )
+        throw new AskError(
+          "Start with a market total, then compare it with an earlier period of the same length.",
+        );
+      const period = compare[1];
+      if (
+        !/^(?:q[1-4] 20\d\d|20\d\d|(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?) 20\d\d|last year|the same period last year|the previous (?:period|quarter|month))$/.test(
+          period,
+        )
+      )
+        throw new AskError("Name a specific comparison period, such as Q2 2025.");
+      const f = previous.f;
+      const length = f.to - f.from + 1;
+      const other = period.startsWith("the previous")
+        ? { ...f, from: f.from - length, to: f.from - 1 }
+        : period.endsWith("last year")
+          ? { ...f, from: f.from - 12, to: f.to - 12 }
+          : askPeriod(data.meta, period, f);
+      if (
+        other.from < 0 ||
+        other.to >= f.from ||
+        other.to - other.from + 1 !== length ||
+        (period.endsWith("quarter") && (length !== 3 || Number(data.meta.months[f.to].slice(5)) % 3)) ||
+        (period.endsWith("month") && length !== 1)
+      )
+        throw new AskError("Choose an earlier, non-overlapping period of the same length.");
+      const result = await executePlan(data, gaps, { ...previous, f: { ...f, compareFrom: other.from } });
+      steps.push({ question: part, planner: "rules", result, scope: "follow" });
+      continue;
+    }
+    if (/\b(?:how (?:does|did) (?:it|that|this) compare|compare (?:it|that|this))\b/.test(normalized))
+      throw new AskError("Specify both periods or ask “How does that compare to last year?”");
+    const concentration =
+      /^how much did the top (\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:account for|raise)$/.exec(
+        normalized,
+      );
+    if (concentration) {
+      const n =
+        Number(concentration[1]) ||
+        ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].indexOf(
+          concentration[1],
+        );
+      const pinned = previous?.selected;
+      if (
+        !previous ||
+        previous.kind !== "rounds" ||
+        previous.people ||
+        previous.removed ||
+        pinned?.by !== "rounds" ||
+        n < 1 ||
+        n > pinned.ids.length
+      )
+        throw new AskError("Choose a financing ranking first, then ask about a subset of those rounds.");
+      const priorResult = await executePlan(data, gaps, previous);
+      if (priorResult.now.n < n) throw new AskError("The current selection has fewer than that many rounds.");
+      const selected = {
+        ...pinned,
+        limit: n,
+        ids: priorResult.selection.ids.slice(0, n),
+        priorIds: priorResult.selection.priorIds.slice(0, n),
+      };
+      const result = await executePlan(data, gaps, { ...previous, take: n, selected });
+      steps.push({ question: part, planner: "rules", result, scope: "follow" });
+      continue;
+    }
+    if (
+      /\b(?:account for|accounted for)\b/.test(normalized) &&
+      !/\b(?:share|percent|percentage)\b/.test(normalized)
+    )
+      throw new AskError("Specify a financing ranking and denominator to measure concentration.");
+    // A bare replacement name keeps the financial operation and dates,
+    // but cannot carry over the original issuer's pinned IDs.
+    const swap =
+      previous?.entityRole && !previous.selected && !previous.removed && !previous.people
+        ? /^(?:and|what about|how about|same for) (.+?)\s*[?.!]*$/i.exec(part)
+        : undefined;
+    if (
+      swap &&
+      previous?.entityRole &&
+      !/^(?:in |for |the |who |what |how |which |show |top |last |this )/i.test(swap[1])
+    ) {
+      const rows = source(data).deals!;
+      const name = entityName(rows, swap[1], previous.entityRole);
+      if (name && [normalize(name), normalize(shortName(name))].includes(normalize(swap[1]))) {
+        const next = { ...previous, topic: name, entity: name };
+        delete next.ratio;
+        const result = await executePlan(data, gaps, next);
+        steps.push({ question: part, planner: "rules", result, scope: "repeat" });
+        continue;
+      }
+    }
     const context = questionScope(part, base, previous, !steps.length && follow);
+    if (context.scope === "repeat" && previous && /^q[1-4]$/i.test(normalize(context.question))) {
+      const year = data.meta.months[previous.f.to].slice(0, 4);
+      if (!data.meta.months[previous.f.from].startsWith(year))
+        throw new AskError("Include the year with that quarter.");
+      context.question = normalize(context.question) + " " + year;
+    }
     const { plan, planner } = await nextPlan(data, base, context.question, context.prior, enabled, directory);
+    if (context.scope === "follow" && previous && /^(?:which|how many)\b/i.test(part)) {
+      // An intersection must not replace a filter on the previous answer.
+      const replaced = [
+        [previous.f.geo, plan.f.geo],
+        [previous.f.stage, plan.f.stage],
+        [previous.series, plan.series],
+        [previous.theme, plan.theme],
+        [previous.segment, plan.segment],
+      ].some(([old, next]) => old != null && old !== next);
+      if (
+        replaced ||
+        (previous.min &&
+          (previous.min > plan.min || (previous.min === plan.min && previous.strictMin && !plan.strictMin)))
+      )
+        throw new AskError(
+          "These filters conflict with the previous selection. Ask a new question to switch markets.",
+        );
+    }
+    if (context.ratio) {
+      if (
+        plan.kind !== "market" ||
+        previous?.people ||
+        previous?.investorView ||
+        previous?.kind === "industries"
+      )
+        throw new AskError("Select a financing list or a funding total first.");
+      plan.ratio = context.ratio;
+    }
+    if (
+      context.scope === "follow" &&
+      previous &&
+      plan.topic !== previous.topic &&
+      !plan.entity &&
+      plan.topic &&
+      !plan.field &&
+      !plan.similar &&
+      plan.topic !== "AI Infrastructure"
+    )
+      throw new AskError(
+        "I couldn’t apply this filter to the previous answer. Specify a region, stage, theme or round size.",
+      );
     if (context.scope === "repeat" && previous) {
+      if (previous.ratio)
+        throw new AskError("Start from a fresh ranking for that period before calculating its share.");
       if (plan.topic !== previous.topic || plan.kind !== previous.kind)
         throw new AskError("Choose a period, region, stage or series to repeat this question.");
       if (previous.selected) {

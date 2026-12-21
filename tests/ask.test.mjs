@@ -659,9 +659,9 @@ test("Primary code before ranking, standalone repeat investors and funding parap
 import { verifyChatkit } from "../scripts/verify-chatkit.mjs";
 test("ChatKit cards, rankings and follow-ups reconcile to the release and preserve IDs after a refusal", async () => {
   assert.deepEqual(await verifyChatkit(annotated(), "work/atlas-test", []), {
-    audited: 8,
+    audited: 16,
     independentRankings: 3,
-    refused: 3,
+    refused: 4,
   });
 });
 
@@ -1226,4 +1226,120 @@ test("Distinct companies exclude missing IDs and are independently audited", asy
   assert.match(turn.result.insight, /1 unlinked round/);
   assert.equal(auditAnswer(b, turn.result).valid, true);
   assert.equal(auditAnswer(b, { ...turn.result, identifiedCompanies: 33 }).valid, false);
+});
+
+function dialogue(data) {
+  const history = [];
+  return async (question, refused = false) => {
+    const additions = await runTurn(data, [], base, history, question, false);
+    history.push(...additions);
+    const { result, error } = additions.at(-1);
+    if (refused) {
+      assert.ok(error && !result, question);
+      return;
+    }
+    assert.ok(result, question + " " + error);
+    assert.ok(auditAnswer(data, result).valid);
+    return result;
+  };
+}
+
+test("Conversational subsets keep ranked IDs, including through a refusal, a ratio and a topic switch", async () => {
+  const data = annotated();
+  const ask = dialogue(data);
+  const first = await ask("Top 15 rounds in 2025");
+  const ids = first.selection.ids;
+  const europe = ids.filter((id) => data.deals.find((d) => d.id === id).geo === 1);
+  const cut = await ask("How many were in Europe?");
+  assert.equal(cut.plan.f.measure, "n");
+  assert.deepEqual(cut.selection.ids, europe);
+  const ratio = await ask("What percentage is that?");
+  assert.equal(ratio.ratio.fraction, europe.length / 15);
+  const bad = structuredClone(ratio);
+  bad.ratio.denominator = 20;
+  assert.equal(auditAnswer(data, bad).valid, false);
+  const snapshot = (await fixedAnswer(data, ratio, "Ranking share")).snapshot;
+  assert.deepEqual((await replay(data, [], snapshot)).ratio, ratio.ratio);
+  for (const q of ["Which ones?", "Who led each round?", "Who led them?"]) {
+    const answer = await ask(q);
+    assert.deepEqual(answer.selection.ids, europe);
+    assert.equal(answer.plan.topic, "");
+  }
+  await ask("How much did they invest?", true);
+  assert.equal((await ask("How many companies is that?")).identifiedCompanies, 1);
+  await ask("How many of those were in the US?", true);
+  const global = await ask("What share of all VC funding was that?");
+  assert.equal(global.ratio.denominator, 12 * 500.01);
+  assert.equal(global.ratio.fraction, (europe.length * 150) / global.ratio.denominator);
+  assert.deepEqual(
+    (await ask("How many deals were there in 2026?")).now,
+    (await dialogue(data)("How many deals were there in 2026?")).now,
+  );
+});
+
+test("Disambiguate a listed company from a bare participant even after switching names and years", async () => {
+  const b = annotated();
+  for (const d of b.deals) {
+    if (d.company === "Arbor") d.company = "Arbor (NAS: ARB)";
+    if (d.company === "Cedar") d.investors = "Arbor";
+  }
+  const ask = dialogue(b);
+  for (const [q, name, n, from] of [
+    ["How much did Arbor raise in 2026?", "Arbor (NAS: ARB)", 11, 24],
+    ["And Birch?", "Birch", 11, 24],
+    ["What about Arbor?", "Arbor (NAS: ARB)", 11, 24],
+    ["And in 2025?", "Arbor (NAS: ARB)", 12, 12],
+    ["How many rounds was that?", "Arbor (NAS: ARB)", 12, 12],
+    ["Who led them?", "Arbor (NAS: ARB)", 12, 12],
+    ["Who invested in Arbor?", "Arbor (NAS: ARB)", 12, 23],
+  ]) {
+    const a = await ask(q);
+    assert.equal(a.plan.entity, name);
+    assert.equal(a.plan.entityRole, "issuer");
+    assert.equal(a.now.n, n);
+    assert.equal(a.plan.f.from, from);
+  }
+  const backed = await ask("Which companies did Arbor back in 2026?");
+  assert.equal(backed.plan.entityRole, "investor");
+  assert.deepEqual(
+    backed.lines.map((x) => x.name),
+    ["Cedar"],
+  );
+});
+
+test("Quarter comparisons preserve the original market, year and measure", async () => {
+  const ask = dialogue(annotated());
+  await ask("How many deals were there in Europe in Q3 2025?");
+  const second = await ask("And Q2?");
+  assert.equal(second.title, "Apr 2025 – Jun 2025");
+  const comparison = await ask("How does that compare to Q3 2024?");
+  assert.equal(comparison.title, second.title);
+  assert.equal(comparison.plan.f.compareFrom, 6);
+  assert.equal(comparison.plan.f.geo, 1);
+  assert.equal(comparison.plan.f.measure, "n");
+  assert.deepEqual(comparison.now, second.now);
+  await ask("How does that compare to 2024?", true);
+  await ask("Compare it with Q3 2026", true);
+});
+
+test("No unrelated product matches for relative ranking, named leads or unsupported pagination", async () => {
+  const b = annotated(),
+    ask = dialogue(b);
+  const ranking = await ask("Top 10 rounds in 2025");
+  const three = await ask("How much did the top 3 account for?");
+  assert.deepEqual(three.selection.ids, ranking.selection.ids.slice(0, 3));
+  await ask("Show the other five", true);
+  const ai = await ask("Which were AI?");
+  assert.equal(ai.plan.theme, "ai");
+  assert.deepEqual(ai.selection.ids, three.selection.ids);
+  const leads = await ask("How many did Oak Capital lead?");
+  assert.equal(leads.plan.byLead, true);
+  assert.equal(leads.now.n, 3);
+  assert.equal(leads.plan.f.measure, "n");
+  await ask("Top 5 Seed rounds in 2026");
+  await ask("How many did Unknown Partners lead?", true);
+  const v = await ask("What is their median valuation?");
+  assert.equal(v.plan.kind, "pricing");
+  assert.equal(v.now.n, 5);
+  assert.equal(v.plan.topic, "");
 });

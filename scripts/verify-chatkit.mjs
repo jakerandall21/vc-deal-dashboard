@@ -144,5 +144,43 @@ export async function verifyChatkit(data, lib, gaps) {
     .filter(Boolean);
   assert.equal(children.find((c) => c.type === "Title" && c.size === "3xl")?.value, fmtN(new Set(ids).size));
   await independent("How much did Example Capital invest in " + year + "?", true);
-  return { audited: checked, independentRankings: 3, refused: 3 };
+  // Recreate a full conversation through the ChatKit transport. The regional
+  // follow-up intersects the global ten. A new annual market query resets it.
+  const thread = conversation();
+  await thread("Top 10 Series A rounds in " + (year - 1));
+  const us = data.meta.geos.findIndex((g) => g.id === "us" || g.name === "United States");
+  assert.ok(us >= 0);
+  const domestic = top.filter((d) => d.geo === us).map((d) => d.id);
+  const subset = await thread("How many were in the US?");
+  assert.deepEqual(subset.a.selection.ids, domestic);
+  assert.equal(subset.children.find((c) => c.size === "3xl")?.value, fmtN(domestic.length));
+  const fraction = await thread("What percentage is that?");
+  assert.equal(
+    fraction.children.find((c) => c.size === "3xl")?.value,
+    (domestic.length * 10).toFixed(2) + "%",
+  );
+  for (const question of ["Which ones?", "Who led each round?", "Who led them?"]) {
+    assert.deepEqual((await thread(question)).a.selection.ids, domestic);
+  }
+  await thread("How much did they invest?", true);
+  const companies = await thread("How many companies is that?");
+  assert.equal(
+    companies.a.identifiedCompanies,
+    new Set(
+      top
+        .filter((d) => d.geo === us)
+        .map((d) => d.companyId)
+        .filter(Boolean),
+    ).size,
+  );
+  const fresh = await thread("What was total VC funding in " + (year - 1) + "?");
+  assert.equal(fresh.a.coverage, "All Sizes");
+  assert.equal(fresh.a.scope, "Global VC");
+  const tgs = data.cubes.tgs;
+  const total = tgs.m.reduce(
+    (sum, m, i) => sum + (data.meta.months[m].startsWith(year - 1 + "-") ? Math.round(tgs.cap[i] * 1e8) : 0),
+    0,
+  );
+  assert.equal(Math.round(fresh.a.now.cap * 1e8), total);
+  return { audited: checked, independentRankings: 3, refused: 4 };
 }

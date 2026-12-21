@@ -23,6 +23,7 @@ export type Plan = {
   selectionKind?: "rounds" | "companies";
   entity?: string;
   entityRole?: "issuer" | "investor";
+  ratio?: "global" | "ranking";
   series?: string;
   field?: "customer" | "use";
   excludeCode?: string;
@@ -263,6 +264,7 @@ export function interpret(
   if (!prev && /\b(?:these|those|them)\b/.test(q) && !plan.selected && !plan.topic)
     throw new AskError("Select a set of rounds or companies first so the follow-up has a clear scope.");
   delete plan.requestTop;
+  delete plan.ratio;
   const allMatches =
     /\b(?:all|every) (?:matching )?(?:matches|results|deals|rounds|financings)\b|\b(?:clear|remove|reset) (?:the )?(?:rank|top \d+|selection|limit)\b/.test(
       q,
@@ -447,7 +449,8 @@ export function interpret(
     /\b(?:companies|rounds|deals|financings) did (?:lead|back|fund|invest)\b/.test(q);
   if (
     !identified &&
-    /\b(?:led by|backed by|funded by)\b/.test(q) &&
+    (/\b(?:led by|backed by|funded by)\b/.test(q) ||
+      /\b(?:companies|rounds|deals|financings) did .+ (?:lead|back|fund|invest in)\b/.test(q)) &&
     !/\b(?:led by|backed by|funded by) (?:these|those)\b/.test(q)
   )
     throw new AskError("I couldn’t verify that investor name. Choose a reported name in Investors.");

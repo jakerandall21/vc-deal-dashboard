@@ -306,6 +306,16 @@ function buildBook(data: Data, a: Answer) {
   if (!previous) check(!a.then && !s.priorIds.length && !s.priorMatchedIds.length);
   const all = indexDeals([...current.selected, ...(previous?.selected ?? [])]);
   const selected = indexDeals(current.selected);
+  check(!!a.ratio === !!a.plan.ratio);
+  if (a.ratio) {
+    const denominator =
+      a.plan.ratio === "global" ? current.global.cap : pick(source, a.plan.selected!.ids).length;
+    check(
+      denominator > 0 &&
+        a.ratio.denominator === denominator &&
+        a.ratio.fraction === a.now[f.measure] / denominator,
+    );
+  }
   const valuation = a.valuation;
   check(!!valuation === (a.plan.kind === "pricing" || a.plan.kind === "flags"));
   if (valuation) {

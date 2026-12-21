@@ -10,7 +10,7 @@ import { AskScope } from "./AskScope";
 import { scopeName, type Answer } from "@/lib/ask";
 import { startingPlan, type Plan } from "@/lib/askPlan";
 import { periodLabel } from "@/lib/askPeriod";
-import { fmtCap, fmtN } from "@/lib/format";
+import { fmtCap, fmtN, fmtPct } from "@/lib/format";
 import { monthLabel } from "@/lib/query";
 import { AnswerEvidence, ClaimEvidence } from "./AnswerEvidence";
 import { SaveAnswer } from "./SaveAnswer";
@@ -569,6 +569,17 @@ function Readout({ a }: { a: Answer }) {
         <p className={s.insight}>{a.insight}</p>
       </>
     );
+  if (a.ratio)
+    return (
+      <>
+        <div className={s.metrics}>
+          <div>
+            <strong>{fmtPct(a.ratio.fraction, 2)}</strong>
+          </div>
+        </div>
+        <p className={s.insight}>{a.ratio.detail}</p>
+      </>
+    );
   const counts = plan.f.measure === "n" && plan.kind !== "rounds";
   const value = (v: typeof now, label: string) => (
     <div>
@@ -633,6 +644,11 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
   );
   const related = a.related ?? [];
   const hasSelection = !!a.plan.selected;
+  const selectedSummary =
+    num(a.selection.ids.length, "selected round") +
+    (a.plan.selected && a.plan.selected.ids.length !== a.selection.ids.length
+      ? " from " + fmtN(a.plan.selected.ids.length) + " originally selected"
+      : " of " + fmtN(a.selection.matchedIds.length) + " matching");
   const ranking = !a.plan.people && a.plan.kind === "rounds" && a.plan.selected?.by === "rounds";
   const discovery = a.plan.kind === "companies" && !!a.plan.topic && !a.plan.entity;
   const listFirst =
@@ -722,20 +738,14 @@ export function Result({ a, p, close, planner, apply, disabled }: ResultProps) {
             <h4 className={s.sr}>{a.headline}</h4>
             <div className={s.ranked}>
               <strong>{fmtCap(a.now.cap)}</strong>
-              <span>
-                {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)}{" "}
-                matching
-              </span>
+              <span>{selectedSummary}</span>
             </div>
             <p className={s.insight}>{a.insight}</p>
           </>
         ) : (
           <>
             {hasSelection && !a.plan.people && !a.plan.investorView && (
-              <div className={s.selection}>
-                {num(a.selection.ids.length, "selected round")} of {fmtN(a.selection.matchedIds.length)}{" "}
-                matching
-              </div>
+              <div className={s.selection}>{selectedSummary}</div>
             )}
             <h4>{a.headline}</h4>
             {a.plan.people ? <p className={s.insight}>{a.insight}</p> : <Readout a={a} />}

@@ -533,6 +533,29 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
           : undefined));
   const m = f.measure,
     measure = m === "n" ? "Deal Count" : "Capital";
+  const denominator =
+    plan.ratio === "global"
+      ? current.rawGlobal.cap
+      : plan.ratio === "ranking"
+        ? plan.selected!.ids.length
+        : undefined;
+  if (denominator !== undefined && (!denominator || now.total[m] > denominator + 1e-8))
+    throw new AskError("There is no valid comparison base for this percentage.");
+  const ratio =
+    denominator === undefined
+      ? undefined
+      : {
+          denominator,
+          fraction: now.total[m] / denominator,
+          label: plan.ratio === "global" ? "Share of Global VC Funding" : "Share of the Original Ranking",
+          detail:
+            plan.ratio === "global"
+              ? fmtCap(now.total.cap) +
+                " of " +
+                fmtCap(denominator) +
+                " in global VC funding across all sizes."
+              : fmtN(now.total.n) + " of " + count(denominator, "originally ranked round") + ".",
+        };
   const roundsRoute = { v: "deals" };
   let valuation:
     | {
@@ -996,6 +1019,12 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
   };
   const facts = [
     ["Release", meta.runId],
+    ...(ratio
+      ? [
+          [ratio.label, ratio.detail],
+          ["Denominator", fmtMillions(ratio.denominator) + (m === "n" ? " rounds" : " million USD")],
+        ]
+      : []),
     ...(plan.selected
       ? [
           ["All Matching Rounds", exact(totalRows(matching))],
@@ -1072,7 +1101,9 @@ export function answerFromPlan(data: Data, gaps: Gaps, input: Plan) {
     selection,
     related,
     valuation,
-    insight: unadjusted + result.insight,
+    ratio,
+    headline: ratio?.label ?? result.headline,
+    insight: ratio?.detail ?? unadjusted + result.insight,
     plan,
     coverage,
     scope: scopeName(meta, plan),

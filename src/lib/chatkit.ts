@@ -2,7 +2,7 @@ import type { Widgets } from "@openai/chatkit-react";
 import type { Turn } from "./atlasConversation";
 import type { Answer } from "./ask";
 import { retrievalMode } from "./answerWithSearch";
-import { fmtCap, fmtN, fmtMeasure } from "./format";
+import { fmtCap, fmtN, fmtMeasure, fmtPct } from "./format";
 
 const green = "#005847",
   ink = "#102f28",
@@ -28,6 +28,7 @@ const action = (label: string, type: string): Widgets.Button => {
   };
 };
 function primary(a: Answer) {
+  if (a.ratio) return fmtPct(a.ratio.fraction, 2);
   if (a.plan.people && a.plan.kind === "rounds")
     return a.lines.length === 1
       ? fmtN(a.lines[0].people?.length ?? 0) +
@@ -91,8 +92,9 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
     ),
   );
   const metric = primary(a);
-  const title =
-    a.plan.kind === "market" || a.plan.kind === "drivers"
+  const title = a.ratio
+    ? a.ratio.label
+    : a.plan.kind === "market" || a.plan.kind === "drivers"
       ? a.plan.f.measure === "n"
         ? "Deal Count"
         : a.plan.entityRole === "issuer"
@@ -109,19 +111,19 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
           : a.headline;
   children.push({ type: "Title", value: title, size: "lg", color: ink });
   if (metric) children.push({ type: "Title", value: metric, size: "3xl", weight: "medium", color: green });
-  if (a.plan.selected && !a.plan.people) {
+  if (a.plan.selected && !a.plan.people && !a.ratio) {
     children.push(
       text(
         fmtN(a.now.n) +
           (a.now.n === 1 ? " selected round" : " selected rounds") +
-          " of " +
-          fmtN(a.selection.matchedIds.length) +
-          " matching",
+          (a.plan.selected.ids.length !== a.now.n
+            ? " from " + fmtN(a.plan.selected.ids.length) + " originally selected"
+            : " of " + fmtN(a.selection.matchedIds.length) + " matching"),
         muted,
       ),
     );
   }
-  if (a.plan.kind === "market") {
+  if (a.plan.kind === "market" && !a.ratio) {
     children.push(
       text(
         a.plan.f.measure === "n"
@@ -147,7 +149,12 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
   if (a.insight && a.plan.kind !== "pricing") children.push(text(a.insight));
   const ranked =
     a.plan.selected && !a.plan.people && (a.plan.kind === "rounds" || a.plan.kind === "companies");
-  const shown = a.lines.slice(0, Math.min(a.plan.take, ranked ? 10 : 3));
+  const shown = a.ratio
+    ? []
+    : a.lines.slice(
+        0,
+        Math.min(a.plan.take, ranked || (a.plan.kind === "investors" && a.plan.selected) ? 10 : 3),
+      );
   if (shown.length) {
     children.push(
       { type: "Divider", color: "#cddbd4" },
@@ -168,7 +175,10 @@ function answerWidget(turn: Turn, latest: boolean): Widgets.Card {
         ],
       });
       if (a.plan.kind === "rounds" || a.plan.investorView === "companies")
-        children.push({ ...text(line.detail, muted), maxLines: a.plan.people ? 6 : 2 });
+        children.push({
+          ...text(line.detail, muted),
+          maxLines: a.plan.people || a.plan.kind === "rounds" ? 6 : 2,
+        });
     }
     if (shown.length < a.lines.length)
       children.push(

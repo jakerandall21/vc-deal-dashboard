@@ -44,7 +44,7 @@ export function validSnapshot(value: unknown): value is AnswerSnapshot {
   if (
     !only(
       p,
-      "f lens theme segment series field excludeCode investorView kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity entityRole removed people",
+      "f lens theme segment series field excludeCode investorView kind leads repeat share strictMin byLead topic similar age take drop min selected selectionKind entity entityRole ratio removed people",
     )
   )
     return false;

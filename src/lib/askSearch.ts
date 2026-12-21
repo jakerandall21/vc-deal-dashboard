@@ -588,12 +588,26 @@ export function retrieve(
 // Drop only a trailing exchange and ticker. A shared short name must never
 // resolve by row order or silently combine different reporting entities.
 export const shortName = (name: string) => name.replace(/\s*\([A-Z0-9]{2,8}:\s*[^()]+\)$/, "");
-const entityCache = new WeakMap<Deal[], Map<string, string | null>>();
-export function entityName(corpus: Deal[], question: string) {
+type NameIndex = Map<string, string | null>;
+const entityCache = new WeakMap<Deal[], Record<"issuer" | "investor" | "both", NameIndex>>();
+export function entityName(corpus: Deal[], question: string, preferred?: "issuer" | "investor") {
   const q = normalize(question);
   const match = q.match(
     /(?:^| )(?:what does|what is(?! (?:the |total ))|tell me about|(?:who|investors) (?:backed|funded|led|invested in)|(?:was )?invested in|how much (?:(?:money|funding|capital) )?(?:has|did)|raised by|backed by|led by|funded by|(?:companies|rounds|deals|financings) did|(?:rounds|investors|deals|funding|financings?|valuation) (?:at|for|in|by|of)) (.+)$/,
   );
+  // The same short name can refer to a listed issuer and a participant.
+  // Resolve in the requested role before considering aliases from other roles.
+  const role =
+    preferred ??
+    (/\b(?:backed by|led by|funded by|(?:companies|rounds|deals|financings) did .+ (?:back|fund|invest|lead))\b/.test(
+      q,
+    )
+      ? "investor"
+      : /\b(?:(?:who|investors) (?:backed|led|funded|invested in)|(?:did|has) .+ (?:raise|raised)|raised by|was invested in|(?:funding|valuation|investors|rounds) (?:at|for|in|of))\b/.test(
+            q,
+          )
+        ? "issuer"
+        : "both");
   const key = match?.[1] ?? q;
   if (
     key.length < 2 ||
@@ -603,23 +617,31 @@ export function entityName(corpus: Deal[], question: string) {
     )
   )
     return;
-  let names = entityCache.get(corpus);
-  if (!names) {
-    names = new Map();
-    const register = (name: string) => {
+  let index = entityCache.get(corpus);
+  if (!index) {
+    const tables = {
+      issuer: new Map<string, string | null>(),
+      investor: new Map<string, string | null>(),
+      both: new Map<string, string | null>(),
+    };
+    const register = (name: string, field: "issuer" | "investor") => {
       for (const key of new Set([normalize(name), normalize(shortName(name))])) {
-        const prior = names!.get(key);
-        names!.set(key, prior === undefined || prior === name ? name : null);
+        for (const names of [tables[field], tables.both]) {
+          const prior = names.get(key);
+          names.set(key, prior === undefined || prior === name ? name : null);
+        }
       }
     };
     for (const deal of corpus) {
-      for (const name of participants(deal)) register(name);
-      if (deal.company) register(deal.company);
+      for (const name of participants(deal)) register(name, "investor");
+      if (deal.company) register(deal.company, "issuer");
     }
-    entityCache.set(corpus, names);
+    index = tables;
+    entityCache.set(corpus, tables);
   }
+  const names = index.both;
   const lookup = (key: string) => {
-    const name = names.get(key);
+    const name = index[role].has(key) ? index[role].get(key) : names.get(key);
     if (name === null) throw new AskError("Several names match. Choose the exact listed name in Search.");
     return name;
   };
